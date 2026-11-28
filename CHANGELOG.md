@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- `usb-rea demo --device fan --try`: after writing the driver, load it and drive a simulated fan
+  (`simfan.py`) that follows the synthetic fan's real protocol: session token, CRC16, modes,
+  color only in turbo. Prints every packet on the wire and the fan's final state. The demo GIF
+  (and a new MP4) now show this.
+- README: links to the Hackaday, How-To Geek and CNX Software write-ups.
 - docs: Arch Linux install in the FAQ (`pipx install usb-rea`, `wireshark-cli` for capture). The
   capture error now also mentions the Arch package, not only `apt install tshark`.
 - docs: the four case studies now live under `docs/case-studies/` (the two existing walk-throughs,

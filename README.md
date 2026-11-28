@@ -13,6 +13,8 @@ usb-rea reads a USB capture (pcap or pcapng, from usbmon or USBPcap) and does th
 
 From captures of the NZXT Kraken X (1e71:170e) fan command, it recovers `02 4d <channel> 00 <duty>` byte for byte, as liquidctl's `kraken2.py` sends it, and the generated driver emits identical packets for duty values it never saw. The same holds for the SteelSeries Rival 100 DPI, polling and RGB tables from rivalcfg. Those checks run in CI; details are in [validation](docs/VALIDATION.md).
 
+Written up by [Hackaday](https://hackaday.com/2026/11/15/reverse-engineer-that-usb-device-in-style/), [How-To Geek](https://www.howtogeek.com/usb-rea-generates-linux-drivers-windows-only-usb-gear/) and [CNX Software](https://www.cnx-software.com/2026/11/27/usb-rea-generates-a-linux-driver-for-your-windows-only-usb-gadget/).
+
 ## Install
 
 ```sh
@@ -35,6 +37,8 @@ color        100%  0x5a | counter (+1 per message) | 0x20 | RGB bytes | u16le cr
 ```
 
 It writes a synthetic capture of a fan controller, recovers the protocol and the replies, and writes `report.md` (every claim linked to Wireshark frame numbers) plus a working pyusb driver. `--device lamp` is a simpler 8-bit device; `--device lcd` is a pump cap screen; `--device dial` shows 32-bit values and packed bitfields.
+
+Add `--try` to the fan demo and usb-rea then loads the driver it just wrote and drives a simulated fan with it: it opens a session with a fresh token, sets the speed and a color (switching to turbo first, as the vendor app did) and reads the status back. The simulated fan follows the real protocol rather than the inferred one, so a wrong CRC, token or mode byte is rejected.
 
 On a real device, label each click in the vendor app, then infer:
 

@@ -49,6 +49,8 @@ def main(argv=None) -> int:
     d = sub.add_parser("demo", help="generate a synthetic capture and run the whole pipeline")
     d.add_argument("-o", "--outdir", default="usb-rea-demo")
     d.add_argument("--device", choices=["lamp", "fan", "dial", "lcd"], default="lamp")
+    d.add_argument("--try", dest="try_it", action="store_true",
+                   help="fan only: then plug the generated driver into a simulated fan and drive it")
     d.add_argument("--raw", choices=["rgb565", "rgb888"], default=None,
                    help="lcd only: stream raw pixels instead of a JPEG video")
     d.add_argument("--testcard", choices=["rgb", "bgr"], default=None,
@@ -137,7 +139,10 @@ def main(argv=None) -> int:
             p.error("--webp cannot be used with --raw")
         if a.bmp and a.webp:
             p.error("--bmp and --webp cannot be used together")
-        return _demo(Path(a.outdir), a.device, a.raw, a.testcard, a.endpoints, a.inline, a.bmp, a.webp)
+        if a.try_it and a.device != "fan":
+            p.error("--try needs --device fan")
+        rc = _demo(Path(a.outdir), a.device, a.raw, a.testcard, a.endpoints, a.inline, a.bmp, a.webp)
+        return _try_fan(Path(a.outdir)) if a.try_it and rc == 0 else rc
     if a.cmd == "testcard":
         from .streams import write_testcard
         try:
@@ -306,6 +311,41 @@ def _demo(outdir: Path, device: str = "lamp", raw: str | None = None, testcard: 
         print(f"\n{hit} of {len(proto.observations)} 'seen' observations matched a reply byte "
               f"({', '.join(sorted({o['name'] for o in proto.observations if o['matched']}))})")
     print(f"\nwrote {outdir}/report.md, {outdir}/{device}_driver.py and the Wireshark dissector {outdir}/{device}.lua")
+    return 0
+
+
+def _try_fan(outdir: Path) -> int:
+    """Load the generated fan driver and drive a simulated fan with it (simfan.py follows the real protocol,
+    not the inferred one, so a wrong CRC, token or mode byte is rejected the way a device would)."""
+    import importlib.util
+    from .simfan import SimFan
+    spec = importlib.util.spec_from_file_location("fan_driver", outdir / "fan_driver.py")
+    drv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(drv)
+    fan = SimFan(seed=2026)
+    print("\nplugging fan_driver.py into a simulated fan (new session token, checks every CRC):")
+    seen = 0
+
+    def wire(what):
+        nonlocal seen
+        print(f"  {what}")
+        for d, data in fan.log[seen:]:
+            print(f"      {'->' if d == 'out' else '<-'} {data.hex(' ')}")
+        seen = len(fan.log)
+    try:
+        dev = drv.Device(fan)
+        wire("Device()  opens the session: hello, auth with the token, start")
+        dev.set_fan(2400)
+        wire("set_fan(2400)")
+        dev.set_color(255, 64, 0)
+        wire("set_color(255, 64, 0)  (switches to turbo first, as the app did)")
+        for _ in range(2):
+            r = dev.query_poll_1()
+        wire(f"query_poll_1()  -> rpm {r.get('rpm')}, temp {r.get('temp')}, mode {r.get('mode')}")
+    except (IOError, RuntimeError) as e:
+        print(f"\nthe simulated fan rejected the driver: {e}")
+        return 1
+    print(f"\nfan state: {fan.state()}")
     return 0
 
 
