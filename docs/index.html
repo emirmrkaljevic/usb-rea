@@ -70,8 +70,9 @@ footer span{display:block;margin:6px 0 0}
     <p class="lede">usb-rea reads a USB capture, infers the protocol from labelled clicks in the vendor app, and writes a Markdown report plus a standalone pyusb driver. I built it for devices that only ship a Windows app: a case LCD, an RGB controller, a mouse, or a "smart" lamp.</p>
 
     <pre><code>pip install usb-rea
-usb-rea demo --device fan</code></pre>
-    <p class="note">The demo uses a synthetic fan controller, so you can try it without any hardware. It writes a report (every claim linked to frame numbers) and a working driver. Status is alpha; details and real device write-ups are in the repository.</p>
+usb-rea demo --device fan --try</code></pre>
+    <video src="demo.mp4" poster="demo.gif" controls muted playsinline loop style="width:100%;border-radius:8px;margin:0 0 12px" aria-label="usb-rea demo: the protocol of a fan controller is inferred from its capture, then the generated driver drives a simulated fan"></video>
+    <p class="note">The demo uses a synthetic fan controller, so you can try it without any hardware. It writes a report (every claim linked to frame numbers) and a working driver; with --try it then drives a simulated fan with that driver. Status is alpha; details and real device write-ups are in the repository.</p>
 
     <h2>From a real capture</h2>
     <pre><code>sudo modprobe usbmon
@@ -97,7 +98,7 @@ usb-rea scaffold lamp.pcapng -o lamp_driver.py</code></pre>
       <a href="https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/usage.md">Docs</a>
       <a href="https://github.com/emirmrkaljevic/usb-rea/blob/main/CHANGELOG.md">Changelog</a>
     </nav>
-    <span>Listed on <a href="https://getprojectradar.com/notes/usb-rea">Project Radar</a>.</span>
+    <span>Written up by <a href="https://hackaday.com/2026/11/15/reverse-engineer-that-usb-device-in-style/">Hackaday</a>, <a href="https://www.howtogeek.com/usb-rea-generates-linux-drivers-windows-only-usb-gear/">How-To Geek</a> and <a href="https://www.cnx-software.com/2026/11/27/usb-rea-generates-a-linux-driver-for-your-windows-only-usb-gadget/">CNX Software</a>. Listed on <a href="https://getprojectradar.com/notes/usb-rea">Project Radar</a>.</span>
     <span>MIT licensed. This page has no trackers.</span>
   </footer>
 </div>

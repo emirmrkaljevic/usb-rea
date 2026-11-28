@@ -1,18 +1,21 @@
-# Regenerate with: vhs docs/demo.tape
+# Regenerate with: vhs docs/demo.tape  (from the repo root, with usb-rea installed in .venv)
 Output docs/demo.gif
-Set FontSize 15
-Set Width 1100
-Set Height 640
+Output docs/demo.mp4
+Set FontSize 14
+Set Width 1200
+Set Height 820
 Set Theme "Dracula"
-Set TypingSpeed 45ms
+Set TypingSpeed 40ms
 Hide
 Type `export PATH=$PWD/.venv/bin:$PATH PS1='$ ' && cd $(mktemp -d) && clear` Enter
 Show
-Type "# a fan controller with a Windows-only app: capture + click labels -> protocol + driver" Enter
-Sleep 600ms
-Type "usb-rea demo --device fan -o fan" Enter
-Sleep 2500ms
-Type "sed -n '/^## .fan/,/^Evidence/p' fan/report.md" Enter
-Sleep 3500ms
-Type `python -c 'import fan.fan_driver as d; print(d.encode(d.FAN, [3100], seq=7).hex(" "))'` Enter
-Sleep 3500ms
+Type "# a fan controller that only has a Windows app. Its capture: labelled clicks + status polls" Enter
+Sleep 800ms
+Type "usb-rea demo --device fan -o fan | head -8" Enter
+Sleep 5s
+Type "# protocol found. Now plug the generated driver into a fan that checks every byte:" Enter
+Sleep 800ms
+Type "clear; usb-rea demo --device fan -o fan --try | sed -n '/^plugging/,$p'" Enter
+Sleep 9s
+Type "sed -n '/^## .fan/,/^Evidence/p' fan/report.md | head -12" Enter
+Sleep 6s
