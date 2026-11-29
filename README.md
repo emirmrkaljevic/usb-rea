@@ -80,8 +80,8 @@ Have a Windows-only device? [Open a device request](https://github.com/emirmrkal
 
 - [Known devices](docs/known-devices.md)
 - [Validation](docs/VALIDATION.md)
-- [Case studies](docs/case-studies/)
-- [Press](docs/press/)
+- [Case studies](docs/case-studies/README.md)
+- [Press](docs/press/README.md)
 
 MCP Registry name: `io.github.emirmrkaljevic/usb-rea`
 
