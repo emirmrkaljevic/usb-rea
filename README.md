@@ -65,16 +65,23 @@ Have a Windows-only device? [Open a device request](https://github.com/emirmrkal
 
 ## Docs
 
-- [Usage: capture, markers, inference and the generated driver](docs/usage.md)
-- [Capturing on Windows with USBPcap](docs/capture-windows.md)
-- [Capturing from a Windows VM on Linux](docs/capture-vm.md)
+**Getting started**
+
+- [Usage](docs/usage.md)
 - [MCP server](docs/mcp.md)
-- [How is this different from Wireshark?](docs/faq.md)
-- [Does this work on Arch Linux?](docs/faq.md)
+- [FAQ: Wireshark, Arch Linux and more](docs/faq.md)
+
+**Capturing**
+
+- [Windows with USBPcap](docs/capture-windows.md)
+- [Windows VM on Linux](docs/capture-vm.md)
+
+**Results**
+
 - [Known devices](docs/known-devices.md)
 - [Validation](docs/VALIDATION.md)
 - [Case studies](docs/case-studies/)
-- [Press: Hackaday, How-To Geek, CNX Software and more](docs/press/)
+- [Press](docs/press/)
 
 MCP Registry name: `io.github.emirmrkaljevic/usb-rea`
 
