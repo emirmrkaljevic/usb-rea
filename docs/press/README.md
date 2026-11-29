@@ -6,3 +6,5 @@ Published articles about usb-rea.
 - CNX Software, [usb-rea generates a Linux driver for your Windows-only USB gadget](https://www.cnx-software.com/2026/11/27/usb-rea-generates-a-linux-driver-for-your-windows-only-usb-gadget/), 27 November 2026
 - MakeUseOf, [This free tool brings your Windows-only USB gear to Linux](https://www.makeuseof.com/this-free-tool-brings-your-windows-only-usb-gear-to-linux/), 27 November 2026
 - How-To Geek, [This open-source tool gives Windows-only USB accessories a second chance on Linux](https://www.howtogeek.com/usb-rea-generates-linux-drivers-windows-only-usb-gear/), 27 November 2026
+- usb.info (French), [usb-rea génère des pilotes Linux pour périphériques USB Windows-only](https://usb.info/fr/actualites/usb-rea-pilote-linux-usb-windows/), 27 November 2026
+- Korben (French), [usb-rea - Pour faire du reverse engineering d'appareils USB en quelques clics](https://korben.info/usb-rea-pilote-linux-gadget-usb.html), 28 November 2026
