@@ -12,8 +12,7 @@ Until this file arrived, every test of usb-rea ran on captures I generated mysel
 documented by liquidctl and rivalcfg, and on a few public Wireshark samples. All of that passed.
 This capture found two bugs that none of those tests could have found, because they were about
 how USBPcap writes files and about what a trim (or a pause in the video) does to ack counts.
-Both were fixed in v0.7.6. A longer write-up is on
-[dev.to](https://dev.to/emirmrkaljevic/what-a-real-users-usb-capture-found-that-my-synthetic-tests-didnt-two-bugs-in-usb-rea-57k).
+Both were fixed in v0.7.6.
 
 ## The capture
 
