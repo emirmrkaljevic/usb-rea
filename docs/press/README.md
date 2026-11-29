@@ -1,0 +1,8 @@
+# Press
+
+Published articles about usb-rea.
+
+- Hackaday, [Reverse Engineer That USB Device In Style](https://hackaday.com/2026/11/15/reverse-engineer-that-usb-device-in-style/), 15 November 2026
+- CNX Software, [usb-rea generates a Linux driver for your Windows-only USB gadget](https://www.cnx-software.com/2026/11/27/usb-rea-generates-a-linux-driver-for-your-windows-only-usb-gadget/), 27 November 2026
+- MakeUseOf, [This free tool brings your Windows-only USB gear to Linux](https://www.makeuseof.com/this-free-tool-brings-your-windows-only-usb-gear-to-linux/), 27 November 2026
+- How-To Geek, [This open-source tool gives Windows-only USB accessories a second chance on Linux](https://www.howtogeek.com/usb-rea-generates-linux-drivers-windows-only-usb-gear/), 27 November 2026
