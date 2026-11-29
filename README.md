@@ -13,8 +13,6 @@ usb-rea reads a USB capture (pcap or pcapng, from usbmon or USBPcap) and does th
 
 From captures of the NZXT Kraken X (1e71:170e) fan command, it recovers `02 4d <channel> 00 <duty>` byte for byte, as liquidctl's `kraken2.py` sends it, and the generated driver emits identical packets for duty values it never saw. The same holds for the SteelSeries Rival 100 DPI, polling and RGB tables from rivalcfg. Those checks run in CI; details are in [validation](docs/VALIDATION.md).
 
-Written up by [Hackaday](https://hackaday.com/2026/11/15/reverse-engineer-that-usb-device-in-style/), [How-To Geek](https://www.howtogeek.com/usb-rea-generates-linux-drivers-windows-only-usb-gear/) and [CNX Software](https://www.cnx-software.com/2026/11/27/usb-rea-generates-a-linux-driver-for-your-windows-only-usb-gadget/). More in [Press](docs/press/).
-
 ## Install
 
 ```sh
@@ -76,6 +74,8 @@ Have a Windows-only device? [Open a device request](https://github.com/emirmrkal
 - [Known devices](docs/known-devices.md)
 - [Validation](docs/VALIDATION.md)
 - [Case studies](docs/case-studies/)
+
+Written up by [Hackaday](https://hackaday.com/2026/11/15/reverse-engineer-that-usb-device-in-style/), [How-To Geek](https://www.howtogeek.com/usb-rea-generates-linux-drivers-windows-only-usb-gear/) and [CNX Software](https://www.cnx-software.com/2026/11/27/usb-rea-generates-a-linux-driver-for-your-windows-only-usb-gadget/). More in [Press](docs/press/).
 
 MCP Registry name: `io.github.emirmrkaljevic/usb-rea`
 
