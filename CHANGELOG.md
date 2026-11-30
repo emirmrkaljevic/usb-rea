@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## v0.7.15 (2026-11-30)
+Values packed across a byte boundary, truncated scales, a Turing Smart Screen case study, and `usb-rea demo --device fan --try`.
 - Inference: a number packed across a byte boundary at a bit shift, with the rest of both bytes
   zero (a 10-bit field written as `x >> 2`, `(x & 3) << 6`), is now found as a bitfield in a 16-bit
   little- or big-endian span instead of one 8-bit value plus a byte that could not be explained.

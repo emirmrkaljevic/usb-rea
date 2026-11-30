@@ -52,7 +52,7 @@ Before you capture, `usb-rea lookup 1e71:170e` (or the `ID 1e71:170e` form from 
 
 ## Limitations
 
-Status: alpha (v0.7.14, [on PyPI](https://pypi.org/project/usb-rea/)). It is validated on synthetic devices, on protocols documented by liquidctl, rivalcfg and turing-smart-screen-python, on public Wireshark captures, and on a real AIO cooler LCD capture a user shared. Linear fits must survive leave-one-out cross-checks; otherwise usb-rea falls back to a lookup table and says so. A matching USB ID alone does not prove your unit speaks the same protocol.
+Status: alpha (v0.7.15, [on PyPI](https://pypi.org/project/usb-rea/)). It is validated on synthetic devices, on protocols documented by liquidctl, rivalcfg and turing-smart-screen-python, on public Wireshark captures, and on a real AIO cooler LCD capture a user shared. Linear fits must survive leave-one-out cross-checks; otherwise usb-rea falls back to a lookup table and says so. A matching USB ID alone does not prove your unit speaks the same protocol.
 
 How this differs from Wireshark is in the [FAQ](docs/faq.md).
 
