@@ -1,6 +1,19 @@
 # Changelog
 
 ## Unreleased
+- Inference: a number packed across a byte boundary at a bit shift, with the rest of both bytes
+  zero (a 10-bit field written as `x >> 2`, `(x & 3) << 6`), is now found as a bitfield in a 16-bit
+  little- or big-endian span instead of one 8-bit value plus a byte that could not be explained.
+  Bitfields now keep their byte order in the command model, the generated driver and the dissector.
+- Inference: a vendor app that truncates (`int(x)`) instead of rounding is matched exactly (written
+  as a half-integer bias, `round(v - 0.5)` is `floor(v)`) when there are at least 5 samples.
+- New ground-truth case study and test: Turing Smart Screen 3.5" rev A (1a86:5722), with packets
+  built by the code from turing-smart-screen-python's `lcd_comm_rev_a.py`. The generated driver
+  matches it for all 101 brightness levels and for a bitmap region it never saw.
+  `usb-rea lookup 1a86:5722` links the write-up.
+- Wireshark dissector: a command is only matched when the fixed bits beside its bitfields match too
+  (a different command that differs from it only in those bits was labelled as it).
+- Report: the packed 10-bit region line no longer says "5 bytes fields".
 - `usb-rea demo --device fan --try`: after writing the driver, load it and drive a simulated fan
   (`simfan.py`) that follows the synthetic fan's real protocol: session token, CRC16, modes,
   color only in turbo. Prints every packet on the wire and the fan's final state. The demo GIF

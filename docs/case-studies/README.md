@@ -1,7 +1,7 @@
 # Case studies
 
 These are walk-throughs of what usb-rea recovered on a specific device, including the limits and
-(where a fixture exists) a command you can run yourself. Two of them use a capture that also
+(where a fixture exists) a command you can run yourself. Three of them use a capture that also
 runs in CI.
 
 ## [Corsair Hydro H100i Platinum (1b1c:0c18)](corsair-hydro-platinum.md)
@@ -10,6 +10,14 @@ Packets were reconstructed from liquidctl's open-source Hydro Platinum driver an
 pcap. usb-rea, given no prior knowledge of the protocol, recovered the `0x3f` prefix, the rolling
 sequence counter, the fan duty scale, the pump mode byte and the CRC8, and the generated command
 matched liquidctl on values that were never in the capture.
+
+## [Turing Smart Screen 3.5" rev A (1a86:5722)](turing-smart-screen.md)
+
+Packets were built with the code from turing-smart-screen-python's `lcd_comm_rev_a.py`, on one
+CDC serial bulk endpoint. usb-rea recovered the brightness level from a 10-bit field packed across
+two bytes (inverted, truncated scale), screen on/off, the three-packet clear, and the RGB565 bitmap
+stream with its packed 10-bit region; the generated driver matched the reference for all 101
+brightness levels and for a region it never saw. Orientation width/height bytes stay unknown.
 
 ## [ASUS TUF Gaming LC III LCD (0b05:1c7b)](asus-tuf-lc3.md)
 
