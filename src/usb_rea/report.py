@@ -153,8 +153,10 @@ def _streams(proto: Protocol) -> list[str]:
                 rg = s["region"]
                 what = {"xywh": "x, y, width, height as 16-bit", "box": "x0, y0, x1, y1 (inclusive) as 16-bit",
                         "wh": "width, height as 16-bit", "box10": "x0, y0, x1, y1 as four 10-bit fields packed into 5 bytes"}
+                where = (f" fields from byte {rg['offset']}" if rg["layout"] != "box10"
+                         else f" from byte {rg['offset']} (big-endian bit order)")
                 L.append(f"- Region: the command gives {what[rg['layout']]}" + (
-                    f" {rg['endian']}-endian" if rg["layout"] != "box10" else "") + f" fields from byte {rg['offset']}; "
+                    f" {rg['endian']}-endian" if rg["layout"] != "box10" else "") + f"{where}; "
                     f"{s['regions']} of {s['frames']} frames redraw only part of the screen")
         elif s["size"]:
             L.append(f"- Image size: {s['size'][0]}x{s['size'][1]}" + (

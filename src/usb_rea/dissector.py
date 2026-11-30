@@ -148,17 +148,29 @@ local function pf(f) fields[#fields + 1] = f; return f end
                 role.update(algo=f.algo, a=f.covers[0], z=f.covers[1])
             roles.append(role)
         consts = [(f.offset, f.const) for f in c.fields if f.kind in ("const", "command")]
+        # the fixed bits beside a bitfield, byte by byte: (offset, mask, value)
+        masked = []
+        for f in c.fields:
+            if f.kind == "bitfield" and f.const is not None:
+                order = "little" if f.endian == "le" else "big"
+                fixed = ((1 << 8 * f.width) - 1) ^ (((1 << f.bit_width) - 1) << f.bit_offset)
+                for i, (m, v) in enumerate(zip(fixed.to_bytes(f.width, order), f.const.to_bytes(f.width, order))):
+                    if m == 0xFF:
+                        consts.append((f.offset + i, v))
+                    elif m:
+                        masked.append((f.offset + i, m, v & m))
         setup = None
         if c.setup:
             s = c.setup
             setup = (s[0], s[1], s[2] | s[3] << 8)
-        cmds.append((c, cid, roles, consts, setup))
+        cmds.append((c, cid, roles, consts, masked, setup))
 
     out.append("\nlocal COMMANDS = {\n")
-    for c, cid, roles, consts, setup in cmds:
+    for c, cid, roles, consts, masked, setup in cmds:
         frames = ", ".join(map(str, c.frames[:8]))
         out.append(f"    -- {c.name}: {c.confidence:.0%} confidence, evidence frames {frames}\n")
         cs = ", ".join(f"{{{o}, 0x{v:02x}}}" for o, v in consts)
+        ms = ", ".join(f"{{{o}, 0x{m:02x}, 0x{v:02x}}}" for o, m, v in masked)
         su = f"{{0x{setup[0]:02x}, 0x{setup[1]:02x}, 0x{setup[2]:04x}}}" if setup else "nil"
         rs = []
         for r in roles:
@@ -176,7 +188,7 @@ local function pf(f) fields[#fields + 1] = f; return f end
                 parts.append(f'check = function(d) return {_LUA_CHECKSUMS[r["algo"]]} end')
             rs.append("            { " + ", ".join(parts) + " },\n")
         out.append(f'''    {{ name = {_lua_str(c.name)}, ep = {c.endpoint}, control = {"true" if setup else "false"}, setup = {su},
-      length = {c.length}, consts = {{ {cs} }},
+      length = {c.length}, consts = {{ {cs} }}, masked = {{ {ms} }},
       roles = {{
 {"".join(rs)}      }} }},
 ''')
@@ -200,6 +212,16 @@ local function payload()
     end
 end
 
+-- a & b for one byte, without bit operators (they differ between Lua versions)
+local function band(a, b)
+    local out, bit = 0, 1
+    for _ = 1, 8 do
+        if a % 2 == 1 and b % 2 == 1 then out = out + bit end
+        a, b, bit = math.floor(a / 2), math.floor(b / 2), bit * 2
+    end
+    return out
+end
+
 local function matches(c, r)
     if r:len() ~= c.length then return false end
     if c.control then
@@ -212,6 +234,9 @@ local function matches(c, r)
     end
     for _, k in ipairs(c.consts) do
         if r(k[1], 1):uint() ~= k[2] then return false end
+    end
+    for _, k in ipairs(c.masked) do
+        if band(r(k[1], 1):uint(), k[2]) ~= k[3] then return false end
     end
     return true
 end

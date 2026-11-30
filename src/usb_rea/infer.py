@@ -53,7 +53,8 @@ class Field:
         if self.kind == "bitfield":
             v = "value" if self.index == 0 else f"value[{self.index}]"
             expr = f"round({v} * {self.scale:g} + {self.bias:g})"
-            return f"bits[{self.bit_offset}:{self.bit_offset + self.bit_width}] = {expr}"
+            span = f"u{8 * self.width}{self.endian} " if self.width > 1 else ""
+            return f"{span}bits[{self.bit_offset}:{self.bit_offset + self.bit_width}] = {expr}"
         if self.kind == "lookup":
             return "lookup " + ", ".join(f"{k:g}→0x{v:02x}" for k, v in sorted(self.table.items()))
         if self.kind == "counter":
@@ -93,17 +94,19 @@ def _get(d: bytes, off: int, width: int, endian: str, signed: bool = False) -> i
 
 
 def _put_bits(b: bytearray, f: Field, v: int):
-    """Pack v into bits [bit_offset : bit_offset+bit_width) of the field's byte span (LE bit order)."""
+    """Pack v into bits [bit_offset : bit_offset+bit_width) of the field's byte span, the span read
+    as one little- or big-endian integer (f.endian)."""
     bo, bw = f.bit_offset, f.bit_width
+    order = "little" if f.endian == "le" else "big"
     v &= (1 << bw) - 1
-    span = int.from_bytes(b[f.offset:f.offset + f.width], "little")
+    span = int.from_bytes(b[f.offset:f.offset + f.width], order)
     mask = ((1 << bw) - 1) << bo
     span = (span & ~mask) | (v << bo)
-    b[f.offset:f.offset + f.width] = span.to_bytes(f.width, "little")
+    b[f.offset:f.offset + f.width] = span.to_bytes(f.width, order)
 
 
-def _get_bits(d: bytes, off: int, width: int, bit_offset: int, bit_width: int) -> int:
-    span = int.from_bytes(d[off:off + width], "little")
+def _get_bits(d: bytes, off: int, width: int, bit_offset: int, bit_width: int, endian: str = "le") -> int:
+    span = int.from_bytes(d[off:off + width], "little" if endian == "le" else "big")
     return (span >> bit_offset) & ((1 << bit_width) - 1)
 
 
@@ -134,8 +137,8 @@ class Command:
             if f.kind in ("const", "command"):
                 b[f.offset] = f.const
             elif f.kind == "bitfield" and f.const is not None:
-                # plant constant bits outside the packed value (LE byte span)
-                b[f.offset:f.offset + f.width] = f.const.to_bytes(f.width, "little")
+                # plant constant bits outside the packed value
+                b[f.offset:f.offset + f.width] = f.const.to_bytes(f.width, "little" if f.endian == "le" else "big")
         return bytes(b)
 
     def encode_all(self, *values, seq: int = 0) -> list[bytes]:
@@ -212,7 +215,9 @@ def _fit_linear_raw(xs, ys):
     # off-by-one tolerance (vendor rounding) only with enough samples; otherwise a lookup table is the honest answer
     for tol in (0, 1) if n >= 5 else (0,):
         for ca in (round(a), round(a, 1), round(a, 2), round(a, 3), round(a, 4)):
-            for cb in (round(b), round(b, 2), b):
+            # a half-integer bias is a value the vendor code truncated (int(x)) instead of rounding:
+            # round(x - 0.5) == floor(x). Only with enough samples, like the off-by-one tolerance
+            for cb in (round(b), *((round(2 * b) / 2,) if n >= 5 else ()), round(b, 2), b):
                 if all(abs(round(x * ca + cb + 1e-9) - y) <= tol for x, y in zip(xs, ys)):
                     return float(ca), float(cb)
     return None
@@ -342,8 +347,10 @@ def _find_counters(msgs: list[tuple[str, Transfer]]) -> dict:
     return out
 
 
-def _bit_run(cols: list[int], nbits: int = 8) -> tuple[int, int, int] | None:
-    """If varying bits form one contiguous run and outside bits are constant, return (bit_offset, bit_width, mask)."""
+def _bit_run(cols: list[int], nbits: int = 8, shifted: bool = False) -> tuple[int, int, int] | None:
+    """If varying bits form one contiguous run and outside bits are constant, return (bit_offset, bit_width, mask).
+    shifted: also accept zero outside bits when the run is not byte aligned and crosses a byte boundary
+    (a 10-bit field packed into two bytes, as in x >> 2, (x & 3) << 6)."""
     if len(set(cols)) < 2:
         return None
     xor_all = 0
@@ -364,7 +371,7 @@ def _bit_run(cols: list[int], nbits: int = 8) -> tuple[int, int, int] | None:
     # A real bitfield has other constant (non-zero) bits packed beside it.
     if outside == 0 or bw == nbits:
         return None
-    if all((c & outside) == 0 for c in cols):
+    if all((c & outside) == 0 for c in cols) and not (shifted and lo % 8 and lo // 8 != hi // 8):
         return None
     return lo, bw, mask
 
@@ -416,7 +423,8 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                         break
 
     # 2. values: bitfields (packed beside non-zero const bits) first, then 32/16-bit,
-    #    then 8-bit, then lookups. Prefer wider bitfield spans.
+    #    then fields packed across a byte boundary at a bit shift, then 8-bit, then lookups.
+    #    Prefer wider bitfield spans.
     for j in range(arity):
         xs = [v[j] if j < len(v) else None for v in vals]
         if any(x is None for x in xs):
@@ -445,6 +453,21 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                     if fit and all(len({d[i] for d in datas}) > 1 for i in range(off, off + width)):
                         claim(Field(off, "value", width, end, index=j, scale=fit[0], bias=fit[1], frames=frames))
                         break
+        # a number packed across two bytes at a bit shift, the rest of both bytes zero: seen bytewise it
+        # looks like one 8-bit value plus a byte that cannot be explained
+        for off in range(length - 1):
+            for end in ("be", "le"):
+                if not free(off, 2):
+                    break
+                run = _bit_run([_get(d, off, 2, end) for d in datas], 16, shifted=True)
+                if run is None:
+                    continue
+                bo, bw, _mask = run
+                fit = _fit_linear(xs, [_get_bits(d, off, 2, bo, bw, end) for d in datas])
+                if fit:
+                    bg = _get(datas[0], off, 2, end) & ~_mask
+                    claim(Field(off, "bitfield", 2, end, const=bg, index=j,
+                                scale=fit[0], bias=fit[1], bit_offset=bo, bit_width=bw, frames=frames))
         for off in range(length):
             if free(off):
                 fit = _fit_linear(xs, [d[off] for d in datas])

@@ -34,10 +34,11 @@ def encode(spec, values, seq=0, prev=(), session=()):
         elif kind == "bitfield":
             bo, bw = f["bit_offset"], f["bit_width"]
             v = int(round(values[f["index"]] * f["scale"] + f["bias"] + 1e-9)) & ((1 << bw) - 1)
-            span = int.from_bytes(b[off:off + w], "little")
+            order = "little" if end == "le" else "big"
+            span = int.from_bytes(b[off:off + w], order)
             mask = ((1 << bw) - 1) << bo
             span = (span & ~mask) | (v << bo)
-            b[off:off + w] = span.to_bytes(w, "little")
+            b[off:off + w] = span.to_bytes(w, order)
         elif kind == "lookup":
             v = float(values[f["index"]])
             if v not in f["table"]:
@@ -231,7 +232,7 @@ def parse(spec, data, sent=b""):
         elif kind == "value":
             out[f["name"]] = (raw - f["bias"]) / f["scale"]
         elif kind == "bitfield":
-            bits = (int.from_bytes(data[off:off + w], "little") >> f["bit_offset"]) & ((1 << f["bit_width"]) - 1)
+            bits = (int.from_bytes(data[off:off + w], "little" if end == "le" else "big") >> f["bit_offset"]) & ((1 << f["bit_width"]) - 1)
             out[f["name"]] = (bits - f["bias"]) / f["scale"]
         elif kind == "reading" and "table" in f:  # mode: the label the vendor app showed for this value
             v = (data[off] >> f["bit_offset"]) & ((1 << f["bit_width"]) - 1) if "bit_width" in f else raw
