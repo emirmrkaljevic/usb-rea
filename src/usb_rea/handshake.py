@@ -7,7 +7,8 @@ of a control read, or the first bulk/interrupt IN transfer before the next host-
 
 With one copy of each message there is nothing to diff, so the claims are deliberately narrow:
 - a checksum is claimed only when one algorithm fits the trailing bytes of every request (or every
-  reply) of the handshake, with at least two messages, or a 16-bit one fits a single message;
+  reply) of the handshake, with at least two messages, or a 16-bit one fits a single message, and
+  never when the bytes it would cover are all zero (a reply padded with zeros fits a sum of nothing);
 - a session token is a run of 3+ reply bytes (not all one value, not checksum bytes, not a copy of
   the step's own request) that shows up again in a later handshake request or, at the same offset,
   in every captured copy of a command;
@@ -55,6 +56,9 @@ def _checksum(msgs: list[bytes]) -> dict | None:
             continue
         for endian in (("le", "be") if w == 2 else ("le",)):
             for start in (0, 1):
+                # zero bytes with a zero checksum (a reply padded with zeros) fit a sum of nothing
+                if not any(any(m[start:]) for m in msgs):
+                    continue
                 if all(len(m) >= start + w + 2 and int.from_bytes(m[-w:], "little" if endian == "le" else "big")
                        == compute(algo, m[start:len(m) - w]) for m in msgs):
                     return {"algo": algo, "width": w, "endian": endian, "start": start}

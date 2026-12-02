@@ -293,6 +293,9 @@ length. The report says "Command at the start of each frame's first packet", the
 channel order test) are read after the command, and `send_image()` puts the command in front of the
 pixels before cutting them into packets, as the app did. Try it with
 `usb-rea demo --device lcd --raw rgb565 --inline` (`make_capture(..., raw="rgb565", inline=True)`).
+When the app zero pads the last packet of each frame to a whole packet, the byte count no longer
+gives the command length. usb-rea then takes the bytes every frame starts with (a command stays the
+same while the pixels change), within what the zero padding allows, and ends it on a whole pixel.
 
 Whether a screen takes red or blue first can't be read from ordinary pixels (a photo with red and
 blue swapped is still smooth), so usb-rea doesn't guess. `usb-rea testcard -o card.png --size 320x240`
@@ -302,6 +305,15 @@ and mirroring, and only one reading of the pixels gets them right, so the report
 "Channel order: BGR" (or RGB, and for RGB565 also the byte order) with the frames and a confidence,
 and `send_image()` converts a Pillow image to that order. Without the card it says "unknown" and
 the driver assumes RGB. Try it with `usb-rea demo --device lcd --raw rgb565 --testcard bgr`.
+
+The card shown upright also gives the scan order. Most screens take a frame row by row from the top
+left, but some take it column by column, or from another corner (a panel mounted turned or
+mirrored, which the vendor app makes up for). The card has no symmetry, so only one of the eight
+orders puts its colours where they belong; when the byte count fits two screen sizes (320x240 and
+240x320) only one of them does either. The report then says "Scan order: column by column, left to
+right, each column bottom to top" (for example), the size is settled, and `send_image()` turns an
+upright Pillow picture into that order. Show the card upright: the vendor app's own rotation
+setting changes what the frame holds.
 
 Some screens take a frame over more than one host→device endpoint: the packets alternate between
 two bulk endpoints, the first part of the frame goes to one endpoint and the rest to another, or the
@@ -322,8 +334,9 @@ list without a region command is missed, and the same byte count can fit several
 RGB565 is also 480x320, and 320x320 RGB888), which the report lists so you can check on the device.
 Region fields are looked for in a separate draw command or at the start of the first pixel packet;
 a command inside the first packet needs region fields (constant bytes alone are not found), at most
-32 bytes, and no padding after the pixels. Width and height are expected in that order, the channel order is only known from test card
-frames, and a frame with a pause longer than 30 ms inside it is split. `send_image()` does not resize or
+32 bytes; with padding after the pixels, frames that all start with the same pixels may get a
+command that is read too long or too short. Width and height are expected in that order, the
+channel and scan order are only known from test card frames, and a frame with a pause longer than 30 ms inside it is split. `send_image()` does not resize or
 re-encode (send an image of the captured size and format), and a stream needs at least 3 frames in
 the capture.
 

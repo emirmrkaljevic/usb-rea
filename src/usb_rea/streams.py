@@ -479,16 +479,57 @@ def _region_tries(hl: int) -> list[tuple[str, int, str]]:
     return tries
 
 
+def _padded_room(ps: list, pay: int, size: int, lo: int) -> tuple[int, int] | None:
+    """Header lengths (lo, hi) a frame allows when the app zero padded its last packet to a whole
+    chunk: header + pixels + padding fill every packet, and the padding is zero bytes."""
+    chunk = len(ps[0].data)
+    # a picture spans several packets; one short padded packet is a command, not a frame
+    if len(ps) < 2 or size <= chunk or any(len(t.data) != chunk for t in ps):
+        return None
+    tail = ps[-1].data
+    zeros = len(tail) - len(tail.rstrip(b"\x00"))
+    if zeros == len(tail):   # an all-zero last packet: count on into the packets before it
+        for t in reversed(ps[:-1]):
+            z = len(t.data) - len(t.data.rstrip(b"\x00"))
+            zeros += z
+            if z < len(t.data):
+                break
+    lo = max(lo, pay - size - min(zeros, chunk - 1))
+    hi = min(MAX_HEADER_PKT, chunk, pay - size)
+    return (lo, hi) if lo <= hi else None
+
+
+def _padded_header_len(got: list, bpp: int) -> int:
+    """The header length of padded frames: the bytes every frame starts with (a header does not
+    change while the pixels do), within what the padding allows. Pixels end where the zero padding
+    starts unless the picture itself ends in black, which is a whole number of pixels; with no
+    difference between the frames, the shortest header the padding allows."""
+    lo = max(g[0] for g in (x[3] for x in got))
+    hi = min(g[1] for g in (x[3] for x in got))
+    if lo > hi:
+        return -1
+    firsts = [ps[0].data for _, ps, _, _ in got]
+    same = 0
+    while same < len(firsts[0]) and all(len(f) > same and f[same] == firsts[0][same] for f in firsts):
+        same += 1
+    if same >= hi:
+        return lo
+    hl = max(same, lo)
+    return hl - (hl - lo) % bpp
+
+
 def _inline_region(runs: list[dict], min_frames: int) -> tuple | None:
     """A draw command at the start of each frame's first pixel packet (no packet of its own): its
     region fields give width x height, and the frame's bytes are that many pixels plus the command,
-    the same command length in every frame. Returns (layout, offset, endian, format, got, length)."""
+    the same command length in every frame. When the app zero padded the last packet of each frame
+    to a whole chunk, the command length comes from the padding and the bytes every frame starts
+    with (see _padded_header_len). Returns (layout, offset, endian, format, got, length)."""
     if len(runs) < min_frames:
         return None
     width = {"box10": 5, "xywh": 8, "box": 8, "wh": 4}
     for layout, o, e in _region_tries(MAX_HEADER_PKT):
         for fmt, bpp in RAW.items():
-            got, lens, misses = [], Counter(), 0
+            got, lens, misses, padded = [], Counter(), 0, []
             room = 0.1 * len(runs) + 1   # runs that may miss (frames cut off by the capture)
             for r in runs:
                 ps = list(r["pkts"])
@@ -500,24 +541,35 @@ def _inline_region(runs: list[dict], min_frames: int) -> tuple | None:
                     continue
                 pay = sum(len(t.data) for t in ps)
                 hl = pay - g[2] * g[3] * bpp
+                pad = _padded_room(ps, pay, g[2] * g[3] * bpp, o + width[layout])
+                if pad:
+                    padded.append((r, ps, g, pad))
                 if not o + width[layout] <= hl <= MAX_HEADER_PKT and r["tail"] is not None:
                     ps.append(r["tail"])
                     hl += len(r["tail"].data)
                 if o + width[layout] <= hl <= MAX_HEADER_PKT and hl <= len(ps[0].data):
                     got.append((r, ps, g, hl))
                     lens[hl] += 1
-                else:
+                elif not pad:
                     misses += 1
                     if misses > room:
                         break
-            if not lens:
-                continue
-            hl, n = lens.most_common(1)[0]
-            got = [(r, ps, g) for r, ps, g, k in got if k == hl]
-            if n >= max(min_frames, 0.9 * len(runs)):
-                if layout == "xywh" and not any(g[0] or g[1] for _, _, g in got):
-                    continue   # x and y always 0: plain width and height fields are the simpler story
-                return layout, o, e, fmt, got, hl
+            else:
+                if lens:
+                    hl, n = lens.most_common(1)[0]
+                    if n >= max(min_frames, 0.9 * len(runs)):
+                        got = [(r, ps, g) for r, ps, g, k in got if k == hl]
+                        if layout == "xywh" and not any(g[0] or g[1] for _, _, g in got):
+                            continue   # x and y always 0: plain width and height fields are the simpler story
+                        return layout, o, e, fmt, got, hl
+                if len(padded) >= max(min_frames, 0.9 * len(runs)):
+                    hl = _padded_header_len(padded, bpp)
+                    if hl < 0:
+                        continue
+                    got = [(r, ps, g) for r, ps, g, _ in padded]
+                    if layout == "xywh" and not any(g[0] or g[1] for _, _, g in got):
+                        continue
+                    return layout, o, e, fmt, got, hl
     return None
 
 def _rgb565_order(pix: bytes) -> str | None:
@@ -615,6 +667,15 @@ def _raw_stream(transfers: list[Transfer], key: tuple, pkts: list[Transfer], min
         if len(fr) >= min_frames and (best is None or score > best[2]):
             best = (h, fr, score)
     h = best[0] if best else 0
+    inline_found = None
+    if h:
+        # a per-packet header whose bytes vary with no meaning (not constant, no count or index) is
+        # more likely pixels shifted by a command at the start of the frame, the last packet padded
+        nxt_pat, _ = _header([ps for _, ps, _ in best[1] if len(ps) > 1], h, False)
+        if "??" in nxt_pat.split():
+            inline_found = _inline_region(runs, min_frames)
+            if inline_found:
+                h = 0
     room = chunk - h
     # a header packet before the runs that says which region of the screen the pixels go to
     heads = Counter(len(r["head"].data) for r in runs if r["head"] is not None)
@@ -647,7 +708,7 @@ def _raw_stream(transfers: list[Transfer], key: tuple, pkts: list[Transfer], min
                     break
     inline = 0   # length of a draw command sent at the start of the first pixel packet
     if region is None and h == 0:
-        found = _inline_region(runs, min_frames)
+        found = inline_found or _inline_region(runs, min_frames)
         if found:
             region, inline = found[:5], found[5]
     if region:
@@ -707,7 +768,13 @@ def _raw_stream(transfers: list[Transfer], key: tuple, pkts: list[Transfer], min
          "first_frames": [f[0].frame for f in frames[:5]], "ack": None, "raw": True,
          "byteorder": _rgb565_order(pix) if fmt == "rgb565" else None,
          "header_packet": None, "header_inline": bool(inline), "region": None, "length_field": None}
-    s.update(_channel_order(full_frames, h, fmt, frame_bytes, s["byteorder"], skip=inline))
+    # every screen size this many bytes fits: the test card shows which one it is
+    sizes = [size] + ([[a, b] for f, a, b in SIZES.get(frame_bytes, []) if f == fmt and [a, b] != size]
+                      if not region else [])
+    s.update(_channel_order(full_frames, h, fmt, frame_bytes, s["byteorder"], skip=inline,
+                            sizes=sizes if size[0] * size[1] * RAW[fmt] == frame_bytes else None))
+    if s.get("scan"):   # the other sizes the byte count fits do not show the card upright
+        s["size"], s["size_alternatives"] = s["scan_size"], []
     if heads_used or inline:
         hd = [f[0].data[:inline] for f in frames] if inline else [t.data for t in heads_used]
         hl = len(hd[0])
@@ -819,12 +886,15 @@ def _is_testcard(fmt: str, pix: bytes, order: str, endian: str | None, n: int) -
 
 
 def _channel_order(frames: list[list[Transfer]], h: int, fmt: str, frame_bytes: int,
-                   byteorder: str | None, max_frames: int = 600, skip: int = 0) -> dict:
+                   byteorder: str | None, max_frames: int = 600, skip: int = 0,
+                   sizes: list | None = None) -> dict:
     """`channel_order` ('rgb', 'bgr' or None for unknown) and the evidence: full frames that show
     the test card under exactly one reading of the pixels. For RGB565 the test card also settles the
     byte order (`byteorder` is replaced when the pixel smoothness guess disagreed). Confidence is
-    the share of matching frames that agree; below 0.9 the order stays unknown."""
+    the share of matching frames that agree; below 0.9 the order stays unknown. With the screen
+    `sizes` the byte count fits, the test card frames also give the scan order (see _scan_order)."""
     hits: Counter = Counter()
+    cards = []
     seen: dict[tuple, list[int]] = {}
     checked = 0
     # a long video is checked at an even stride (a card shown for a few seconds is still hit)
@@ -836,8 +906,9 @@ def _channel_order(frames: list[list[Transfer]], h: int, fmt: str, frame_bytes: 
         match = [r for r in quick if _is_testcard(fmt, pix, *r, 2048)]
         if len(match) == 1:
             hits[match[0]] += 1
+            cards.append((match[0], pix))
             seen.setdefault(match[0], []).append(f[0].frame)
-    out = {"channel_order": None, "channel_evidence": None}
+    out = {"channel_order": None, "channel_evidence": None, "scan": None}
     if not hits:
         return out
     (order, endian), n = hits.most_common(1)[0]
@@ -851,4 +922,66 @@ def _channel_order(frames: list[list[Transfer]], h: int, fmt: str, frame_bytes: 
         if endian:
             out["byteorder"] = endian
             out["channel_evidence"]["byteorder_was"] = byteorder
+        if sizes:
+            out.update(_scan_order([pix for (o, e), pix in cards if (o, e) == (order, endian)],
+                                   fmt, order, endian, sizes))
     return out
+
+
+# ---- scan order from the test card ----
+#
+# A screen takes a frame row by row from the top left on most devices, but some take it column by
+# column, or from another corner (the panel is mounted turned or mirrored, and the vendor app turns
+# the picture to match). The test card looks different under each of the eight ways (its red half,
+# green quarter, blue and white eighths have no symmetry), so a frame showing it upright says which
+# way the screen reads its pixels. It only says so if the card was shown upright on the screen.
+
+SCANS = [{"columns": c, "flip_x": fx, "flip_y": fy} for c in (False, True) for fy in (False, True)
+         for fx in (False, True)]
+
+
+def _card_color(x: int, y: int, w: int, h: int) -> str:
+    return "r" if x < w // 2 else "g" if y < h // 2 else "b" if x < w * 3 // 4 else "w"
+
+
+def _scan_pos(k: int, w: int, h: int, scan: dict) -> tuple[int, int]:
+    """Where on a w x h screen the k-th pixel of a frame goes under this scan order."""
+    x, y = divmod(k, h) if scan["columns"] else divmod(k, w)[::-1]
+    return (w - 1 - x if scan["flip_x"] else x), (h - 1 - y if scan["flip_y"] else y)
+
+
+def scan_text(scan: dict) -> str:
+    if scan["columns"]:
+        return (f"column by column, {'right to left' if scan['flip_x'] else 'left to right'}, each column "
+                f"{'bottom to top' if scan['flip_y'] else 'top to bottom'}")
+    return (f"row by row, {'bottom to top' if scan['flip_y'] else 'top to bottom'}, each row "
+            f"{'right to left' if scan['flip_x'] else 'left to right'}")
+
+
+def _scan_order(cards: list[bytes], fmt: str, order: str, endian: str | None, sizes: list,
+                n: int = 2048) -> dict:
+    """`scan` (the scan order every test card frame reads upright under, or None), its share of
+    matching pixels and `scan_size`, the screen size it reads upright at (when the byte count fits
+    several sizes, such as 320x240 and 240x320, only one shows the card). A scan order counts when
+    at least 90% of the sampled pixels have the card's colour there and no other reading comes
+    within 20 points of it."""
+    bpp = RAW[fmt]
+    tries = [(tuple(sz), sc) for sz in sizes for sc in range(len(SCANS))]
+    votes: Counter = Counter()
+    shares: dict[int, list[float]] = {}
+    for pix in cards:
+        total = len(pix) // bpp
+        ks = [int(total * (k * 0.6180339887 % 1)) for k in range(n)]
+        cols = [_color(_pixel(fmt, pix[k * bpp:(k + 1) * bpp], order, endian)) for k in ks]
+        score = [sum(c == _card_color(*_scan_pos(k, w, h, SCANS[sc]), w, h) for k, c in zip(ks, cols)) / n
+                 for (w, h), sc in tries]
+        best = max(range(len(tries)), key=score.__getitem__)
+        rest = max((v for i, v in enumerate(score) if i != best), default=0.0)
+        if score[best] >= 0.9 and score[best] - rest >= 0.2:
+            votes[best] += 1
+            shares.setdefault(best, []).append(score[best])
+    if len(votes) != 1:
+        return {"scan": None}
+    (best, _), = votes.items()
+    (w, h), sc = tries[best]
+    return {"scan": dict(SCANS[sc]), "scan_share": round(min(shares[best]), 3), "scan_size": [w, h]}

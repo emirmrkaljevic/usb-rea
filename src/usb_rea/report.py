@@ -136,6 +136,12 @@ def _streams(proto: Protocol) -> list[str]:
                        and (s.get("channel_evidence") or {}).get("byteorder") else "neighbouring pixels are smooth that way")
                 L.append("- Pixel byte order: " + (f"{s['byteorder']}-endian ({why})"
                                                    if s.get("byteorder") else "not clear from the pixels; try little-endian first"))
+            if s.get("scan"):
+                from .streams import scan_text
+                usual = not any(s["scan"].values())
+                L.append(f"- Scan order: {scan_text(s['scan'])} (the test card frames only read upright that way, "
+                         f"at {s['size'][0]}x{s['size'][1]}, {s['scan_share']:.0%} of the sampled pixels)" + (
+                             "" if usual else "; send_image() reorders a picture to it"))
             ev = s.get("channel_evidence")
             if s.get("channel_order"):
                 L.append(f"- Channel order: {s['channel_order'].upper()} (the usb-rea test card shows in "

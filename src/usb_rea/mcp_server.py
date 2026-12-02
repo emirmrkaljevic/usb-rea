@@ -108,7 +108,9 @@ def build():
         `header_inline` is true), `region`
         (x/y/width/height fields), `byteorder`, `size_alternatives` and `channel_order` ('rgb' or 'bgr',
         null = unknown; only settled by frames showing the `usb-rea testcard` picture, see
-        `channel_evidence`); those packets are kept out of the commands.
+        `channel_evidence`), and `scan` (null, or `columns`/`flip_x`/`flip_y` when the test card
+        shows the screen reads its pixels column by column or from another corner); those packets
+        are kept out of the commands.
 
         Read-only analysis: does not write files or talk to hardware. Requires either markers from
         mark_action or `labels` for a finished capture with pauses between clicks. Prefer report

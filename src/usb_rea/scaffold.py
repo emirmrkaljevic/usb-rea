@@ -264,7 +264,7 @@ SEND_IMAGE = '''
         size; they are cut into chunks behind the captured per-packet header (count and index filled
         in), the last chunk padded if the app padded it.
         Raw stream (rgb565, rgb888): pass a Pillow image (converted to the stream's pixel format, byte
-        order and channel order; RGB when the capture did not show which) or bytes already in that format. When the app's command before each frame names
+        order, channel order and scan order; RGB row by row when the capture did not show which) or bytes already in that format. When the app's command before each frame names
         a screen region, a smaller picture can be drawn at (x, y); give `size=(w, h)` with raw bytes.
         A command the app sent at the start of the first pixel packet is sent there too.
         """
@@ -320,6 +320,15 @@ SEND_IMAGE = '''
         bpp = {"rgb565": 2, "rgb888": 3}[st["format"]]
         if hasattr(image, "convert") and hasattr(image, "size"):   # a Pillow image
             w, h = image.size
+            scan = st.get("scan") or {}
+            # the screen reads its pixels in another order (seen on the test card): turn the picture
+            # so that row by row it comes out in that order
+            if scan.get("flip_y"):
+                image = image.transpose(1)   # FLIP_TOP_BOTTOM
+            if scan.get("flip_x"):
+                image = image.transpose(0)   # FLIP_LEFT_RIGHT
+            if scan.get("columns"):
+                image = image.transpose(5)   # TRANSPOSE: column by column
             rgb = image.convert("RGB").tobytes()
             if st.get("channel_order") == "bgr":   # the screen takes blue first
                 swapped = bytearray(rgb)
@@ -580,6 +589,7 @@ def generate(proto: Protocol) -> str:
                                 index_width=st.get("index_width"), index_endian=st.get("index_endian"),
                                 raw=bool(st.get("raw")), size=st["size"], byteorder=st.get("byteorder"),
                                 channel_order=st.get("channel_order"),
+                                scan=st.get("scan"),
                                 header_packet=tpl(st["header_packet"]) if st.get("header_packet") else None,
                                 inline=bool(st.get("header_inline")),
                                 region=st.get("region"), length_field=st.get("length_field"),
