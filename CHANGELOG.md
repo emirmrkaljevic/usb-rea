@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## v0.7.16 (2026-12-02)
+Scan order from the test card, commands in zero-padded frames, and a Thermalright ALi LCD case study.
 - Image streams: a command at the start of a frame whose last packet is zero padded to a whole
   packet is now found. The byte count no longer gives the command length, so it is taken from the
   bytes every frame starts with, within what the zero padding allows, ending on a whole pixel.
