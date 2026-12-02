@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+- Image streams: a command at the start of a frame whose last packet is zero padded to a whole
+  packet is now found. The byte count no longer gives the command length, so it is taken from the
+  bytes every frame starts with, within what the zero padding allows, ending on a whole pixel.
+  A per-packet header whose bytes vary with no meaning no longer wins over such a command.
+- Image streams: the test card now also gives the scan order (row or column first, and from which
+  corner), and which of two sizes with the same byte count (320x240 or 240x320) the screen has.
+  The generated `send_image()` turns an upright Pillow picture into that order. Report line
+  "Scan order", `scan` in the stream JSON.
+- Handshake: no checksum is claimed over bytes that are all zero (a reply padded with zeros fit
+  `sum16` of nothing).
+- New ground-truth case study and test: Thermalright ALi 480x480 HID LCD (0418:5304), with packets
+  built by the code from linux-thermalright-lcd-control's `hid_devices.py`, `display_device.py`,
+  `image_encoder.py` and `device_probe.py`. The generated driver replays the F5 handshake and sends
+  an unseen picture byte-identical to the reference (apart from the top row the reference zeroes).
+  `usb-rea lookup 0418:5304` links the write-up.
+
 ## v0.7.15 (2026-11-30)
 Values packed across a byte boundary, truncated scales, a Turing Smart Screen case study, and `usb-rea demo --device fan --try`.
 - Inference: a number packed across a byte boundary at a bit shift, with the rest of both bytes

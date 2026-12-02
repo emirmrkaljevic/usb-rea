@@ -358,7 +358,9 @@ _dev(0x0416, 0x5409, "Thermalright LCD (LY)", [_p("linux-thermalright-lcd-contro
 # linux-thermalright-lcd-control common/supported_devices.py, display/*.py and display/probe_registry/*.yaml
 PROBES = "device_controller/display/probe_registry/"
 _dev(0x0418, 0x5304, "Thermalright LCD (ALi, 480x480, HID type 3)", [
-    _trl("device_controller/display/hid_devices.py", "HID display protocol, F5-prefix handshake")])
+    _trl("device_controller/display/hid_devices.py", "HID display protocol, F5-prefix handshake"),
+    _p("usb-rea case study", DOCS + "case-studies/thermalright-ali-lcd.md",
+       "ground truth: F5 handshake, 480x480 RGB565 frames sent column by column with an 8-byte header")])
 _dev(0x0418, 0x5303, "ALi LCD (HID type 3)", [_trl(PROBES + "0418x5303.yaml", "found by the HID type 3 handshake probe")])
 _dev(0x0402, 0x3922, "Thermalright Frozen Warframe LCD (320x320)", [
     _trl("device_controller/display/device_0402_3922.py", "USB mass-storage (SCSI BOT) display protocol")])

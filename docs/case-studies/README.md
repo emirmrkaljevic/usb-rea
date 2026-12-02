@@ -1,7 +1,7 @@
 # Case studies
 
 These are walk-throughs of what usb-rea recovered on a specific device, including the limits and
-(where a fixture exists) a command you can run yourself. Three of them use a capture that also
+(where a fixture exists) a command you can run yourself. Four of them use a capture that also
 runs in CI.
 
 ## [Corsair Hydro H100i Platinum (1b1c:0c18)](corsair-hydro-platinum.md)
@@ -18,6 +18,15 @@ CDC serial bulk endpoint. usb-rea recovered the brightness level from a 10-bit f
 two bytes (inverted, truncated scale), screen on/off, the three-packet clear, and the RGB565 bitmap
 stream with its packed 10-bit region; the generated driver matched the reference for all 101
 brightness levels and for a region it never saw. Orientation width/height bytes stay unknown.
+
+## [Thermalright LCD, ALi 480x480 HID (0418:5304)](thermalright-ali-lcd.md)
+
+Packets were built with the code from linux-thermalright-lcd-control's `hid_devices.py`,
+`display_device.py` and `image_encoder.py`, on HID interrupt endpoints. usb-rea recovered the F5
+handshake, the 8-byte frame header at the start of 901 zero-padded reports, and from the test card
+that the screen takes its pixels column by column from the bottom left; the generated driver
+matched the reference for a picture it never saw. The reference zeroes the top row, which stays
+unknown.
 
 ## [ASUS TUF Gaming LC III LCD (0b05:1c7b)](asus-tuf-lc3.md)
 
