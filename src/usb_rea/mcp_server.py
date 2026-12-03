@@ -83,10 +83,12 @@ def build():
         """Diff packets per labelled action and infer the protocol (JSON: byte roles + evidence frames).
 
         The JSON also has `background` (periodic polls set aside) and `responses`: device replies paired
-        with the query they answer (command, background poll or GET_REPORT), with byte roles
+        with the query they answer (command, background poll or GET_REPORT), or status reports the
+        device sends on its own at a steady rhythm (source "report", `period_ms`), with byte roles
         (const, echo of a query byte, value fitted to the labels, counter, checksum, or reading with
         its observed min/max) and query/reply frame numbers. A reading that 'seen' markers explain
-        gets `name`, `scale` and `bias` (raw = value * scale + bias, `signed` for i8/i16) plus the
+        gets `name`, `scale` and `bias` (raw = value * scale + bias, `signed` for i8/i16, `frac` 10 or
+        100 for a whole-number byte followed by a tenths/hundredths byte) plus the
         observations in `observed`; a named mode has `table` (raw value -> word the app showed);
         `observations` lists every 'seen' value and which reply bytes it matched. `handshake` lists the
         messages sent once before the first action (request, reply, `expect` with `??` for token and
@@ -129,7 +131,7 @@ def build():
         """Generate a Markdown evidence report: every claim links to frame numbers in the capture.
 
         Includes a 'Device responses' section when the device answers queries (status polls,
-        command ACKs, GET_REPORT), saying which reply bytes could not be explained, a 'Handshake'
+        command ACKs, GET_REPORT) or sends status reports on its own, saying which reply bytes could not be explained, a 'Handshake'
         section for messages sent once before the first action (session setup, tokens), and an
         'Observations' section for 'seen' markers (named readings and unmatched observations).
 

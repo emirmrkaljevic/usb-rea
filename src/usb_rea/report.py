@@ -51,8 +51,18 @@ def render(proto: Protocol, capture: str = "", sha256: str = "") -> str:
         L += [f"## `{c.name}`", "", f"- Channel: {chan}", f"- Length: {c.length} bytes",
               f"- Confidence: {c.confidence:.0%}"] + [_requires(r) for r in c.requires or []] + (
               [_switch(c.switch)] if c.switch else []) + ([f"- HID: {hid_by_cmd[c.name]}"] if c.name in hid_by_cmd else []) + ["", "| Byte | Role | Encoding |", "|---|---|---|"]
-        for f in c.fields:
-            L.append(f"| {f.offset} | {f.kind} | `{f.describe()}` |")
+        fields = list(c.fields)
+        while fields:
+            f = fields.pop(0)
+            run = [f]
+            # one value written to several bytes in a row (e.g. one duty per temperature step): one row
+            while f.kind == "value" and f.width == 1 and fields and fields[0].offset == run[-1].offset + 1 \
+                    and fields[0].kind == "value" and fields[0].describe() == f.describe():
+                run.append(fields.pop(0))
+            if len(run) >= 3:
+                L.append(f"| {f.offset}-{run[-1].offset} | value | `{f.describe()}` (each byte) |")
+            else:
+                L += [f"| {x.offset} | {x.kind} | `{x.describe()}` |" for x in run]
         L += ["", "Evidence:", "", "| Action | Payload | Frame |", "|---|---|---|"]
         for label, hx, fr in c.samples:
             L.append(f"| {label} | `{hx}` | {fr} |")
@@ -301,25 +311,40 @@ def _chan(endpoint: int, xfer_type: int, setup: bytes | None = None) -> str:
     return c + (f", setup `{setup.hex(' ')}`" if setup else "")
 
 
+def _reply_head(r) -> list[str]:
+    what = {"command": "command", "background": "background poll", "control read": "control read"}[r.source]
+    L = [f"### Reply to `{r.query}` ({what})", ""]
+    if r.query_payload:
+        L.append(f"- Query: {_chan(r.query_endpoint, r.query_xfer_type, r.query_setup)}, `{r.query_payload}`"
+                 + (f" (packet {r.packet + 1} of the transaction)" if r.packet else ""))
+    else:
+        L.append(f"- Query: {_chan(r.query_endpoint, r.query_xfer_type, r.query_setup)}")
+    return L + [f"- Reply: {_chan(r.endpoint, r.xfer_type)}, {r.length} bytes, typically {r.latency_ms:g} ms after the query",
+                f"- Answered: {r.answered} of {r.queries} queries",
+                f"- Explained: {r.explained} of {r.length} bytes"
+                + ("" if r.explained == r.length else " (the rest are readings)"),
+                "", "| Byte | Role | Encoding |", "|---|---|---|"]
+
+
 def _responses(proto: Protocol) -> list[str]:
     L = ["## Device responses", "",
-         "Device→host data that answers a host query: the reply to a command, to a background poll, or "
-         "to a control read such as GET_REPORT. Each reply is the IN transfer that follows its query "
-         "(after the typical delay for that query); `= query byte N` means the reply repeats that byte "
-         "of the query, and a *reading* varies on its own: only its observed range is claimed.", ""]
+         "Device→host data that answers a host query (the reply to a command, to a background poll, or "
+         "to a control read such as GET_REPORT), and status reports the device sends on its own. Each reply "
+         "is the IN transfer that follows its query (after the typical delay for that query); a status "
+         "report is a same-shape IN transfer that comes at a steady rhythm with no query before it. "
+         "`= query byte N` means the reply repeats that byte of the query, and a *reading* varies on its "
+         "own: only its observed range is claimed.", ""]
     for r in proto.responses:
-        what = {"command": "command", "background": "background poll", "control read": "control read"}[r.source]
-        L += [f"### Reply to `{r.query}` ({what})", ""]
-        if r.query_payload:
-            L.append(f"- Query: {_chan(r.query_endpoint, r.query_xfer_type, r.query_setup)}, `{r.query_payload}`"
-                     + (f" (packet {r.packet + 1} of the transaction)" if r.packet else ""))
+        if r.source == "report":
+            L += [f"### Status report {r.query.rsplit(' ', 1)[-1]} (sent by the device on its own)", "",
+                  f"- Channel: {_chan(r.endpoint, r.xfer_type)}, {r.length} bytes, about every {r.period_ms:g} ms, "
+                  "with no query before it",
+                  f"- Reports: {r.answered}",
+                  f"- Explained: {r.explained} of {r.length} bytes"
+                  + ("" if r.explained == r.length else " (the rest are readings)"),
+                  "", "| Byte | Role | Encoding |", "|---|---|---|"]
         else:
-            L.append(f"- Query: {_chan(r.query_endpoint, r.query_xfer_type, r.query_setup)}")
-        L += [f"- Reply: {_chan(r.endpoint, r.xfer_type)}, {r.length} bytes, typically {r.latency_ms:g} ms after the query",
-              f"- Answered: {r.answered} of {r.queries} queries",
-              f"- Explained: {r.explained} of {r.length} bytes"
-              + ("" if r.explained == r.length else " (the rest are readings)"),
-              "", "| Byte | Role | Encoding |", "|---|---|---|"]
+            L += _reply_head(r)
         fields = list(r.fields)
         while fields:
             f = fields.pop(0)
@@ -345,6 +370,9 @@ def _responses(proto: Protocol) -> list[str]:
                 what = f"(byte {f.offset}, bit {f.bit_offset}) is on when the bit is 1"
             elif f.bit_width:
                 what = f"(byte {f.offset}, bits {f.bit_offset}-{f.bit_offset + f.bit_width - 1}) is the number itself"
+            elif f.frac:
+                what = (f"({span}) = byte {f.offset} + byte {f.offset + 1} / {f.frac}: the whole number, then the "
+                        + ("tenths" if f.frac == 10 else "hundredths") + " in their own byte")
             else:
                 what = f"({span}, {kind}) = `{formula(f.scale, f.bias)}`"
             L += ["", f"`{f.name}` {what}, "
@@ -356,8 +384,10 @@ def _responses(proto: Protocol) -> list[str]:
         shown = r.samples[:8]
         L += ["", "Evidence" + (f" (first {len(shown)} of {r.answered}):" if r.answered > len(shown) else ":"), "",
               "| Action | Query frame | Reply | Reply frame |", "|---|---|---|---|"]
+        if r.source == "report":
+            L[-2:] = ["| Reply | Frame |", "|---|---|"]
         for label, qf, hx, rf in shown:
-            L.append(f"| {label or '-'} | {qf} | `{hx}` | {rf} |")
+            L.append(f"| `{hx}` | {rf} |" if r.source == "report" else f"| {label or '-'} | {qf} | `{hx}` | {rf} |")
         for n in r.notes:
             L.append(f"\n> Note: {n}")
         L.append("")

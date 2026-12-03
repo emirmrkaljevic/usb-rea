@@ -87,6 +87,15 @@ order changes smoothly and the other jumps. The generated driver gets `query_<na
 send the query, read the reply and return a dict (`{"reading_2": 1834, "checksum_ok": True, …}`).
 Try it with `usb-rea demo --device fan` or on a capture with polls.
 
+Some devices do not wait to be asked: a HID cooler may send a status report every half second on
+its own. IN transfers of one endpoint, length and first byte that come at a steady rhythm (at least
+8 of them, most gaps within 35% of the typical gap) and mostly with no host->device message just
+before them are set aside as a *status report* stream before pairing, so a command never takes the
+next report as its reply, and all reports are decoded together. The report lists them under
+"Status report N (sent by the device on its own)" with the period, and the driver gets
+`read_status_report_<n>()`, which reads the endpoint until a report decodes (skipping other messages
+that arrive there first) and returns the same kind of dict.
+
 ### Naming readings: tell it what the vendor app shows
 A reading is just bytes until you say what it is. While capturing, note what the vendor app
 displays now and then:
@@ -124,7 +133,9 @@ part of a byte: the free bits beside named flags or modes (trimmed to the bits t
 reserved bits are skipped) or either nibble, e.g. `bits[1:4] battery`; the driver returns the number.
 A value shown with decimals (`seen temp 41.5`) is also tried as tenths, hundredths or
 thousandths (raw 415, scale 10), so two such markers are enough instead of the three a free linear
-fit needs. Numbers can be typed the way the app prints them, with a decimal comma or a thousands
+fit needs. It is also tried as a whole-number byte followed by a byte with the tenths (0 to 9)
+or hundredths (0 to 99), `temp = byte 15 + byte 16 / 10`, which has to match every digit the app
+showed; the driver returns `{"temp": 33.1, …}`. Numbers can be typed the way the app prints them, with a decimal comma or a thousands
 separator: `seen temp 41,5 °C, rpm 1,180` reads as 41.5 and 1180.
 
 Limits: only replies (not commands) are named, a name that fits two places is left out, modes are

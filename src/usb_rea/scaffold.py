@@ -195,13 +195,20 @@ class Device:
         self.sent = []
         if spec is not None:
             self._send(spec, *values)
-        if reply["setup"]:
-            bm, req, wv, wi, n = reply["setup"]
-            data = self.dev.ctrl_transfer(bm, req, wv, wi, n, timeout)
-        else:
-            data = self.dev.read(reply["endpoint"], max(64, reply["length"]), timeout)
-        sent = self.sent[reply["after"]] if len(self.sent) > reply["after"] else b""
-        return parse(reply, data, sent)
+        sent = b""
+        # a status report the device sends on its own: other messages may arrive on the same endpoint
+        # first, so read until one decodes (fixed bytes and checksum hold)
+        for _ in range(8 if reply.get("report") else 1):
+            if reply["setup"]:
+                bm, req, wv, wi, n = reply["setup"]
+                data = self.dev.ctrl_transfer(bm, req, wv, wi, n, timeout)
+            else:
+                data = self.dev.read(reply["endpoint"], max(64, reply["length"]), timeout)
+            sent = self.sent[reply["after"]] if len(self.sent) > reply["after"] else b""
+            out = parse(reply, data, sent)
+            if out["ok"]:
+                break
+        return out
 '''
 
 PARSER = '''
@@ -239,6 +246,8 @@ def parse(spec, data, sent=b""):
             out[f["name"]] = f["table"].get(v, v)
         elif kind == "reading" and f.get("bit_width") == 1:  # on/off status flag
             out[f["name"]] = bool((data[off] >> f["bit_offset"]) & 1)
+        elif kind == "reading" and "frac" in f:  # whole number, then tenths or hundredths in the next byte
+            out[f["name"]] = round(data[off] + data[off + 1] / f["frac"], 2)
         elif kind == "reading" and "scale" in f:  # named after what the vendor app showed
             if "bit_width" in f:  # a small level packed into part of the byte
                 raw = (data[off] >> f["bit_offset"]) & ((1 << f["bit_width"]) - 1)
@@ -427,9 +436,12 @@ def generate(proto: Protocol) -> str:
             d = dict(kind=f.kind, name=name, offset=f.offset, width=f.width, endian=f.endian,
                      const=f.const, echo=f.echo, scale=f.scale, bias=f.bias, algo=f.algo,
                      covers=f.covers, bit_offset=f.bit_offset, bit_width=f.bit_width,
-                     signed=f.signed or None, table=f.table if f.kind == "reading" else None)
+                     signed=f.signed or None, table=f.table if f.kind == "reading" else None, frac=f.frac)
             fields.append({k: v for k, v in d.items() if v is not None})
-        return dict(length=r.length, endpoint=r.endpoint, setup=setup, after=r.packet, fields=fields)
+        spec = dict(length=r.length, endpoint=r.endpoint, setup=setup, after=r.packet, fields=fields)
+        if r.source == "report":
+            spec["report"] = True
+        return spec
 
     # handshake: replayed by Device.open(); session tokens are copied from this session's replies
     links: dict[tuple[str, int], list[dict]] = {}
@@ -498,8 +510,13 @@ def generate(proto: Protocol) -> str:
                                         doc=f"Send {r.query} and decode the device's reply ({doc}"))
             continue
         qname = f"query_{ident}" if ident not in names else f"query_{ident}_reply"
+        if r.source == "report":
+            qname = f"read_{ident}"
         qnames[r.query] = qname
-        if r.request is not None:
+        if r.source == "report":
+            how, qarg = (f"Read the next {r.query} (the device sends one about every {r.period_ms:g} ms on its "
+                         "own, no query)"), "None"
+        elif r.request is not None:
             q = r.request
             if any(f.kind == "unknown" for f in q.fields):
                 sent = "the first captured copy verbatim (its varying bytes could not be explained)"
@@ -608,7 +625,7 @@ if __name__ == "__main__":
     import sys
     d = Device()
     name, *args = sys.argv[1:]
-    fn = getattr(d, name) if name.startswith("query_") else getattr(d, "set_" + name)
+    fn = getattr(d, name) if name.startswith(("query_", "read_")) else getattr(d, "set_" + name)
     print(fn(*map(float, args)))
 ''')
     return "".join(out)

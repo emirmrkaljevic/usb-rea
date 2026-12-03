@@ -15,6 +15,11 @@ to label values with the leave-one-out guard), plus echo (repeats a query byte),
 reading (varies on its own; reported with its observed range, nothing more is claimed). A reading
 gets a name and a scale when 'seen <name> <value>' markers (what the vendor app displayed) fit it,
 and a value -> label map when the app showed words ('seen mode turbo').
+
+Status reports: some devices (HID coolers, for one) send a status report on their own every few
+hundred milliseconds, with no query. Same-shape IN transfers that arrive at a steady rhythm and
+mostly not right after a host->device message are set aside as one report stream before pairing
+(so a command does not take the next report as its reply) and decoded together.
 """
 from __future__ import annotations
 from bisect import bisect_left, bisect_right
@@ -32,8 +37,8 @@ SEEN_WINDOW = 1.0  # seconds: an observation is compared with replies at most th
 
 @dataclass
 class Response:
-    query: str                    # command name, "poll N" or "GET_REPORT ..."
-    source: str                   # command | background | control read
+    query: str                    # command name, "poll N", "GET_REPORT ..." or "status report N"
+    source: str                   # command | background | control read | report
     query_endpoint: int
     query_xfer_type: int
     query_setup: bytes | None
@@ -49,11 +54,44 @@ class Response:
     packet: int = 0               # which packet of a multi-packet command it answers
     request: Command | None = None  # how to send the query again (background polls)
     notes: list[str] = field(default_factory=list)
+    period_ms: float | None = None  # status reports: typical time between two reports
 
     @property
     def explained(self) -> int:
         return len({o for f in self.fields if f.kind not in ("reading", "unknown") or f.name
                     for o in range(f.offset, f.offset + f.width)})
+
+
+REPORT_MIN = 8  # a status report stream needs at least this many reports
+
+
+def find_reports(transfers: list[Transfer], min_count: int = REPORT_MIN) -> list[list[Transfer]]:
+    """Status reports the device sends on its own: bulk/interrupt IN transfers of one endpoint, length
+    and first byte, at least `min_count` of them, at a steady rhythm (most gaps within 35% of the
+    median gap) and mostly unprompted (at least 80% have no host->device message in the tenth of a
+    period before them; a reply to a poll always has one)."""
+    ordered = sorted(transfers, key=lambda t: t.ts)
+    outs = [t.ts for t in ordered if t.is_out and t.data]
+    groups: dict[tuple, list[Transfer]] = defaultdict(list)
+    for t in ordered:
+        if t.is_in and t.data and t.xfer_type in (1, 3) and len(t.data) <= MAX_REPLY:
+            groups[(t.endpoint, t.xfer_type, len(t.data), t.data[0])].append(t)
+    found = []
+    for ts in groups.values():
+        if len(ts) < min_count:
+            continue
+        iv = sorted(b.ts - a.ts for a, b in zip(ts, ts[1:]))
+        period = iv[len(iv) // 2]
+        if period <= 0 or sum(abs(x - period) <= 0.35 * period for x in iv) < 0.6 * len(iv):
+            continue
+        window = 0.1 * period
+        prompted = 0
+        for t in ts:
+            i = bisect_left(outs, t.ts)
+            prompted += bool(i and t.ts - outs[i - 1] <= window)
+        if prompted <= 0.2 * len(ts):
+            found.append(ts)
+    return found
 
 
 def is_control_read(t: Transfer) -> bool:
@@ -310,30 +348,46 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
         if {o["value"] for o in obs} == {0.0, 1.0}:
             fields = name_flag(name, fields, replies, tries, notes)
             continue
-        free = [f for f in fields if f.kind == "reading" and not f.name]
-        cands = [(f.offset, f.width, f.endian) for f in free] + [
-            (f.offset, 2, e) for f, g in zip(free, free[1:])
-            if f.width == g.width == 1 and g.offset == f.offset + 1 for e in ("le", "be")] + [
+        free = [f for f in fields if f.kind == "reading" and not f.name and not f.bit_width]
+        # every byte of an unnamed reading, so a 16-bit number is found even where the smoothness
+        # guess in decode() grouped its bytes the other way (e.g. 16-17 instead of 17-18)
+        fb = sorted({i for f in free for i in range(f.offset, f.offset + f.width)})
+        cands = [(o, 1, "le") for o in fb] + [(o, 2, e) for o in fb if o + 1 in fb for e in ("le", "be")] + [
             (off, 4, e) for off, e in _u32_spans(fields)]
         # a negative value on screen: 8/16-bit readings whose top bit gets set may be two's complement
-        cands = [(*c, False) for c in cands] + [
-            (*c, True) for c in cands if c[1] <= 2 and min(o["value"] for o in obs) < 0
+        cands = [(*c, False, 0) for c in cands] + [
+            (*c, True, 0) for c in cands if c[1] <= 2 and min(o["value"] for o in obs) < 0
             and any(_get(r.data, c[0], c[1], c[2], True) < 0 for r in replies)]
+        decimals = any(o["value"] != int(o["value"]) for o in obs)
+        # a value shown with one or two decimals may also be sent as a whole-number byte followed by a
+        # byte with the tenths (0..9) or hundredths (0..99): 'seen temp 33.1' as 21 01
+        if decimals and min(o["value"] for o in obs) >= 0:
+            cands += [(o, 2, "le", False, k) for o in fb if o + 1 in fb for k in (10, 100)
+                      if all(r.data[o + 1] < k for r in replies) and len({r.data[o + 1] for r in replies}) > 1]
         # a value shown with decimals ('seen temp 41.5') is often sent as tenths, hundredths or thousandths
-        scales = (1.0,) + ((10.0, 100.0, 1000.0) if any(o["value"] != int(o["value"]) for o in obs) else ())
-        exact, fitted = [], []
-        for off, w, end, sg in cands:
-            xy = [([o["value"] for o, _ in pts], [_get(r.data, off, w, end, sg) for _, r in pts], pts) for pts in tries]
+        scales = (1.0,) + ((10.0, 100.0, 1000.0) if decimals else ())
+        exact, fitted, split = [], [], []
+        for c in cands:
+            off, w, end, sg, frac = c
+            xy = [([o["value"] for o, _ in pts], [_reading(r.data, c) for _, r in pts], pts) for pts in tries]
+            if frac:
+                # must match what the app showed to its last digit
+                ok = [pts for xs, ys, pts in xy if len(pts) >= 2 and all(abs(y - x) <= 0.5 / frac + 1e-9 for x, y in zip(xs, ys))]
+                if ok:
+                    split.append((off, w, end, sg, 1.0, 0.0, ok[0], frac))
+                continue
             same = sorted((sum(abs(y - x * k) for x, y in zip(xs, ys)) / k, k, i, pts)
                           for k in scales for i, (xs, ys, pts) in enumerate(xy)
                           if len(pts) >= 2 and all(abs(y - x * k) <= _tol(x * k) for x, y in zip(xs, ys)))
             fits = [(*fit, pts) for xs, ys, pts in xy
                     if len(pts) >= 3 and (fit := _fit_linear(xs, ys)) not in (None, (1.0, 0.0))]
             if same:
-                exact.append((off, w, end, sg, same[0][1], 0.0, same[0][3]))  # the closer pairing and scale
+                exact.append((off, w, end, sg, same[0][1], 0.0, same[0][3], 0))  # the closer pairing and scale
             elif fits:
-                fitted.append((off, w, end, sg, *fits[0]))
-        hits = exact or fitted
+                fitted.append((off, w, end, sg, *fits[0], 0))
+        # a split decimal that matches every digit beats a whole byte that is only within one unit
+        hits = split[:1] if len(split) == 1 or len({h[7] for h in split}) == len(split) else split
+        hits = hits or exact or fitted
         if not hits and all(o["value"] >= 0 and o["value"] == int(o["value"]) for o in obs):
             fields = name_level(name, fields, replies, tries, notes)
             continue
@@ -344,12 +398,14 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                          "note values while they differ more")
         if len(hits) != 1:
             continue
-        off, w, end, sg, scale, bias, pts = hits[0]
-        vals = [_get(r.data, off, w, end, sg) for r in replies]
+        off, w, end, sg, scale, bias, pts, frac = hits[0]
+        c = (off, w, end, sg, frac)
+        vals = [_reading(r.data, c) for r in replies]
         f = Field(off, "reading", w, end, scale=scale, bias=bias, limits=(min(vals), max(vals)), name=name,
-                  signed=sg, frames=[r.frame for r in replies][:20],
-                  observed=[(o["value"], _get(r.data, off, w, end, sg), r.frame, o["time"]) for o, r in pts])
-        fields = sorted([x for x in fields if not off <= x.offset < off + w] + [f], key=lambda x: x.offset)
+                  signed=sg, frac=frac or None, frames=[r.frame for r in replies][:20],
+                  observed=[(o["value"], f"{r.data[off]}, {r.data[off + 1]}" if frac else _reading(r.data, c),
+                             r.frame, o["time"]) for o, r in pts])
+        fields = _take(fields, f, replies)
     for off in sorted({f.offset for f in fields if f.bit_width and f.name}):
         rest = 0
         for a, b in zip(replies, replies[1:]):
@@ -404,6 +460,32 @@ def name_level(name: str, fields: list[Field], replies: list[Transfer], tries: l
               observed=[(o["value"], get(r.data), r.frame, o["time"]) for o, r in pts])
     return sorted([x for x in fields if not (x.offset == off and not x.name)] + [f],
                   key=lambda x: (x.offset, x.bit_offset or 0))
+
+
+def _reading(data: bytes, c: tuple) -> float:
+    """Value of candidate c = (offset, width, endian, signed, frac): frac > 0 is a whole-number byte
+    followed by a byte of tenths (10) or hundredths (100)."""
+    off, w, end, sg, frac = c
+    if frac:
+        return round(data[off] + data[off + 1] / frac, 2)
+    return _get(data, off, w, end, sg)
+
+
+def _take(fields: list[Field], f: Field, replies: list[Transfer]) -> list[Field]:
+    """Put the named reading f in place of the unnamed readings it overlaps; their other bytes stay
+    behind as byte readings."""
+    span = range(f.offset, f.offset + f.width)
+    keep, left = [], set()
+    for x in fields:
+        mine = set(range(x.offset, x.offset + x.width))
+        if mine & set(span):
+            left |= mine - set(span)
+        else:
+            keep.append(x)
+    for o in sorted(left):
+        vals = [r.data[o] for r in replies]
+        keep.append(Field(o, "reading", limits=(min(vals), max(vals)), frames=[r.frame for r in replies][:20]))
+    return sorted(keep + [f], key=lambda x: x.offset)
 
 
 def _named_bits(fields: list[Field], off: int) -> int:
@@ -598,7 +680,9 @@ def analyze_responses(transfers: list[Transfer], commands: list[Command], backgr
         groups[name] = qs
         meta[name] = (name, "control read", {}, 0, set())
 
-    paired = pair(groups, transfers)
+    reports = find_reports(transfers)
+    taken = {id(t) for ts in reports for t in ts}
+    paired = pair(groups, [t for t in transfers if id(t) not in taken])
     out, used = [], {}
     for key in groups:
         if key not in paired:
@@ -619,4 +703,12 @@ def analyze_responses(transfers: list[Transfer], commands: list[Command], backgr
             n = min(len(t.data) for t in qs)
             qconsts[name] = {k: qs[0].data[k] for k in range(n) if len({t.data[k] for t in qs}) == 1}
     link_command_ids(out, qconsts)
+    for i, ts in enumerate(reports, 1):
+        # no query: each report stands in for its own (empty) query, so nothing is read as an echo
+        pairs = [(Transfer(t.frame, t.ts, t.bus, t.device, t.endpoint, t.xfer_type, None, b""), t) for t in ts]
+        shape = (ts[0].endpoint, ts[0].xfer_type, len(ts[0].data))
+        r = decode(f"status report {i}", "report", pairs, shape, 0.0, seen=seen)
+        r.period_ms = round(1000 * median(b.ts - a.ts for a, b in zip(ts, ts[1:])), 1)
+        r.notes = [n for n in r.notes if not n.startswith("fewer than 3")]
+        out.append(r)
     return out

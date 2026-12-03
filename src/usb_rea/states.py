@@ -225,7 +225,7 @@ def find_switches(actions: list[Action], commands: list) -> list[dict]:
 
 def _reported(responses) -> list:
     """(response, field) for each status-reply byte named as a mode (word table) or an on/off flag."""
-    return [(r, f) for r in responses if r.source in ("background", "control read")
+    return [(r, f) for r in responses if r.source in ("background", "control read", "report")
             for f in r.fields if f.kind == "reading" and f.name and (f.table or f.bit_width == 1)]
 
 

@@ -35,6 +35,7 @@ class Field:
     limits: tuple[int, int] | None = None  # observed min/max of a reading
     name: str | None = None         # reading named after what the vendor app showed ('seen rpm 1180')
     signed: bool = False            # named reading read as two's complement (i8/i16), e.g. 'seen temp -5'
+    frac: int | None = None         # named reading: byte offset + byte offset+1 / frac (tenths: 10, hundredths: 100)
     observed: list = field(default_factory=list)
     frames: list[int] = field(default_factory=list)
 
@@ -68,6 +69,9 @@ class Field:
             return f"bit {self.bit_offset}: {self.name} (1 = on)"
         if self.kind == "reading" and self.name and self.bit_width:
             return f"bits[{self.bit_offset}:{self.bit_offset + self.bit_width}] {self.name}, seen {self.limits[0]}..{self.limits[1]}"
+        if self.kind == "reading" and self.name and self.frac:
+            return (f"{self.name} = byte {self.offset} + byte {self.offset + 1} / {self.frac}, "
+                    f"seen {self.limits[0]:g}..{self.limits[1]:g}")
         if self.kind == "reading" and self.name:
             return f"{w or 'u8 '}{self.name} = {formula(self.scale, self.bias)}, seen {self.limits[0]}..{self.limits[1]}"
         if self.kind == "reading":
@@ -316,6 +320,16 @@ def _cross_packet_checksums(steps: list[Command], samples: list[list[bytes]]):
         steps[j].confidence = round(1.0 - unknown / max(steps[j].length, 1), 2) if len(samples) >= 3 else steps[j].confidence
 
 
+def _ranges(offs: list[int]) -> str:
+    """[4, 5, 6, 9] -> '4-6, 9'."""
+    out, a = [], offs[0]
+    for x, y in zip(offs, offs[1:] + [None]):
+        if y != x + 1:
+            out.append(f"{a}-{x}" if x > a else f"{x}")
+            a = y
+    return ", ".join(out)
+
+
 def _name(a: Action) -> str:
     from .model import split_values
     return split_values(a.label)[0]
@@ -404,9 +418,15 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
         for i in range(f.offset + 1, f.offset + f.width):
             fields[i] = Field(i, "part", const=f.offset)
 
-    # 1. checksums (need >= 2 distinct packets)
+    # 1. checksums (need >= 2 distinct packets). A byte that is a copy of another varying byte in
+    #    every packet (a value repeated, e.g. one duty per temperature step) is not taken as a checksum:
+    #    a sum or xor over that one byte and zeros would fit it by accident
+    cols = [bytes(d[i] for d in datas) for i in range(length)]
+    copies = {i for i in range(length) if len(set(cols[i])) > 1 and cols.count(cols[i]) > 1}
     if len(set(datas)) >= 2:
         for off in range(length):
+            if off in copies:
+                continue
             done = False
             for algo, (w, _) in CHECKSUMS.items():
                 if done or not free(off, w):
@@ -433,6 +453,8 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
             for off in range(length - width + 1):
                 if not free(off, width):
                     continue
+                if width > 1 and cols[off] == cols[off + 1]:
+                    continue  # two copies of one byte are not one wider number
                 run = _bit_run([_get(d, off, width, "le") for d in datas], 8 * width)
                 if run is None:
                     continue
@@ -445,7 +467,7 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                                 scale=fit[0], bias=fit[1], bit_offset=bo, bit_width=bw, frames=frames))
         for width, ends in ((4, ("le", "be")), (2, ("le", "be"))):
             for off in range(length - width + 1):
-                if not free(off, width):
+                if not free(off, width) or len({cols[i] for i in range(off, off + width)}) < width:
                     continue
                 for end in ends:
                     ys = [_get(d, off, width, end) for d in datas]
@@ -457,7 +479,7 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
         # looks like one 8-bit value plus a byte that cannot be explained
         for off in range(length - 1):
             for end in ("be", "le"):
-                if not free(off, 2):
+                if not free(off, 2) or cols[off] == cols[off + 1]:
                     break
                 run = _bit_run([_get(d, off, 2, end) for d in datas], 16, shifted=True)
                 if run is None:
@@ -486,6 +508,13 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                 claim(Field(off, "lookup", index=j, table=table, frames=frames))
     fields = [f for f in fields if f.kind != "part"]
 
+    rep = defaultdict(list)
+    for f in fields:
+        if f.kind == "value" and f.width == 1:
+            rep[(f.index, f.scale, f.bias, cols[f.offset])].append(f.offset)
+    for offs in rep.values():
+        if len(offs) >= 3:
+            notes.append(f"{len(offs)} bytes ({_ranges(offs)}) all carry the same value: the driver writes it to each")
     unknown = sum(f.kind == "unknown" for f in fields)
     conf = 1.0 - unknown / max(length, 1)
     if len(items) < 3:

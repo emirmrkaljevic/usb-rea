@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+- Device responses: status reports the device sends on its own (no query, a steady rhythm, such as
+  a HID cooler reporting every 0.5 s) are now found and decoded as one stream. Before, each command
+  took the next report as its "reply", so every report was split over the commands with a handful
+  of samples each. Report section "Status report N (sent by the device on its own)", source
+  `report` and `period_ms` in the JSON, `read_status_report_<n>()` in the generated driver.
+- Named readings: a value shown with decimals is also tried as a whole-number byte followed by a
+  byte of tenths or hundredths (`temp = byte 15 + byte 16 / 10`), which has to match every digit
+  the app showed. Before, the whole-number byte alone took the name and the decimals were lost.
+  A 16-bit reading is now also found when the smoothness guess grouped its bytes the other way.
+- Inference: one value written to several bytes of a command (one duty per temperature step) is
+  no longer read as a chain of sum/xor checksums or as a 32-bit number with a scale of 16843009.
+  Each byte is the value, the report shows them as one row and notes the copies.
+
 ## v0.7.16 (2026-12-02)
 Scan order from the test card, commands in zero-padded frames, and a Thermalright ALi LCD case study.
 - Image streams: a command at the start of a frame whose last packet is zero padded to a whole
