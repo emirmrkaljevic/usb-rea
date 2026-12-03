@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## v0.7.17 (2026-12-03)
+Status reports the device sends on its own, readings split into a whole number and tenths, and an NZXT Kraken X53/X63/X73 case study.
 - Device responses: status reports the device sends on its own (no query, a steady rhythm, such as
   a HID cooler reporting every 0.5 s) are now found and decoded as one stream. Before, each command
   took the next report as its "reply", so every report was split over the commands with a handful
