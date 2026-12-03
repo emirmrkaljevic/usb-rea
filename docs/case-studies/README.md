@@ -1,7 +1,7 @@
 # Case studies
 
 These are walk-throughs of what usb-rea recovered on a specific device, including the limits and
-(where a fixture exists) a command you can run yourself. Four of them use a capture that also
+(where a fixture exists) a command you can run yourself. Five of them use a capture that also
 runs in CI.
 
 ## [Corsair Hydro H100i Platinum (1b1c:0c18)](corsair-hydro-platinum.md)
@@ -27,6 +27,15 @@ handshake, the 8-byte frame header at the start of 901 zero-padded reports, and 
 that the screen takes its pixels column by column from the bottom left; the generated driver
 matched the reference for a picture it never saw. The reference zeroes the top row, which stays
 unknown.
+
+## [NZXT Kraken X53/X63/X73 (1e71:2007)](nzxt-kraken-x3.md)
+
+Packets were written from what liquidctl's `kraken3.py` sends, with the device's status reports
+modelled on a sample report from liquidctl's tests. usb-rea found the reports the cooler sends every
+0.5 s on its own (before, each command took the next one as its reply), named liquid temperature
+as a whole-number byte plus a tenths byte, pump rpm and pump duty, and recovered the pump duty
+curve (one duty per temperature step) and the ring colour sent as g r b. The generated driver
+matched liquidctl on duties and colours it never saw.
 
 ## [ASUS TUF Gaming LC III LCD (0b05:1c7b)](asus-tuf-lc3.md)
 

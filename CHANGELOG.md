@@ -13,6 +13,10 @@
 - Inference: one value written to several bytes of a command (one duty per temperature step) is
   no longer read as a chain of sum/xor checksums or as a 32-bit number with a scale of 16843009.
   Each byte is the value, the report shows them as one row and notes the copies.
+- New ground-truth case study and test: NZXT Kraken X53/X63/X73 (1e71:2007), with packets written
+  from what liquidctl's `kraken3.py` sends and status reports modelled on a sample from its tests.
+  The generated driver writes unseen pump duties and ring colours byte-identical to the reference
+  and decodes an unseen status report. `usb-rea lookup 1e71:2007` links the write-up.
 
 ## v0.7.16 (2026-12-02)
 Scan order from the test card, commands in zero-padded frames, and a Thermalright ALi LCD case study.

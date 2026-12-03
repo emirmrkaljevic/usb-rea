@@ -88,8 +88,10 @@ _dev(0x1E71, 0x170E, "NZXT Kraken X (X42, X52, X62 or X72)", [
 _dev(0x1E71, 0x1715, "NZXT Kraken M22", [_liq("kraken2.py"), _rgb("NZXTKrakenController/NZXTKrakenControllerDetect.cpp")])
 
 # liquidctl kraken3.py: https://github.com/liquidctl/liquidctl/blob/main/liquidctl/driver/kraken3.py
-_dev(0x1E71, 0x2007, "NZXT Kraken X (X53, X63 or X73)", [_liq("kraken3.py")])
-_dev(0x1E71, 0x2014, "NZXT Kraken X (X53, X63 or X73)", [_liq("kraken3.py")])
+KX3 = _p("usb-rea case study", DOCS + "case-studies/nzxt-kraken-x3.md",
+         "ground truth: status reports sent every 0.5 s, pump duty curve, ring colour as g r b")
+_dev(0x1E71, 0x2007, "NZXT Kraken X (X53, X63 or X73)", [_liq("kraken3.py"), KX3])
+_dev(0x1E71, 0x2014, "NZXT Kraken X (X53, X63 or X73)", [_liq("kraken3.py"), KX3])
 _dev(0x1E71, 0x3008, "NZXT Kraken Z (Z53, Z63 or Z73)", [_liq("kraken3.py", "includes the 320x320 LCD")])
 _dev(0x1E71, 0x300C, "NZXT Kraken 2023 Elite", [_liq("kraken3.py")],
      limits="liquidctl marks this match as broken")
