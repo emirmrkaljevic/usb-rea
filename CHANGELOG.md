@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.7.18 (2026-12-04)
+Channel numbers in commands, fewer false session tokens and bitfields, an OpenRazer lookup set and an NZXT Smart Device V2 case study.
+- Inference: a channel number in the label (`fan 2 60`) is now fitted where it shows up in the
+  command: a byte with one bit set, picked by the channel (`1 << (value - 1)`, claimed when three or
+  more different bits were seen), and a value written to a different byte for each channel at a
+  fixed stride, with the other channels' bytes left 0. Before, the bit came out as a rounded
+  `value * 1.5 - 1` and the duty bytes stayed unknown, so the generated driver never wrote the duty.
+  The driver takes the channel and the value as two arguments; the dissector shows such bytes raw.
+- Inference: a bitfield with a fractional scale is no longer taken when the whole byte fits with
+  whole numbers. Captured duties 30, 50, 70 and 90 all share their two low bits and came out as
+  bits 2-6 = `value / 4 - 0.5`, which writes 46 for 45.
+- Handshake: a session token now needs at least two bytes that are neither 00 nor ff. A mostly
+  zero firmware reply shared runs such as `01 00 00` with commands, and the driver would have
+  copied a channel byte or a colour count from the live reply.
+- Inference: an xor checksum over two copies of one value never changes, so it looked like a
+  constant. The report now says when a constant byte equals the xor of the bytes before it and
+  those bytes are copies of each other in every sample (Razer DPI with X = Y), with a ground-truth
+  test against OpenRazer's `razer_chroma_misc_set_dpi_xy()`.
+- Lookup: a curated OpenRazer set of 32 Razer mice and keyboards (300 known IDs, up from 268).
+- New ground-truth case study and test: NZXT Smart Device V2 (1e71:2006), with packets written
+  from what liquidctl's `smart_device.py` sends and fan reports modelled on a sample from its tests.
+  The generated driver writes unseen fan duties per channel, LED colours and spectrum wave speeds
+  byte-identical to the reference and decodes an unseen report with rpm and duty for each fan.
+  `usb-rea lookup 1e71:2006` (and the other Smart Device V2 and RGB & Fan Controller IDs with
+  three fans and two LED channels) links the write-up.
+
 ## v0.7.17 (2026-12-03)
 Status reports the device sends on its own, readings split into a whole number and tenths, and an NZXT Kraken X53/X63/X73 case study.
 - Device responses: status reports the device sends on its own (no query, a steady rhythm, such as
