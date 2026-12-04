@@ -133,3 +133,18 @@ def test_bitfield_across_two_bytes():
     assert bf.offset == 1 and bf.width == 2
     assert bf.bit_offset == 0 and bf.bit_width == 12
     assert c.encode(1500) == bytes([0xDD, 0xDC, 0x55])  # 0x5000|1500 = 0x55DC
+
+
+def test_shared_low_bits_are_not_a_bitfield():
+    """Duties 30, 50, 70 and 90 all have bit 1 set and bit 0 clear. Bits 2-6 then fit value / 4 - 0.5,
+    but the whole byte fits value itself: a plain byte, which also encodes 45 right."""
+    from usb_rea.infer import infer
+    from usb_rea.model import Action, Transfer
+    acts = []
+    for i, v in enumerate([30, 90, 70, 50]):
+        t = Transfer(i + 1, float(i), 1, 3, 0x01, 3, None, bytes([0x62, 0x01, 0x04, 0x00, 0x00, v]))
+        acts.append(Action(f"fan3 {v}", i - 0.1, i + 0.1, [t]))
+    c = infer(acts).commands[0]
+    f = {x.offset: x for x in c.fields}
+    assert f[5].kind == "value" and (f[5].scale, f[5].bias) == (1, 0)
+    assert c.encode(45) == bytes([0x62, 0x01, 0x04, 0x00, 0x00, 45])

@@ -208,6 +208,10 @@ def _fit_linear(xs, ys):
     return fit
 
 
+def _whole(fit) -> bool:
+    return bool(fit) and all(float(x).is_integer() for x in fit)
+
+
 def _fit_linear_raw(xs, ys):
     n = len(xs)
     if n < 2 or len(set(xs)) < 2 or len(set(ys)) < 2:
@@ -461,6 +465,10 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                 bo, bw, _mask = run
                 ys = [_get_bits(d, off, width, bo, bw) for d in datas]
                 fit = _fit_linear(xs, ys)
+                if fit and not _whole(fit) and _whole(_fit_linear(xs, [_get(d, off, width, "le") for d in datas])):
+                    # the whole byte fits with whole numbers: a few samples that happen to share their
+                    # low bits (duties 30, 50, 70, 90) are not a field packed beside constant bits
+                    continue
                 if fit:
                     bg = _get(datas[0], off, width, "le") & ~_mask
                     claim(Field(off, "bitfield", width, "le", const=bg, index=j,
