@@ -515,6 +515,20 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
     for offs in rep.values():
         if len(offs) >= 3:
             notes.append(f"{len(offs)} bytes ({_ranges(offs)}) all carry the same value: the driver writes it to each")
+    # an xor checksum over two copies of one value never changes (the copies cancel), so it looks
+    # like a constant; the driver is right only while the copies stay equal, so say so
+    if copies and len(set(datas)) >= 2 and not any(f.kind == "checksum" for f in fields):
+        lo, hi = min(copies), max(copies)
+        for f in fields:
+            if f.kind != "const" or not f.const or f.offset <= hi:
+                continue
+            a = next((a for a in (0, 1, 2) if a <= lo
+                      and all(compute("xor8", d[a:f.offset]) == d[f.offset] for d in datas)), None)
+            if a is not None:
+                notes.append(f"byte {f.offset} stayed {f.const:#04x} but equals xor8(bytes[{a}:{f.offset}]) in every sample: "
+                             f"bytes {_ranges(sorted(copies))} are copies of each other in every sample, and copies cancel in an xor. "
+                             "Capture once with those bytes different to tell a checksum from a constant")
+                break
     unknown = sum(f.kind == "unknown" for f in fields)
     conf = 1.0 - unknown / max(length, 1)
     if len(items) < 3:
