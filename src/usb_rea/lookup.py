@@ -178,16 +178,18 @@ _dev(0x1B1C, 0x0C23, "Corsair LT100",
 
 # liquidctl smart_device.py / control_hub.py
 HUE = [_liq("smart_device.py"), _rgb("NZXTHue2Controller/NZXTHue2ControllerDetect.cpp")]
+SD2 = HUE + [_p("usb-rea case study", DOCS + "case-studies/nzxt-smart-device-v2.md",
+                "ground truth: fan duty per channel, LED colour as g r b, fan reports with rpm and duty for each fan")]
 _dev(0x1E71, 0x1714, "NZXT Smart Device (V1)", [_liq("smart_device.py")])
 _dev(0x1E71, 0x1711, "NZXT Grid+ V3", [_liq("smart_device.py")])
-_dev(0x1E71, 0x2006, "NZXT Smart Device V2", HUE)
-_dev(0x1E71, 0x200D, "NZXT Smart Device V2", HUE)
-_dev(0x1E71, 0x200F, "NZXT Smart Device V2", HUE)
+_dev(0x1E71, 0x2006, "NZXT Smart Device V2", SD2)
+_dev(0x1E71, 0x200D, "NZXT Smart Device V2", SD2)
+_dev(0x1E71, 0x200F, "NZXT Smart Device V2", SD2)
 _dev(0x1E71, 0x2001, "NZXT HUE 2", HUE)
 _dev(0x1E71, 0x2002, "NZXT HUE 2 Ambient", HUE)
-_dev(0x1E71, 0x2009, "NZXT RGB & Fan Controller", HUE)
-_dev(0x1E71, 0x200E, "NZXT RGB & Fan Controller", HUE)
-_dev(0x1E71, 0x2010, "NZXT RGB & Fan Controller", HUE)
+_dev(0x1E71, 0x2009, "NZXT RGB & Fan Controller", SD2)
+_dev(0x1E71, 0x200E, "NZXT RGB & Fan Controller", SD2)
+_dev(0x1E71, 0x2010, "NZXT RGB & Fan Controller", SD2)
 _dev(0x1E71, 0x2011, "NZXT RGB & Fan Controller (3+6 channels)", HUE)
 _dev(0x1E71, 0x2019, "NZXT RGB & Fan Controller (3+6 channels)", HUE)
 _dev(0x1E71, 0x201F, "NZXT RGB & Fan Controller (3+6 channels)", HUE)

@@ -1,7 +1,7 @@
 # Case studies
 
 These are walk-throughs of what usb-rea recovered on a specific device, including the limits and
-(where a fixture exists) a command you can run yourself. Five of them use a capture that also
+(where a fixture exists) a command you can run yourself. Six of them use a capture that also
 runs in CI.
 
 ## [Corsair Hydro H100i Platinum (1b1c:0c18)](corsair-hydro-platinum.md)
@@ -36,6 +36,15 @@ modelled on a sample report from liquidctl's tests. usb-rea found the reports th
 as a whole-number byte plus a tenths byte, pump rpm and pump duty, and recovered the pump duty
 curve (one duty per temperature step) and the ring colour sent as g r b. The generated driver
 matched liquidctl on duties and colours it never saw.
+
+## [NZXT Smart Device V2 (1e71:2006)](nzxt-smart-device-v2.md)
+
+Packets were written from what liquidctl's `smart_device.py` (`SmartDevice2`) sends to this fan
+and RGB controller, with fan reports modelled on a sample from liquidctl's tests. usb-rea recovered
+the fan duty command with the channel as two arguments (a channel bit, and which byte carries the
+duty), the LED colour as g r b and the spectrum wave speed, and named rpm and duty for each fan and
+the noise level in the reports the device sends every 0.5 s. Three fixes came out of it. The
+generated driver matched liquidctl on channels, duties, colours and speeds it never saw.
 
 ## [ASUS TUF Gaming LC III LCD (0b05:1c7b)](asus-tuf-lc3.md)
 

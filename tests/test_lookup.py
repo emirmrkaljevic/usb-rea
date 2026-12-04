@@ -155,6 +155,9 @@ def test_expanded_known_devices():
     assert tt["projects"][0]["project"] == "OpenRGB"
     xt = lookup.lookup(0x1B1C, 0x0C2D)  # H100i Pro XT V2, OpenRGB only
     assert xt["projects"][0]["project"] == "OpenRGB"
+    for pid in (0x2006, 0x200D, 0x200F, 0x2009, 0x200E, 0x2010):  # SmartDevice2 with 3 fans, 2 LED channels
+        sd = lookup.lookup(0x1E71, pid)
+        assert sd["projects"][-1]["url"].endswith("case-studies/nzxt-smart-device-v2.md")
 
 
 def test_docs_list_every_known_id():
