@@ -189,3 +189,16 @@ def test_more_known_devices_and_no_duplicate_ids():
     src = (Path(__file__).resolve().parents[1] / "src" / "usb_rea" / "lookup.py").read_text()
     calls = re.findall(r"^_dev\((0x[0-9A-Fa-f]{4}), (0x[0-9A-Fa-f]{4}),", src, re.M)
     assert len(calls) == len(set(calls)) == len(lookup.KNOWN)
+
+
+def test_openrazer_ids():
+    """Curated Razer mice and keyboards from OpenRazer's driver headers."""
+    v = lookup.lookup(0x1532, 0x008A)  # Viper Mini
+    assert v["status"] == "documented" and v["product"] == "Razer Viper Mini"
+    assert v["vendor"] == "Razer USA, Ltd"
+    assert v["projects"][0]["project"] == "OpenRazer"
+    assert v["projects"][0]["url"].endswith("razermouse_driver.c")
+    assert "remap" in v["limits"]
+    k = lookup.lookup(0x1532, 0x024E)  # BlackWidow V3
+    assert k["projects"][0]["url"].endswith("razerkbd_driver.c")
+    assert sum(1 for vid, _ in lookup.KNOWN if vid == 0x1532) == 32

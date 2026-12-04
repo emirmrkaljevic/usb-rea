@@ -224,7 +224,7 @@ def build():
 
         Returns JSON per device: `vendor`/`product` names, `status` ('documented', 'unknown', or
         'listed in OpenDeviceDB'), `projects` (liquidctl, rivalcfg, turing-smart-screen-python,
-        linux-thermalright-lcd-control, usb-rea's own case studies, with links and notes), `limits`
+        linux-thermalright-lcd-control, OpenRGB, OpenRazer, usb-rea's own case studies, with links and notes), `limits`
         (e.g. a generic chip ID shared by unrelated products), `same_vendor` and with online=true
         `opendevicedb` (matching records and their projects, or `error` when the network is down).
         Read-only: sends only the VID:PID, never capture contents. A matching ID is a hint, not proof

@@ -2,7 +2,7 @@
 
 Offline first. The answer comes from a table of devices whose protocol an open-source project
 already implements (liquidctl, rivalcfg, turing-smart-screen-python, linux-thermalright-lcd-control,
-a curated OpenRGB set, and usb-rea's own case studies), plus vendor and product names from a local
+a curated OpenRGB set, a curated OpenRazer set, and usb-rea's own case studies), plus vendor and product names from a local
 usb.ids file when one is installed (usbutils/hwdata ship it). `online=True` also asks
 OpenDeviceDB (https://opendevicedb.org, its read-only static API); without a network that part just
 reports the error and the offline answer stays as it is.
@@ -23,6 +23,7 @@ TURING = "https://github.com/mathoudebine/turing-smart-screen-python"
 THERMALRIGHT = "https://github.com/rejeb/linux-thermalright-lcd-control"
 THERMALRIGHT_SRC = THERMALRIGHT + "/blob/master/src/thermalright_lcd_control/"
 OPENRGB = "https://github.com/CalcProgrammer1/OpenRGB/blob/master/Controllers/"
+OPENRAZER = "https://github.com/openrazer/openrazer/blob/master/driver/"
 DOCS = "https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/"
 
 VENDORS = {
@@ -37,6 +38,7 @@ VENDORS = {
     0x1B1C: "Corsair",
     0x1D6B: "Linux Foundation",
     0x1E71: "NZXT",
+    0x1532: "Razer USA, Ltd",
     0x2433: "Asetek",
     0x2516: "Cooler Master",
     0x264A: "Thermaltake",
@@ -66,6 +68,10 @@ def _trl(path, note=""):
 
 def _rgb(controller, note="RGB lighting"):
     return _p("OpenRGB", OPENRGB + controller, note)
+
+
+def _orz(source, note=""):
+    return _p("OpenRazer", OPENRAZER + source, note)
 
 
 def _dev(vid, pid, name, projects, limits=None):
@@ -435,6 +441,44 @@ _dev(0x264A, 0x2142, "Thermaltake Riing Trio (PID 0x2142)", [_rgb(TT)])
 _dev(0x264A, 0x2143, "Thermaltake Riing Trio (PID 0x2143)", [_rgb(TT)])
 _dev(0x264A, 0x2144, "Thermaltake Riing Trio (PID 0x2144)", [_rgb(TT)])
 _dev(0x264A, 0x2145, "Thermaltake Riing Trio (PID 0x2145)", [_rgb(TT)])
+
+# OpenRazer (Linux kernel driver + daemon), IDs from driver/razermouse_driver.h and driver/razerkbd_driver.h:
+# https://github.com/openrazer/openrazer/tree/master/driver
+RZ_MOUSE = [_orz("razermouse_driver.c", "DPI, polling rate, lighting; 90-byte feature reports, XOR of bytes 2-87 at byte 88")]
+RZ_KBD = [_orz("razerkbd_driver.c", "lighting, game mode; 90-byte feature reports, XOR of bytes 2-87 at byte 88")]
+RZ_REMAP = "OpenRazer has no on-device button or key remapping (input-remapper does it in software); an on-device remap needs its own capture of the vendor app"
+_dev(0x1532, 0x0078, "Razer Viper", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x007A, "Razer Viper Ultimate (wired)", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x007B, "Razer Viper Ultimate (wireless)", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x00A3, "Razer Cobra", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x00AF, "Razer Cobra Pro (wired)", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x00B0, "Razer Cobra Pro (wireless)", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x0084, "Razer DeathAdder V2", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x0085, "Razer Basilisk V2", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x008A, "Razer Viper Mini", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x008C, "Razer DeathAdder V2 Mini", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x0091, "Razer Viper 8K", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x0098, "Razer DeathAdder Essential (2021)", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x0099, "Razer Basilisk V3", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x00A5, "Razer Viper V2 Pro (wired)", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x00A6, "Razer Viper V2 Pro (wireless)", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x00AA, "Razer Basilisk V3 Pro (wired)", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x00AB, "Razer Basilisk V3 Pro (wireless)", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x00B2, "Razer DeathAdder V3", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x00B6, "Razer DeathAdder V3 Pro (wired)", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x00B7, "Razer DeathAdder V3 Pro (wireless)", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x00C0, "Razer Viper V3 Pro (wired)", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x00C1, "Razer Viper V3 Pro (wireless)", RZ_MOUSE, limits=RZ_REMAP)
+_dev(0x1532, 0x0226, "Razer Huntsman Elite", RZ_KBD, limits=RZ_REMAP)
+_dev(0x1532, 0x0227, "Razer Huntsman", RZ_KBD, limits=RZ_REMAP)
+_dev(0x1532, 0x024E, "Razer BlackWidow V3", RZ_KBD, limits=RZ_REMAP)
+_dev(0x1532, 0x0257, "Razer Huntsman Mini", RZ_KBD, limits=RZ_REMAP)
+_dev(0x1532, 0x026C, "Razer Huntsman V2", RZ_KBD, limits=RZ_REMAP)
+_dev(0x1532, 0x0287, "Razer BlackWidow V4", RZ_KBD, limits=RZ_REMAP)
+_dev(0x1532, 0x028D, "Razer BlackWidow V4 Pro", RZ_KBD, limits=RZ_REMAP)
+_dev(0x1532, 0x0295, "Razer DeathStalker V2", RZ_KBD, limits=RZ_REMAP)
+_dev(0x1532, 0x02A1, "Razer Ornata V3", RZ_KBD, limits=RZ_REMAP)
+_dev(0x1532, 0x02A6, "Razer Huntsman V3 Pro", RZ_KBD, limits=RZ_REMAP)
 
 # usb-rea case studies only
 _dev(0x33C3, 0x7788, "Jungle Leopard HD 9.16\" panel", [

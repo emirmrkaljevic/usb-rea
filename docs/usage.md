@@ -26,7 +26,7 @@ Linear fits must survive leave-one-out cross-checks; otherwise usb-rea falls bac
 ## Before you capture: has someone already done it?
 `usb-rea lookup` checks a VID:PID (from `lsusb`, or every device in a capture) against devices whose
 protocol an open-source project already implements: liquidctl, rivalcfg, turing-smart-screen-python,
-linux-thermalright-lcd-control, a curated OpenRGB set, and usb-rea's own case studies. The offline
+linux-thermalright-lcd-control, a curated OpenRGB set, a curated OpenRazer set (Razer mice and keyboards) and usb-rea's own case studies. The offline
 table is listed in [known devices](known-devices.md). Names come from the system's
 `usb.ids` when it is installed. It is offline by default; `--online` also asks
 [OpenDeviceDB](https://opendevicedb.org) (only the ID is sent, never the capture) and falls back to
