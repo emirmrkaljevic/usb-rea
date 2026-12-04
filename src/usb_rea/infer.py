@@ -7,7 +7,7 @@ unknown. Device replies (see responses.py) add echo (copy of a query byte) and r
 """
 from __future__ import annotations
 from collections import Counter, defaultdict
-from dataclasses import dataclass, field, asdict
+from dataclasses import dataclass, field, asdict, replace
 
 from .actions import commands_of
 from .checksums import CHECKSUMS, compute
@@ -36,6 +36,10 @@ class Field:
     name: str | None = None         # reading named after what the vendor app showed ('seen rpm 1180')
     signed: bool = False            # named reading read as two's complement (i8/i16), e.g. 'seen temp -5'
     frac: int | None = None         # named reading: byte offset + byte offset+1 / frac (tenths: 10, hundredths: 100)
+    pow2: bool = False              # value: raw = 1 << round(value * scale + bias) (one bit per channel)
+    select: int | None = None       # value: the byte moves with value[select] (one byte per channel)
+    stride: int | None = None       #   byte = offset + stride * (value[select] - origin)
+    origin: float | None = None
     observed: list = field(default_factory=list)
     frames: list[int] = field(default_factory=list)
 
@@ -50,7 +54,15 @@ class Field:
             return f"0x{self.const:02x}"
         if self.kind == "value":
             v = "value" if self.index == 0 else f"value[{self.index}]"
-            return f"{w}round({v} * {self.scale:g} + {self.bias:g})"
+            expr = f"round({v} * {self.scale:g} + {self.bias:g})"
+            if self.pow2:
+                return f"1 << {expr}"
+            if self.select is not None:
+                sel = "value" if self.select == 0 else f"value[{self.select}]"
+                at = sel if self.origin == 0 else f"({sel} - {self.origin:g})"
+                at = at if self.stride == 1 else f"{self.stride} * {at}"
+                return f"{w}{expr} at byte {self.offset} + {at}, the other bytes 0"
+            return f"{w}{expr}"
         if self.kind == "bitfield":
             v = "value" if self.index == 0 else f"value[{self.index}]"
             expr = f"round({v} * {self.scale:g} + {self.bias:g})"
@@ -132,7 +144,8 @@ class Command:
 
     @property
     def arity(self) -> int:
-        idx = [f.index for c in [self, *self.steps] for f in c.fields if f.kind in ("value", "bitfield", "lookup")]
+        idx = [i for c in [self, *self.steps] for f in c.fields if f.kind in ("value", "bitfield", "lookup")
+               for i in (f.index, f.index if f.select is None else f.select)]
         return max(idx) + 1 if idx else 0
 
     def template(self) -> bytes:
@@ -155,7 +168,12 @@ class Command:
     def encode(self, *values, seq: int = 0, prev: list[bytes] | None = None) -> bytes:
         b = bytearray(self.template())
         for f in self.fields:
-            if f.kind == "value":
+            if f.kind == "value" and f.pow2:
+                _put(b, f, 1 << int(round(values[f.index] * f.scale + f.bias + 1e-9)))
+            elif f.kind == "value" and f.select is not None:
+                at = f.offset + f.stride * int(round(values[f.select] - f.origin))
+                _put(b, replace(f, offset=at), int(round(values[f.index] * f.scale + f.bias + 1e-9)))
+            elif f.kind == "value":
                 _put(b, f, int(round(values[f.index] * f.scale + f.bias + 1e-9)))
             elif f.kind == "bitfield":
                 _put_bits(b, f, int(round(values[f.index] * f.scale + f.bias + 1e-9)))
@@ -206,6 +224,56 @@ def _fit_linear(xs, ys):
         if sub is None or abs(round(xs[i] * sub[0] + sub[1] + 1e-9) - ys[i]) > tol:
             return None
     return fit
+
+
+def _one_hot(xs, col) -> tuple[float, float] | None:
+    """A byte with one bit set, the bit picked by the value (a channel mask such as 1 << (fan - 1)).
+    Three or more different bits are needed: with two, a linear fit is as good an answer."""
+    if any(x is None for x in xs) or len(set(col)) < 3 or any(c == 0 or c & (c - 1) for c in col):
+        return None
+    fit = _fit_linear(xs, [c.bit_length() - 1 for c in col])
+    return fit if _whole(fit) else None
+
+
+def _slots(vals, datas, arity, free, frames) -> list[tuple[Field, list[int]]]:
+    """A value written to a different byte for each channel: 'fan 2 60' puts 60 in byte 4, 'fan 3 60'
+    in byte 5, and the other channels' bytes stay 0. The channel (value[j]) picks the byte, which moves
+    by a fixed stride per channel; the written byte is linear in another value (value[k])."""
+    out, used = [], set()
+    n = len(datas[0]) if datas else 0
+    for j in range(arity):
+        xs = [v[j] if j < len(v) else None for v in vals]
+        if any(x is None or not float(x).is_integer() for x in xs) or len(set(xs)) < 2:
+            continue
+        chans = sorted(set(xs))
+        where = {}
+        for c in chans:
+            mine = [d for x, d in zip(xs, datas) if x == c]
+            rest = [d for x, d in zip(xs, datas) if x != c]
+            offs = [o for o in range(n) if o not in used and free(o) and any(d[o] for d in mine)
+                    and all(d[o] == 0 for d in rest)]
+            if len(offs) != 1:
+                break
+            where[c] = offs[0]
+        if len(where) != len(chans):
+            continue
+        c0, o0 = chans[0], where[chans[0]]
+        stride = (where[chans[1]] - o0) / (chans[1] - c0)
+        if not stride.is_integer() or stride == 0 or any(where[c] != o0 + stride * (c - c0) for c in chans):
+            continue
+        for k in range(arity):
+            if k == j:
+                continue
+            ks = [v[k] if k < len(v) else None for v in vals]
+            if any(x is None for x in ks):
+                continue
+            fit = _fit_linear(ks, [d[where[x]] for x, d in zip(xs, datas)])
+            if fit:
+                out.append((Field(o0, "value", index=k, scale=fit[0], bias=fit[1], select=j, stride=int(stride),
+                                  origin=float(c0), frames=frames), sorted(where.values())))
+                used |= set(where.values())
+                break
+    return out
 
 
 def _whole(fit) -> bool:
@@ -500,9 +568,20 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                                 scale=fit[0], bias=fit[1], bit_offset=bo, bit_width=bw, frames=frames))
         for off in range(length):
             if free(off):
+                fit = _one_hot(xs, cols[off])
+                if fit:
+                    claim(Field(off, "value", index=j, scale=fit[0], bias=fit[1], pow2=True, frames=frames))
+                    continue
                 fit = _fit_linear(xs, [d[off] for d in datas])
                 if fit:
                     claim(Field(off, "value", index=j, scale=fit[0], bias=fit[1], frames=frames))
+    for f, offs in _slots(vals, datas, arity, free, frames):
+        claim(f)
+        for o in offs:
+            if o != f.offset:
+                fields[o] = Field(o, "part", const=f.offset)
+        notes.append(f"bytes {_ranges(offs)} take value[{f.index}], one byte per value of value[{f.select}] "
+                     "(a channel): the driver writes the byte of the channel given and leaves the others 0")
     for j in range(arity if lookups else 0):
         xs = [v[j] if j < len(v) else None for v in vals]
         if any(x is None for x in xs) or len(set(xs)) < 2:

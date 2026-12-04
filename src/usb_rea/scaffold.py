@@ -29,7 +29,12 @@ def encode(spec, values, seq=0, prev=(), session=()):
     b = bytearray.fromhex(spec["template"])
     for f in spec["fields"]:
         kind, off, w, end = f["kind"], f["offset"], f["width"], f["endian"]
-        if kind == "value":
+        if kind == "value" and f.get("pow2"):     # one bit per channel
+            _put(b, off, w, end, 1 << int(round(values[f["index"]] * f["scale"] + f["bias"] + 1e-9)))
+        elif kind == "value" and f.get("select") is not None:   # one byte per channel
+            at = off + f["stride"] * int(round(values[f["select"]] - f["origin"]))
+            _put(b, at, w, end, int(round(values[f["index"]] * f["scale"] + f["bias"] + 1e-9)))
+        elif kind == "value":
             _put(b, off, w, end, int(round(values[f["index"]] * f["scale"] + f["bias"] + 1e-9)))
         elif kind == "bitfield":
             bo, bw = f["bit_offset"], f["bit_width"]
@@ -407,7 +412,9 @@ def generate(proto: Protocol) -> str:
             setup = (s[0], s[1], s[2] | s[3] << 8, s[4] | s[5] << 8)
         fields = [dict(kind=f.kind, offset=f.offset, width=f.width, endian=f.endian, index=f.index,
                        scale=f.scale, bias=f.bias, table=f.table, step=f.step, algo=f.algo, covers=f.covers,
-                       bit_offset=f.bit_offset, bit_width=f.bit_width, source=f.source)
+                       bit_offset=f.bit_offset, bit_width=f.bit_width, source=f.source,
+                       **({"pow2": True} if f.pow2 else {}),
+                       **({"select": f.select, "stride": f.stride, "origin": f.origin} if f.select is not None else {}))
                   for f in c.fields if f.kind in ("value", "bitfield", "lookup", "counter", "checksum")]
         return dict(template=c.template().hex(), endpoint=c.endpoint, setup=setup, fields=fields)
 

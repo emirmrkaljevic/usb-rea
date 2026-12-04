@@ -148,3 +148,56 @@ def test_shared_low_bits_are_not_a_bitfield():
     f = {x.offset: x for x in c.fields}
     assert f[5].kind == "value" and (f[5].scale, f[5].bias) == (1, 0)
     assert c.encode(45) == bytes([0x62, 0x01, 0x04, 0x00, 0x00, 45])
+
+
+def _fan_hub(ch, duty):
+    """One fan duty per message: a channel bit in byte 2, the duty in byte 2 + channel (fans 1-3)."""
+    m = [0x62, 0x01, 1 << (ch - 1), 0, 0, 0]
+    m[2 + ch] = duty
+    return bytes(m)
+
+
+def test_channel_bit_and_byte_per_channel(tmp_path):
+    """'fan <channel> <duty>': the channel picks a bit in one byte and which byte carries the duty."""
+    from usb_rea.infer import infer
+    from usb_rea.model import Action, Transfer
+    acts = []
+    for i, (ch, d) in enumerate([(1, 60), (2, 80), (3, 30), (1, 25), (2, 55), (3, 90)]):
+        t = Transfer(i + 1, float(i), 1, 3, 0x01, 3, None, _fan_hub(ch, d))
+        acts.append(Action(f"fan {ch} {d}", i - 0.1, i + 0.1, [t]))
+    p = infer(acts)
+    c = p.commands[0]
+    f = {x.offset: x for x in c.fields}
+    assert f[2].kind == "value" and f[2].pow2 and f[2].index == 0
+    assert f[3].kind == "value" and (f[3].select, f[3].stride, f[3].index) == (0, 1, 1)
+    assert 4 not in f and 5 not in f and c.confidence == 1.0
+    assert any("bytes 3-5 take value[1], one byte per value of value[0]" in n for n in c.notes)
+    for ch, d in ((1, 100), (2, 0), (3, 47)):
+        assert c.encode(ch, d) == _fan_hub(ch, d)
+    path = tmp_path / "hub_driver.py"
+    path.write_text(generate(p))
+    usb = mock.MagicMock()
+    with mock.patch.dict("sys.modules", {"usb": usb, "usb.core": usb.core}):
+        spec = importlib.util.spec_from_file_location("hub_driver", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    dev = mock.MagicMock()
+    dev.__iter__ = lambda self: iter([])
+    d = mod.Device(dev)
+    d.set_fan(2, 73)
+    d.set_fan(3, 12)
+    assert [bytes(x.args[1]) for x in dev.write.call_args_list] == [_fan_hub(2, 73), _fan_hub(3, 12)]
+
+
+def test_two_channels_bit_is_linear():
+    """With only two channels seen, 1 and 2 are as well a plain value as a bit: no one-hot claim."""
+    from usb_rea.infer import infer
+    from usb_rea.model import Action, Transfer
+    acts = []
+    for i, (ch, d) in enumerate([(1, 60), (2, 80), (1, 25), (2, 55)]):
+        t = Transfer(i + 1, float(i), 1, 3, 0x01, 3, None, _fan_hub(ch, d))
+        acts.append(Action(f"fan {ch} {d}", i - 0.1, i + 0.1, [t]))
+    c = infer(acts).commands[0]
+    f = {x.offset: x for x in c.fields}
+    assert not f[2].pow2 and f[3].select == 0
+    assert c.encode(2, 33) == _fan_hub(2, 33)

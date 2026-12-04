@@ -118,6 +118,11 @@ local function pf(f) fields[#fields + 1] = f; return f end
             idx = "" if f.index == 0 else str(f.index)
             if f.kind == "command":
                 fid, decl = f"{cid}.command_id", f'ProtoField.uint8("{p}.{cid}.command_id", "Command id", base.HEX)'
+            elif f.kind == "value" and (f.pow2 or f.select is not None):
+                # a channel bit or a byte that moves with the channel: shown raw
+                label = c.name if f.index == 0 else f"{c.name}[{f.index}]"
+                fid = f"{cid}.value{idx}"
+                decl = f'ProtoField.uint8("{p}.{fid}", {_lua_str(label + " (raw)")}, base.HEX)'
             elif f.kind in ("value", "bitfield"):
                 label = c.name if f.index == 0 else f"{c.name}[{f.index}]"
                 fid = f"{cid}.value{idx}"
@@ -138,7 +143,9 @@ local function pf(f) fields[#fields + 1] = f; return f end
             if decl:
                 out.append(f"local {var} = pf({decl})\n")
             role = {"kind": f.kind, "var": var, "off": f.offset, "w": f.width, "le": f.endian == "le"}
-            if f.kind in ("value", "bitfield"):
+            if f.kind == "value" and (f.pow2 or f.select is not None):
+                role["kind"] = "raw"
+            elif f.kind in ("value", "bitfield"):
                 role.update(scale=f.scale, bias=f.bias, idx=f.index)
             if f.kind == "bitfield":
                 role.update(bo=f.bit_offset, bw=f.bit_width)
