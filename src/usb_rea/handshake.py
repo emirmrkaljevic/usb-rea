@@ -9,9 +9,9 @@ With one copy of each message there is nothing to diff, so the claims are delibe
 - a checksum is claimed only when one algorithm fits the trailing bytes of every request (or every
   reply) of the handshake, with at least two messages, or a 16-bit one fits a single message, and
   never when the bytes it would cover are all zero (a reply padded with zeros fits a sum of nothing);
-- a session token is a run of 3+ reply bytes (not all one value, not checksum bytes, not a copy of
-  the step's own request) that shows up again in a later handshake request or, at the same offset,
-  in every captured copy of a command;
+- a session token is a run of 3+ reply bytes (not all one value, with two or more bytes other than
+  00 and ff, not checksum bytes, not a copy of the step's own request) that shows up again in a later
+  handshake request or, at the same offset, in every captured copy of a command;
 - an echo is a run of 3+ request bytes that the reply repeats (a host challenge sent back).
 Every other reply byte is expected to come back unchanged when a driver replays the handshake.
 
@@ -70,7 +70,8 @@ def _ck_span(ck: dict | None, n: int) -> set[int]:
 
 
 def _runs(a: bytes, b: bytes, skip_a: set[int], skip_b: set[int]) -> list[tuple[int, int, int]]:
-    """Maximal common runs (offset in a, offset in b, length) of MIN_RUN+ bytes, not all one value."""
+    """Maximal common runs (offset in a, offset in b, length) of MIN_RUN+ bytes, not all one value,
+    with at least two bytes other than 00 and ff."""
     out = []
     for i in range(len(a)):
         for j in range(len(b)):
@@ -80,7 +81,9 @@ def _runs(a: bytes, b: bytes, skip_a: set[int], skip_b: set[int]) -> list[tuple[
             while i + n < len(a) and j + n < len(b) and a[i + n] == b[j + n] \
                     and i + n not in skip_a and j + n not in skip_b:
                 n += 1
-            if n >= MIN_RUN and len(set(a[i:i + n])) > 1:
+            # a token or challenge carries data: two copies of a mostly zero run (a channel byte or
+            # a version digit next to padding) match by accident
+            if n >= MIN_RUN and len(set(a[i:i + n])) > 1 and sum(x not in (0, 0xFF) for x in a[i:i + n]) >= 2:
                 out.append((i, j, n))
     return out
 

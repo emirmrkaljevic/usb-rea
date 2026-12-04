@@ -122,6 +122,27 @@ def test_token_reused_by_commands(tmp_path):
     assert sent == [(1, bytes([2, 0x12, 0x34, 0x56, 0x78, 5]))]
 
 
+def test_zero_padding_is_not_a_token(tmp_path):
+    """A firmware reply full of zeros and a command with a channel byte next to zeros share runs such
+    as `01 00 00` by accident. That is not a token: the driver must not copy it from a live reply."""
+    w = UsbmonWriter()
+    w.control_in(T0, bytes([0x80, 6, 0, 1, 0, 0, 18, 0]), device_descriptor())
+    w.out(T0 + 0.1, 0x01, bytes([0x10, 0x02]) + bytes(14))
+    w.in_(T0 + 0.105, 0x81, bytes([0x11, 0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x05]) + bytes(8))
+    marks = []
+    for i, v in enumerate((10, 20, 30, 40)):
+        t = T0 + 1 + i
+        w.out(t + 0.3, 0x01, bytes([0x28, 0x01, 0x00, 0x00, 0x00, v]) + bytes(10))
+        marks.append({"label": f"level {v}", "start": t, "end": t + 0.9})
+    cap = tmp_path / "pad.pcap"
+    w.save(cap)
+    (tmp_path / "pad.pcap.actions.json").write_text(json.dumps(marks))
+    p = analyze(cap)
+    assert p.handshake[0]["tokens"] == []
+    assert p.handshake[0]["expect"].startswith("11 01 00 00 00 00 01 05")
+    assert not any("session token" in n for n in p.commands[0].notes)
+
+
 def test_driver_replays_fan_handshake(tmp_path):
     p = analyze(make_capture(tmp_path / "fan.pcap", device="fan", handshake=True)[0])
     drv = _driver(tmp_path, p, "drv_fan_hs")
