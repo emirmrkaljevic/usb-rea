@@ -72,3 +72,12 @@ def test_channel_number_inside_a_multi_value_label():
     # one value after the name keeps the number in the name, as before
     assert split_values("fan 2 speed 50") == ("fan 2 speed", [50.0])
     assert split_values("page 1 up") == ("page 1 up", [])
+
+
+def test_repeated_value_is_not_extra_evidence_for_a_linear_fit():
+    from usb_rea.infer import _fit_linear
+    # SteelSeries polling rate (rivalcfg rival3.py): 1000 Hz = 01, 500 = 02, 250 = 03, 125 = 04.
+    # Not linear; with 1000 captured twice, five samples used to allow off-by-one slack and the
+    # repeat survived leave-one-out, so round(hz * -0.003 + 3.97) was taken.
+    assert _fit_linear([1000, 125, 500, 250, 1000], [1, 4, 2, 3, 1]) is None
+    assert _fit_linear([10, 20, 30, 20], [5, 10, 15, 10]) == (0.5, 0.0)

@@ -6,6 +6,10 @@
   `led color 1 255 0 0`. Before, the label split into a command named `led 1 color 255 0` with
   the value 0, so every colour became its own command. The NZXT Smart Device V2 case study now
   checks both spellings.
+- Inference: a value captured more than once no longer counts as extra evidence for a linear fit.
+  Leave-one-out now drops every sample of a value together, and the off-by-one slack needs five
+  distinct values. A polling rate captured as 1000, 125, 500, 250, 1000 Hz (bytes 01 04 02 03 01)
+  came out as `round(value * -0.003 + 3.97)`; it is now a lookup table.
 
 ## v0.7.18 (2026-12-04)
 Channel numbers in commands, fewer false session tokens and bitfields, an OpenRazer lookup set and an NZXT Smart Device V2 case study.

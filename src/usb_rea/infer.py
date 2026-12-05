@@ -214,14 +214,19 @@ class Protocol:
 
 
 def _fit_linear(xs, ys):
-    """Linear fit that must also survive leave-one-out (guards against rounding coincidences)."""
+    """Linear fit that must also survive leave-one-out (guards against rounding coincidences).
+    A value captured twice is one piece of evidence, not two: all samples of a value are left out
+    together, and the sample counts that allow rounding slack count distinct values."""
     fit = _fit_linear_raw(xs, ys)
-    if fit is None or len(xs) < 3:
+    distinct = sorted(set(xs))
+    if fit is None or len(distinct) < 3:
         return fit
-    for i in range(len(xs)):
-        sub = _fit_linear_raw(xs[:i] + xs[i + 1:], ys[:i] + ys[i + 1:])
-        tol = 1 if len(xs) >= 5 else 0
-        if sub is None or abs(round(xs[i] * sub[0] + sub[1] + 1e-9) - ys[i]) > tol:
+    tol = 1 if len(distinct) >= 5 else 0
+    for v in distinct:
+        keep = [i for i, x in enumerate(xs) if x != v]
+        sub = _fit_linear_raw([xs[i] for i in keep], [ys[i] for i in keep])
+        if sub is None or any(abs(round(x * sub[0] + sub[1] + 1e-9) - y) > tol
+                              for x, y in zip(xs, ys) if x == v):
             return None
     return fit
 
@@ -281,10 +286,10 @@ def _whole(fit) -> bool:
 
 
 def _fit_linear_raw(xs, ys):
-    n = len(xs)
-    if n < 2 or len(set(xs)) < 2 or len(set(ys)) < 2:
+    n = len(set(xs))
+    if n < 2 or len(set(ys)) < 2:
         return None
-    mx, my = sum(xs) / n, sum(ys) / n
+    mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
     sxx = sum((x - mx) ** 2 for x in xs)
     a = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
     b = my - a * mx
