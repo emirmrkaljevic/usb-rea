@@ -79,7 +79,7 @@ FANS = [(1, 60), (2, 80), (3, 30), (1, 25), (2, 55), (3, 90), (1, 100), (2, 20),
 COLORS = ((255, 0, 0), (0, 255, 0), (0, 0, 255), (255, 128, 0), (40, 200, 160))
 
 
-def capture(path, seen=True):
+def capture(path, seen=True, channel_in_name=False):
     """initialize(), then per-channel fan duties, LED colours on both channels and the spectrum wave
     at three speeds as labelled actions, while the device sends a fan report every 0.5 s. A fan is on
     channels 1 and 2 (PWM), nothing on channel 3. Each fan's reported duty follows the last one set,
@@ -93,12 +93,13 @@ def capture(path, seen=True):
     for i, p in enumerate(INIT):
         w.out(t + 0.01 * i, OUT, p, xtype=1)
     w.in_(t + 0.05, IN, pad([0x11, 0x01] + [0] * 15 + [1, 1, 5]))
-    led = bytearray(64)
-    led[0:2], led[14], led[15 + 6], led[15 + 12] = [0x21, 0x03], 2, 0x10, 0x11
-    w.in_(t + 0.06, IN, bytes(led))
+    info = bytearray(64)
+    info[0:2], info[14], info[15 + 6], info[15 + 12] = [0x21, 0x03], 2, 0x10, 0x11
+    w.in_(t + 0.06, IN, bytes(info))
     t += 0.5
     acts = [(f"fan {n} {d}", fixed_duty(n, d), (n, d)) for n, d in FANS]
-    acts += [(f"led{n} color {r} {g} {b}", fixed_color(n, r, g, b), None) for n in (1, 2) for r, g, b in COLORS]
+    led = "led {} color" if channel_in_name else "led{} color"
+    acts += [(f"{led.format(n)} {r} {g} {b}", fixed_color(n, r, g, b), None) for n in (1, 2) for r, g, b in COLORS]
     acts += [(f"led1 spectrum wave speed {s}", spectrum_wave(s), None) for s in (0, 2, 4)]
     marks, outs = [], []
     for label, pkt, duty in acts:
@@ -213,3 +214,18 @@ def test_smart_device_v2_without_markers(tmp_path):
     assert [r.source for r in p.responses] == ["report"]
     f = {x.offset: x for x in p.responses[0].fields}
     assert all(f[o].kind == "reading" and not f[o].name for o in (24, 26, 40, 41, 42, 56))
+
+
+def test_smart_device_v2_channel_inside_the_label(tmp_path):
+    """'led 1 color 255 0 0' gives one 'led color' command with the channel as its first value."""
+    p = analyze(capture(tmp_path / "sd2.pcap", seen=False, channel_in_name=True))
+    c = {c.name: c for c in p.commands}
+    assert sorted(c) == ["fan", "led color", "led1 spectrum wave speed"]
+    col = {x.offset: x for x in c["led color"].fields}
+    assert col[2].kind == "value" and col[2].index == 0
+    assert [col[i].index for i in (10, 11, 12)] == [2, 1, 3]                # sent as g, r, b
+    for n in (1, 2):
+        assert c["led color"].encode(n, 12, 34, 56) == fixed_color(n, 12, 34, 56)
+    dev, usb = _driver(p, tmp_path)
+    dev.set_led_color(2, 200, 10, 90)
+    assert bytes(usb.write.call_args_list[0].args[1]) == fixed_color(2, 200, 10, 90)

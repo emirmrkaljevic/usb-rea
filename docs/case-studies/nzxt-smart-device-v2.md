@@ -103,9 +103,6 @@ Before v0.7.18, three things went wrong on this capture:
   a plain value fits as well, and the driver would write 3 instead of 4 for a third channel.
 * The byte-per-channel layout is only claimed when the other channels' bytes stay 0. A device that
   repeats the current duties of the other fans there is not covered.
-* A label with the channel inside the name and several values after it (`led 1 color 255 0 0`)
-  is not split right; write `led1 color 255 0 0` (one command per channel, as here) or put the
-  channel first among the values (`led color 1 255 0 0`).
 * Only `fixed` and `spectrum-wave` are covered. Modes with a list of up to 8 colours (`fading`,
   `breathing`) change the colour count byte and the number of colour bytes with the list; usb-rea
   fits a fixed number of values per command, so each list length would need its own label. The

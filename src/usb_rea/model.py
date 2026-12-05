@@ -83,6 +83,15 @@ def split_values(label: str) -> tuple[str, list[float]]:
             name.append(t)
     if len(nums) >= 2 and len(name) + len(nums) == len(toks):
         return " ".join(name).lower(), nums
+    # 'led 1 color 255 0 0': one number inside the name (a channel or zone) and two or more after
+    # it. The inner number becomes the first value, as if written 'led color 1 255 0 0'.
+    num = [bool(re.fullmatch(r"-?\d+(?:\.\d+)?%?", t)) for t in toks]
+    inner = [i for i in range(1, len(toks)) if num[i] and not num[i - 1]]
+    if len(inner) == 2 and inner[0] + 1 < len(toks) and not num[inner[0] + 1] \
+            and all(num[inner[1]:]) and len(toks) - inner[1] >= 2:
+        i, j = inner
+        words = toks[:i] + toks[i + 1:j]
+        return " ".join(words).lower(), [float(toks[i].rstrip("%"))] + [float(t.rstrip("%")) for t in toks[j:]]
     n, v = split_label(label)
     return n, [] if v is None else [v]
 

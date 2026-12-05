@@ -62,3 +62,13 @@ def test_background_chatter_ignored(tmp_path):
         acts.append(Action(f"mode {v}", i - 0.1, i + 0.5, [ka, cmd]))
     c = infer(acts).commands[0]
     assert c.length == 2 and c.fields[1].kind == "value"
+
+
+def test_channel_number_inside_a_multi_value_label():
+    from usb_rea.model import split_values
+    assert split_values("led 1 color 255 0 0") == ("led color", [1.0, 255.0, 0.0, 0.0])
+    assert split_values("zone 3 rgb 10, 20, 30") == ("zone rgb", [3.0, 10.0, 20.0, 30.0])
+    assert split_values("led color 1 255 0 0") == ("led color", [1.0, 255.0, 0.0, 0.0])
+    # one value after the name keeps the number in the name, as before
+    assert split_values("fan 2 speed 50") == ("fan 2 speed", [50.0])
+    assert split_values("page 1 up") == ("page 1 up", [])

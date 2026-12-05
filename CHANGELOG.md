@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+- Labels: a channel number inside the name with two or more values after it (`led 1 color 255 0 0`)
+  is now read as `led color` with the channel as the first value, the same as
+  `led color 1 255 0 0`. Before, the label split into a command named `led 1 color 255 0` with
+  the value 0, so every colour became its own command. The NZXT Smart Device V2 case study now
+  checks both spellings.
+
 ## v0.7.18 (2026-12-04)
 Channel numbers in commands, fewer false session tokens and bitfields, an OpenRazer lookup set and an NZXT Smart Device V2 case study.
 - Inference: a channel number in the label (`fan 2 60`) is now fitted where it shows up in the
