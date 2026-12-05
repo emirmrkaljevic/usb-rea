@@ -101,6 +101,22 @@ def test_repeated_value_is_not_extra_evidence_for_a_linear_fit():
     assert _fit_linear([10, 20, 30, 20], [5, 10, 15, 10]) == (0.5, 0.0)
 
 
+def test_integer_map_fit_through_the_end_points():
+    from usb_rea.infer import _fit_linear
+    # HeadsetControl maps sidetone 0..128 to a device range with integer maths:
+    # map(level, 0, 128, 0, 18) = level * 18 // 128. No rounding of the least-squares slope gives
+    # 18 / 128, and round(level * 0.14) or round(level * 0.138 - 0.08) fit these captured levels
+    # but send 17 instead of 16 for 120, or 10 instead of 9 for 70
+    xs = [128, 96, 64, 32, 16, 100, 0, 50, 8]
+    a, b = _fit_linear(xs, [x * 18 // 128 for x in xs])
+    assert (a, b) == (18 / 128, -0.5)
+    assert all(round(x * a + b + 1e-9) == x * 18 // 128 for x in range(129))
+    # the same rule with rounding instead of the floor (bias 0), and too few values to claim it
+    xs = [0, 20, 33, 61, 87, 100]
+    assert _fit_linear(xs, [round(x * 255 / 100) for x in xs]) == (2.55, 0.0)
+    assert _fit_linear([0, 70, 128], [0, 9, 18]) != (18 / 128, -0.5)
+
+
 def test_off_by_one_fit_sends_captured_values_as_captured():
     from usb_rea.infer import _fit_linear
     from usb_rea.model import Action, Transfer

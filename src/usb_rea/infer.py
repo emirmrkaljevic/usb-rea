@@ -304,8 +304,20 @@ def _fit_linear_raw(xs, ys):
              # round(x - 0.5) == floor(x). Only with enough samples, like the off-by-one tolerance
              for cb in (round(b), *((round(2 * b) / 2,) if n >= 5 else ()), round(b, 2), b)]
     errs = [[abs(round(x * ca + cb + 1e-9) - y) for x, y in zip(xs, ys)] for ca, cb in cands]
-    for (ca, cb), e in zip(cands, errs):
-        if max(e) == 0:
+    # integer scaling such as map(level, 0, 128, 0, 18) = level * 18 // 128: the slope is a ratio
+    # like 0.140625 that no rounding of the least-squares slope gives, but the line through the
+    # lowest and highest captured value has it exactly (and the floor shows as a -0.5 bias). It is
+    # tried after the plainest candidates (slope with at most one decimal, whole or half bias) and
+    # before slopes with more decimals and fractional biases, which can fit the captured values by
+    # accident and miss in between
+    lo, hi = min(xs), max(xs)
+    ylo, yhi = ys[xs.index(lo)], ys[xs.index(hi)]
+    ea = (yhi - ylo) / (hi - lo)
+    # two of the samples pick this line, so it needs five distinct values like the other slack
+    ends = [(ea, ylo - ea * lo), (ea, ylo - ea * lo - 0.5)] if ea and n >= 5 else []
+    plain = [c for c in cands if c[0] in (round(a), round(a, 1)) and float(2 * c[1]).is_integer()]
+    for ca, cb in plain + ends + [c for c in cands if c not in plain]:
+        if all(round(x * ca + cb + 1e-9) == y for x, y in zip(xs, ys)):
             return float(ca), float(cb)
     if n >= 5:
         # within one everywhere: take the candidate that misses the fewest samples (the first, the

@@ -23,6 +23,12 @@
   every action) is now kept as the last packet of each command when every copy comes right after
   the action's own packet with the same short delay. Before, a packet seen in 80 % of the actions
   was always dropped as chatter, so the generated driver never sent the save.
+- Inference: integer scaling such as `level * 18 // 128` (an Arduino-style `map()` from an app
+  range to a device range) is now fitted exactly, as the line through the lowest and the highest
+  captured value, with a -0.5 bias when the vendor code drops the fraction. It is tried after the
+  plainest fits and before slopes with more decimals, and needs five distinct values. Before, a
+  sidetone captured at nine levels came out as `round(value * 0.14)`, which fits those levels but
+  writes 17 instead of 16 for 120.
 
 ## v0.7.18 (2026-12-04)
 Channel numbers in commands, fewer false session tokens and bitfields, an OpenRazer lookup set and an NZXT Smart Device V2 case study.
