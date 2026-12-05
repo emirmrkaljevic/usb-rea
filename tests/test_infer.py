@@ -117,6 +117,32 @@ def test_integer_map_fit_through_the_end_points():
     assert _fit_linear([0, 70, 128], [0, 9, 18]) != (18 / 128, -0.5)
 
 
+def test_on_flag_beside_a_level():
+    from usb_rea.model import Action, Transfer
+    from usb_rea.scaffold import generate
+    # SteelSeries Arctis sidetone (HeadsetControl): 06 35 01 00 <level> while on, 06 35 00 00 00
+    # for 0 (off). Byte 2 is one byte for 0 and another for every other level, which is not a
+    # one-to-one lookup; it used to stay unknown and the driver sent 01 for 0
+    acts = []
+    for i, v in enumerate([18, 0, 9, 4, 13, 2]):
+        body = bytes([0x06, 0x35, 0x01 if v else 0x00, 0x00, v])
+        acts.append(Action(f"sidetone {v}", i - 0.1, i + 0.5, [Transfer(i + 1, i, 1, 3, 0x01, 3, None, body)]))
+    c = infer(acts).commands[0]
+    f = {x.offset: x for x in c.fields}
+    assert f[2].kind == "lookup" and (f[2].table, f[2].other) == ({0.0: 0x00}, 0x01)
+    assert f[2].describe() == "0x01 if value != 0, else 0x00 (on flag)"
+    assert c.confidence == 1.0 and not any("lookup tables only" in n for n in c.notes)
+    assert c.encode(0) == bytes([0x06, 0x35, 0x00, 0x00, 0x00])
+    assert c.encode(7) == bytes([0x06, 0x35, 0x01, 0x00, 0x07])      # never captured
+    src = generate(infer(acts))
+    assert "'other': 1" in src
+    # four values but no zero among them: still a plain lookup
+    acts = [Action(f"mode {v}", i - 0.1, i + 0.5, [Transfer(i + 1, i, 1, 3, 0x01, 3, None, bytes([0x10, b]))])
+            for i, (v, b) in enumerate([(1, 3), (2, 9), (3, 1), (4, 7)])]
+    f = infer(acts).commands[0].fields[1]
+    assert f.kind == "lookup" and f.other is None
+
+
 def test_off_by_one_fit_sends_captured_values_as_captured():
     from usb_rea.infer import _fit_linear
     from usb_rea.model import Action, Transfer

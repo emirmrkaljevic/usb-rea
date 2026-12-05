@@ -11,6 +11,7 @@ This page covers the CLI in full: what usb-rea can infer, how to capture and lab
 | packed bitfields (bits beside constant flag bits, incl. 12-bit spans over two bytes) | `level 7` → `b7` = flags `b0` + bits[0:4] |
 | channel numbers: a bit per channel, or a byte per channel (`fan 2 60`, `led 1 color 255 0 0`) | byte 2 `1 << (value - 1)`, the duty at byte 3 + (channel - 1), the other bytes 0 |
 | lookup tables (non-linear choices) | DPI 250→`08`, 500→`07` … |
+| an on flag beside a level (0 = off, anything else = on) | `sidetone 0` → `06 35 00 00 00`, `sidetone 64` → `06 35 01 00 09` |
 | rolling counters | sequence byte +1 per message |
 | checksums | sum8, xor8, neg/inv sum8, sum16, CRC8, CRC8/MAXIM, CRC16 CCITT-FALSE/XMODEM/MODBUS/KERMIT |
 | device replies: echoed query bytes, values fitted to labels, readings | status poll → `a5 40 2a 07 26 00 3c` = RPM `u16le` reading, temperature `u8` reading, sum8 |

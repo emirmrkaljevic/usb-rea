@@ -105,6 +105,8 @@ def decode_setter(c, t: Transfer) -> float | None:
         if f.kind in ("const", "command"):
             if raw != f.const:
                 return None
+        elif f.kind == "lookup" and f.other is not None and raw == f.other:
+            continue   # an on flag: the value is in the byte beside it
         elif f.kind == "lookup":
             back = [v for v, b in f.table.items() if b == raw]
             if len(back) != 1:

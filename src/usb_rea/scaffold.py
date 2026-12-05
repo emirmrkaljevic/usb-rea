@@ -46,6 +46,8 @@ def encode(spec, values, seq=0, prev=(), session=()):
             mask = ((1 << bw) - 1) << bo
             span = (span & ~mask) | (v << bo)
             b[off:off + w] = span.to_bytes(w, order)
+        elif kind == "lookup" and f.get("other") is not None:   # on flag: one byte for 0, another for the rest
+            _put(b, off, w, end, f["table"].get(float(values[f["index"]]), f["other"]))
         elif kind == "lookup":
             v = float(values[f["index"]])
             if v not in f["table"]:
@@ -416,6 +418,7 @@ def generate(proto: Protocol) -> str:
                        scale=f.scale, bias=f.bias, table=f.table, step=f.step, algo=f.algo, covers=f.covers,
                        bit_offset=f.bit_offset, bit_width=f.bit_width, source=f.source,
                        **({"pow2": True} if f.pow2 else {}),
+                       **({"other": f.other} if f.other is not None else {}),
                        **({"select": f.select, "stride": f.stride, "origin": f.origin} if f.select is not None else {}))
                   for f in c.fields if f.kind in ("value", "bitfield", "lookup", "counter", "checksum")]
         return dict(template=c.template().hex(), endpoint=c.endpoint, setup=setup, fields=fields)

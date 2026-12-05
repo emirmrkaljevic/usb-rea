@@ -25,6 +25,7 @@ class Field:
     scale: float | None = None   # value/bitfield and named reading: raw = value * scale + bias
     bias: float | None = None
     table: dict | None = None      # lookup: value -> byte; named mode reading: raw -> label shown by the app
+    other: int | None = None       # lookup: the byte for every value not in the table (an on flag for value != 0)
     step: int | None = None
     algo: str | None = None
     covers: tuple[int, int] | None = None
@@ -72,6 +73,9 @@ class Field:
             span = f"u{8 * self.width}{self.endian} " if self.width > 1 else ""
             return f"{span}bits[{self.bit_offset}:{self.bit_offset + self.bit_width}] = {expr}"
         if self.kind == "lookup":
+            if self.other is not None:
+                v = "value" if self.index == 0 else f"value[{self.index}]"
+                return f"0x{self.other:02x} if {v} != 0, else 0x{self.table[0.0]:02x} (on flag)"
             return "lookup " + ", ".join(f"{k:g}→0x{v:02x}" for k, v in sorted(self.table.items()))
         if self.kind == "counter":
             return f"counter (+{self.step} per message)"
@@ -183,7 +187,8 @@ class Command:
             elif f.kind == "bitfield":
                 _put_bits(b, f, int(round(values[f.index] * f.scale + f.bias + 1e-9)))
             elif f.kind == "lookup":
-                _put(b, f, f.table[float(values[f.index])])
+                _put(b, f, f.table.get(float(values[f.index]), f.other) if f.other is not None
+                     else f.table[float(values[f.index])])
             elif f.kind == "counter":
                 _put(b, f, seq * f.step)
         for f in self.fields:
@@ -648,6 +653,12 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
             if all(table.setdefault(float(x), d[off]) == d[off] for x, d in zip(xs, datas)) \
                     and len(set(table.values())) == len(table):
                 claim(Field(off, "lookup", index=j, table=table, frames=frames))
+            elif 0.0 in table and len(table) >= 4 and len({b for x, b in table.items() if x}) == 1 \
+                    and table[0.0] != next(b for x, b in table.items() if x):
+                # one byte for 0 and the same other byte for every other value (three or more): an on
+                # flag next to a level, as in "sidetone 0" = off and "sidetone 1..128" = on + level
+                other = next(b for x, b in table.items() if x)
+                claim(Field(off, "lookup", index=j, table={0.0: table[0.0]}, other=other, frames=frames))
     fields = [f for f in fields if f.kind != "part"]
     # a fit taken with the off-by-one slack (vendor rounding, or a table that is only nearly linear)
     # still has to send what was captured: keep the misses and use the formula only in between
@@ -691,7 +702,7 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
     if len(items) < 3:
         conf *= 0.6
         notes.append("fewer than 3 samples: record more values of this action to raise confidence")
-    if any(f.kind == "lookup" for f in fields):
+    if any(f.kind == "lookup" and f.other is None for f in fields):
         notes.append("lookup tables only cover the values that were captured")
     if unknown:
         notes.append(f"{unknown} byte(s) vary but could not be explained")

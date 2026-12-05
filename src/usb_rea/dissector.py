@@ -130,6 +130,8 @@ local function pf(f) fields[#fields + 1] = f; return f end
             elif f.kind == "lookup":
                 fid = f"{cid}.value{idx}"
                 vs = ", ".join(f"[{v}] = {_lua_str(f'{k:g}')}" for k, v in sorted(f.table.items()))
+                if f.other is not None:
+                    vs += f", [{f.other}] = {_lua_str('not 0')}"
                 decl = f'ProtoField.uint8("{p}.{fid}", {_lua_str(c.name + " (lookup)")}, base.HEX, {{ {vs} }})'
             elif f.kind == "counter":
                 fid = f"{cid}.counter"
@@ -151,6 +153,8 @@ local function pf(f) fields[#fields + 1] = f; return f end
                 role.update(bo=f.bit_offset, bw=f.bit_width)
             if f.kind == "lookup":
                 role.update(idx=f.index, table={v: k for k, v in f.table.items()})
+                if f.other is not None:
+                    role["table"][f.other] = "not 0"
             if f.kind == "checksum":
                 role.update(algo=f.algo, a=f.covers[0], z=f.covers[1])
             roles.append(role)
@@ -273,7 +277,8 @@ function P.dissector(tvb, pinfo, tree)
                     add(t, role.f, s, x):append_text(string.format(" (bits %d-%d)", role.bo, role.bo + role.bw - 1))
                     vals[#vals + 1] = fmt(x, role.scale)
                 elseif role.kind == "lookup" then
-                    add(t, role.f, s); vals[#vals + 1] = role.table[v] and fmt(role.table[v]) or string.format("0x%02x?", v)
+                    local m = role.table[v]
+                    add(t, role.f, s); vals[#vals + 1] = m and (type(m) == "string" and m or fmt(m)) or string.format("0x%02x?", v)
                 elseif role.kind == "checksum" then
                     local want = role.check(bytes_of(r(role.a, role.z - role.a)))
                     local item = add(t, role.f, s)

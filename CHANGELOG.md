@@ -29,6 +29,10 @@
   plainest fits and before slopes with more decimals, and needs five distinct values. Before, a
   sidetone captured at nine levels came out as `round(value * 0.14)`, which fits those levels but
   writes 17 instead of 16 for 120.
+- Inference: a byte that is one value for 0 and the same other value for every other level (three
+  or more) is now an on flag beside the level: `0x01 if value != 0, else 0x00`. A sidetone sent
+  as `06 35 01 00 <level>` and `06 35 00 00 00` for off left byte 2 unknown, and the driver sent
+  the captured `01` for 0. The driver, the report and the Wireshark dissector know the flag.
 
 ## v0.7.18 (2026-12-04)
 Channel numbers in commands, fewer false session tokens and bitfields, an OpenRazer lookup set and an NZXT Smart Device V2 case study.
