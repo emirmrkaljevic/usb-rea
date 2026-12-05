@@ -324,6 +324,9 @@ def infer(actions: list[Action], vid: int | None = None, pid: int | None = None)
         for p in {(t.key(), t.data) for t in commands_of(a)}:
             seen[p] += 1
     bg = {p for p, c in seen.items() if len(actions) > 2 and c >= 0.8 * len(actions)}
+    # ...unless it is a save/apply packet: every copy comes straight after another packet of its
+    # action (the command it applies), within the same short delay. A keep-alive lands anywhere.
+    bg -= _trailers(actions, bg)
 
     groups: dict[str, list[tuple[Action, list[Transfer]]]] = defaultdict(list)
     unmatched = []
@@ -364,6 +367,28 @@ def infer(actions: list[Action], vid: int | None = None, pid: int | None = None)
 
     mark_command_ids(commands)
     return Protocol(vid, pid, commands, unmatched)
+
+
+def _trailers(actions: list[Action], bg: set) -> set:
+    """Payloads in `bg` that always directly follow a packet of the action that is not in `bg`."""
+    out = set()
+    for p in bg:
+        gaps = []
+        for a in actions:
+            ms = commands_of(a)
+            for i, t in enumerate(ms):
+                if (t.key(), t.data) != p:
+                    continue
+                prev = ms[i - 1] if i else None
+                if prev is None or (prev.key(), prev.data) in bg:
+                    gaps = None
+                    break
+                gaps.append(t.ts - prev.ts)
+            if gaps is None:
+                break
+        if gaps and len(gaps) >= 3 and max(gaps) <= 0.25 and max(gaps) - min(gaps) <= 0.05:
+            out.add(p)
+    return out
 
 
 def mark_command_ids(commands: list[Command]):

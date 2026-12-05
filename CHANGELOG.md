@@ -19,6 +19,10 @@
   colour with the zone as an argument, the polling rate as a lookup and the TrueMove Core DPI byte
   as a near-linear fit; the driver matches rivalcfg on every captured value, unseen zones and
   colours, and 73 of the 84 DPI table entries. The case study found the three fixes above.
+- Transactions: a save or apply packet that the app sends after every command (the same bytes in
+  every action) is now kept as the last packet of each command when every copy comes right after
+  the action's own packet with the same short delay. Before, a packet seen in 80 % of the actions
+  was always dropped as chatter, so the generated driver never sent the save.
 
 ## v0.7.18 (2026-12-04)
 Channel numbers in commands, fewer false session tokens and bitfields, an OpenRazer lookup set and an NZXT Smart Device V2 case study.

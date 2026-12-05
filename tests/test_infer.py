@@ -64,6 +64,24 @@ def test_background_chatter_ignored(tmp_path):
     assert c.length == 2 and c.fields[1].kind == "value"
 
 
+def test_save_packet_after_every_command_is_kept():
+    from usb_rea.model import Action, Transfer
+    # SteelSeries headsets (HeadsetControl): every setting is followed by the same 06 09 save
+    # packet. It is in every action, but it always comes right after the action's own packet, so
+    # it is part of the transaction and not chatter to drop
+    acts = []
+    for i, (name, v) in enumerate([("sidetone", 4), ("sidetone", 9), ("sidetone", 18), ("timeout", 10),
+                                   ("timeout", 30), ("timeout", 90)]):
+        cmd = Transfer(10 * i + 1, i, 1, 3, 0x01, 3, None, bytes([0x06, 0x35 if name == "sidetone" else 0x51, v]))
+        save = Transfer(10 * i + 2, i + 0.005, 1, 3, 0x01, 3, None, b"\x06\x09\x00")
+        acts.append(Action(f"{name} {v}", i - 0.1, i + 0.5, [cmd, save]))
+    c = {c.name: c for c in infer(acts).commands}
+    assert set(c) == {"sidetone", "timeout"}
+    for x in c.values():
+        assert len(x.steps) == 1 and x.steps[0].template() == b"\x06\x09\x00"
+        assert x.encode_all(18) == [x.encode(18), b"\x06\x09\x00"]
+
+
 def test_channel_number_inside_a_multi_value_label():
     from usb_rea.model import split_values
     assert split_values("led 1 color 255 0 0") == ("led color", [1.0, 255.0, 0.0, 0.0])
