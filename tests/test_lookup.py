@@ -158,6 +158,9 @@ def test_expanded_known_devices():
     for pid in (0x2006, 0x200D, 0x200F, 0x2009, 0x200E, 0x2010):  # SmartDevice2 with 3 fans, 2 LED channels
         sd = lookup.lookup(0x1E71, pid)
         assert sd["projects"][-1]["url"].endswith("case-studies/nzxt-smart-device-v2.md")
+    for pid in (0x1824, 0x184C):  # Rival 3, both firmware IDs use rivalcfg's rival3.py
+        r3 = lookup.lookup(0x1038, pid)
+        assert r3["projects"][-1]["url"].endswith("case-studies/steelseries-rival-3.md")
 
 
 def test_docs_list_every_known_id():

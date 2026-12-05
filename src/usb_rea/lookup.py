@@ -289,8 +289,10 @@ _dev(0x1038, 0x170C, "SteelSeries Rival 100 Dota 2 Edition (Lenovo)", [_riv("riv
 _dev(0x1038, 0x1814, "SteelSeries Rival 105", [_riv("rival100.py")])
 _dev(0x1038, 0x1729, "SteelSeries Rival 110", [_riv("rival110.py")])
 _dev(0x1038, 0x1816, "SteelSeries Rival 106", [_riv("rival110.py")])
-_dev(0x1038, 0x1824, "SteelSeries Rival 3", [_riv("rival3.py")])
-_dev(0x1038, 0x184C, "SteelSeries Rival 3 (firmware v0.37.0.0)", [_riv("rival3.py")])
+RIVAL3 = [_riv("rival3.py"), _p("usb-rea case study", DOCS + "case-studies/steelseries-rival-3.md",
+                                "ground truth: zone colour with the zone as an argument, polling rate lookup, DPI table")]
+_dev(0x1038, 0x1824, "SteelSeries Rival 3", RIVAL3)
+_dev(0x1038, 0x184C, "SteelSeries Rival 3 (firmware v0.37.0.0)", RIVAL3)
 _dev(0x1038, 0x1384, "SteelSeries Rival", [_riv("rival300.py")])
 _dev(0x1038, 0x1392, "SteelSeries Rival Dota 2 Edition", [_riv("rival300.py")])
 _dev(0x1038, 0x1710, "SteelSeries Rival 300", [_riv("rival300.py")])

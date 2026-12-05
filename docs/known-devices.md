@@ -179,7 +179,7 @@ The table currently has **300** USB IDs.
 | `1038:1810` | SteelSeries Rival 300S | [rivalcfg](https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/rival300s.py) (DPI, polling rate, lighting) |  |
 | `1038:1814` | SteelSeries Rival 105 | [rivalcfg](https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/rival100.py) (DPI, polling rate, lighting) |  |
 | `1038:1816` | SteelSeries Rival 106 | [rivalcfg](https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/rival110.py) (DPI, polling rate, lighting) |  |
-| `1038:1824` | SteelSeries Rival 3 | [rivalcfg](https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/rival3.py) (DPI, polling rate, lighting) |  |
+| `1038:1824` | SteelSeries Rival 3 | [rivalcfg](https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/rival3.py) (DPI, polling rate, lighting), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/steelseries-rival-3.md) (ground truth: zone colour with the zone as an argument, polling rate lookup, DPI table) |  |
 | `1038:182a` | SteelSeries Prime Rainbow 6 Siege Black Ice Edition | [rivalcfg](https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/prime.py) (DPI, polling rate, lighting) |  |
 | `1038:182c` | SteelSeries Prime+ | [rivalcfg](https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/prime_plus.py) (DPI, polling rate, lighting) |  |
 | `1038:182e` | SteelSeries Prime | [rivalcfg](https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/prime.py) (DPI, polling rate, lighting) |  |
@@ -195,7 +195,7 @@ The table currently has **300** USB IDs.
 | `1038:1842` | SteelSeries Prime Wireless (wired mode) | [rivalcfg](https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/prime_wireless_wired.py) (DPI, polling rate, lighting) |  |
 | `1038:1848` | SteelSeries Prime Mini Wireless (2.4 GHz wireless mode) | [rivalcfg](https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/prime_wireless_wireless.py) (DPI, polling rate, lighting) |  |
 | `1038:184a` | SteelSeries Prime Mini Wireless (wired mode) | [rivalcfg](https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/prime_wireless_wired.py) (DPI, polling rate, lighting) |  |
-| `1038:184c` | SteelSeries Rival 3 (firmware v0.37.0.0) | [rivalcfg](https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/rival3.py) (DPI, polling rate, lighting) |  |
+| `1038:184c` | SteelSeries Rival 3 (firmware v0.37.0.0) | [rivalcfg](https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/rival3.py) (DPI, polling rate, lighting), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/steelseries-rival-3.md) (ground truth: zone colour with the zone as an argument, polling rate lookup, DPI table) |  |
 | `1038:184d` | SteelSeries Prime Mini | [rivalcfg](https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/prime_mini.py) (DPI, polling rate, lighting) |  |
 | `1038:1850` | SteelSeries Aerox 5 | [rivalcfg](https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/aerox5.py) (DPI, polling rate, lighting) |  |
 | `1038:1852` | SteelSeries Aerox 5 Wireless (2.4 GHz wireless mode) | [rivalcfg](https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/aerox5_wireless_wireless.py) (DPI, polling rate, lighting) |  |

@@ -46,6 +46,13 @@ duty), the LED colour as g r b and the spectrum wave speed, and named rpm and du
 the noise level in the reports the device sends every 0.5 s. Three fixes came out of it. The
 generated driver matched liquidctl on channels, duties, colours and speeds it never saw.
 
+## [SteelSeries Rival 3 (1038:1824)](steelseries-rival-3.md)
+
+Packets were written from rivalcfg's Rival 3 profile. usb-rea recovered the zone colour command with
+the zone as an argument, the polling rate as a lookup table and the DPI byte as a near-linear fit
+that sends the one captured value it misses as captured. Three fixes came out of it. The generated
+driver matched rivalcfg on unseen zones and colours and on 73 of the 84 DPI table entries.
+
 ## [ASUS TUF Gaming LC III LCD (0b05:1c7b)](asus-tuf-lc3.md)
 
 A real Windows USBPcap capture, shared by the owner in liquidctl#936 and kept as a trimmed

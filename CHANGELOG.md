@@ -15,6 +15,10 @@
   are kept: the report and the driver send those captured values exactly as captured and use the
   formula only for values in between. Before, a driver could send a different byte for a value
   that was in the capture.
+- Case study: SteelSeries Rival 3 (1038:1824), written from rivalcfg's `rival3.py` (WTFPL). Zone
+  colour with the zone as an argument, the polling rate as a lookup and the TrueMove Core DPI byte
+  as a near-linear fit; the driver matches rivalcfg on every captured value, unseen zones and
+  colours, and 73 of the 84 DPI table entries. The case study found the three fixes above.
 
 ## v0.7.18 (2026-12-04)
 Channel numbers in commands, fewer false session tokens and bitfields, an OpenRazer lookup set and an NZXT Smart Device V2 case study.
