@@ -81,3 +81,21 @@ def test_repeated_value_is_not_extra_evidence_for_a_linear_fit():
     # repeat survived leave-one-out, so round(hz * -0.003 + 3.97) was taken.
     assert _fit_linear([1000, 125, 500, 250, 1000], [1, 4, 2, 3, 1]) is None
     assert _fit_linear([10, 20, 30, 20], [5, 10, 15, 10]) == (0.5, 0.0)
+
+
+def test_off_by_one_fit_sends_captured_values_as_captured():
+    from usb_rea.infer import _fit_linear
+    from usb_rea.model import Action, Transfer
+    # SteelSeries TrueMove Core DPI bytes (rivalcfg dpi/truemove_core.py): nearly linear, but no
+    # line hits every entry. The fit with the fewest misses is taken, and the misses are kept.
+    dpi = {200: 0x04, 400: 0x08, 500: 0x0B, 800: 0x12, 1000: 0x16, 1200: 0x1B, 1600: 0x24,
+           2000: 0x2E, 3200: 0x49, 4000: 0x5C, 6400: 0x94, 8500: 0xC5}
+    assert _fit_linear(list(dpi), list(dpi.values())) == (0.0233, -1.0)
+    acts = [Action(f"dpi {d}", i, i + 0.5, [Transfer(i + 1, i + 0.1, 1, 5, 0x01, 1, None, bytes([0x0B, 0x00, b]))])
+            for i, (d, b) in enumerate(dpi.items())]
+    c = infer(acts).commands[0]
+    f = c.fields[2]
+    assert f.kind == "value" and f.table == {3200.0: 0x49}
+    assert all(c.encode(d)[2] == b for d, b in dpi.items())
+    assert c.encode(2400)[2] == 55                                  # not captured: the formula
+    assert "sent as captured for 3200→0x49" in f.describe()

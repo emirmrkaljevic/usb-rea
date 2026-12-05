@@ -34,6 +34,8 @@ def encode(spec, values, seq=0, prev=(), session=()):
         elif kind == "value" and f.get("select") is not None:   # one byte per channel
             at = off + f["stride"] * int(round(values[f["select"]] - f["origin"]))
             _put(b, at, w, end, int(round(values[f["index"]] * f["scale"] + f["bias"] + 1e-9)))
+        elif kind == "value" and f.get("table") and float(values[f["index"]]) in f["table"]:
+            _put(b, off, w, end, f["table"][float(values[f["index"]])])   # captured value the formula misses
         elif kind == "value":
             _put(b, off, w, end, int(round(values[f["index"]] * f["scale"] + f["bias"] + 1e-9)))
         elif kind == "bitfield":

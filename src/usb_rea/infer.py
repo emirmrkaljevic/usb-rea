@@ -62,6 +62,9 @@ class Field:
                 at = sel if self.origin == 0 else f"({sel} - {self.origin:g})"
                 at = at if self.stride == 1 else f"{self.stride} * {at}"
                 return f"{w}{expr} at byte {self.offset} + {at}, the other bytes 0"
+            if self.table:
+                seen = ", ".join(f"{k:g}→0x{v:0{2 * self.width}x}" for k, v in sorted(self.table.items()))
+                return f"{w}{expr}, sent as captured for {seen}"
             return f"{w}{expr}"
         if self.kind == "bitfield":
             v = "value" if self.index == 0 else f"value[{self.index}]"
@@ -173,6 +176,8 @@ class Command:
             elif f.kind == "value" and f.select is not None:
                 at = f.offset + f.stride * int(round(values[f.select] - f.origin))
                 _put(b, replace(f, offset=at), int(round(values[f.index] * f.scale + f.bias + 1e-9)))
+            elif f.kind == "value" and f.table and float(values[f.index]) in f.table:
+                _put(b, f, f.table[float(values[f.index])])
             elif f.kind == "value":
                 _put(b, f, int(round(values[f.index] * f.scale + f.bias + 1e-9)))
             elif f.kind == "bitfield":
@@ -294,13 +299,21 @@ def _fit_linear_raw(xs, ys):
     a = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
     b = my - a * mx
     # off-by-one tolerance (vendor rounding) only with enough samples; otherwise a lookup table is the honest answer
-    for tol in (0, 1) if n >= 5 else (0,):
-        for ca in (round(a), round(a, 1), round(a, 2), round(a, 3), round(a, 4)):
-            # a half-integer bias is a value the vendor code truncated (int(x)) instead of rounding:
-            # round(x - 0.5) == floor(x). Only with enough samples, like the off-by-one tolerance
-            for cb in (round(b), *((round(2 * b) / 2,) if n >= 5 else ()), round(b, 2), b):
-                if all(abs(round(x * ca + cb + 1e-9) - y) <= tol for x, y in zip(xs, ys)):
-                    return float(ca), float(cb)
+    cands = [(ca, cb) for ca in (round(a), round(a, 1), round(a, 2), round(a, 3), round(a, 4))
+             # a half-integer bias is a value the vendor code truncated (int(x)) instead of rounding:
+             # round(x - 0.5) == floor(x). Only with enough samples, like the off-by-one tolerance
+             for cb in (round(b), *((round(2 * b) / 2,) if n >= 5 else ()), round(b, 2), b)]
+    errs = [[abs(round(x * ca + cb + 1e-9) - y) for x, y in zip(xs, ys)] for ca, cb in cands]
+    for (ca, cb), e in zip(cands, errs):
+        if max(e) == 0:
+            return float(ca), float(cb)
+    if n >= 5:
+        # within one everywhere: take the candidate that misses the fewest samples (the first, the
+        # simplest, on a tie), since the driver has to correct every miss
+        ok = [(sum(e), i) for i, e in enumerate(errs) if max(e) <= 1]
+        if ok:
+            ca, cb = cands[min(ok)[1]]
+            return float(ca), float(cb)
     return None
 
 
@@ -599,6 +612,21 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                     and len(set(table.values())) == len(table):
                 claim(Field(off, "lookup", index=j, table=table, frames=frames))
     fields = [f for f in fields if f.kind != "part"]
+    # a fit taken with the off-by-one slack (vendor rounding, or a table that is only nearly linear)
+    # still has to send what was captured: keep the misses and use the formula only in between
+    for f in fields:
+        if f.kind != "value" or f.pow2 or f.select is not None:
+            continue
+        misses = {}
+        for v, d in zip(vals, datas):
+            raw = _get(d, f.offset, f.width, f.endian)
+            if int(round(v[f.index] * f.scale + f.bias + 1e-9)) != raw:
+                misses[float(v[f.index])] = raw
+        if misses:
+            f.table = misses
+            n = len({float(v[f.index]) for v in vals})
+            notes.append(f"byte {f.offset}: the formula is off by one for {len(misses)} of {n} captured values; "
+                         "the driver sends those as captured and uses the formula for values in between")
 
     rep = defaultdict(list)
     for f in fields:

@@ -10,6 +10,11 @@
   Leave-one-out now drops every sample of a value together, and the off-by-one slack needs five
   distinct values. A polling rate captured as 1000, 125, 500, 250, 1000 Hz (bytes 01 04 02 03 01)
   came out as `round(value * -0.003 + 3.97)`; it is now a lookup table.
+- Inference: a fit that is only right within one (vendor rounding, or a table that is nearly
+  linear) now takes the candidate with the fewest misses instead of the first one, and the misses
+  are kept: the report and the driver send those captured values exactly as captured and use the
+  formula only for values in between. Before, a driver could send a different byte for a value
+  that was in the capture.
 
 ## v0.7.18 (2026-12-04)
 Channel numbers in commands, fewer false session tokens and bitfields, an OpenRazer lookup set and an NZXT Smart Device V2 case study.
