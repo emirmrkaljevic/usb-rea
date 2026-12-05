@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## v0.7.19 (2026-12-05)
+Save packets after every command, integer map() scaling, on flags beside a level, poll replies between writes, channel numbers inside multi-value labels, and SteelSeries Rival 3 and Arctis 7 case studies.
 - Labels: a channel number inside the name with two or more values after it (`led 1 color 255 0 0`)
   is now read as `led color` with the channel as the first value, the same as
   `led color 1 255 0 0`. Before, the label split into a command named `led 1 color 255 0` with
