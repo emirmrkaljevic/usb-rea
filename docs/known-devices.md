@@ -361,6 +361,17 @@ A curated set of Razer mice and keyboards from the [OpenRazer](https://github.co
 | `1532:02a1` | Razer Ornata V3 | [OpenRazer](https://github.com/openrazer/openrazer/blob/master/driver/razerkbd_driver.c) (lighting, game mode; 90-byte feature reports, XOR of bytes 2-87 at byte 88) | OpenRazer has no on-device button or key remapping (input-remapper does it in software); an on-device remap needs its own capture of the vendor app |
 | `1532:02a6` | Razer Huntsman V3 Pro | [OpenRazer](https://github.com/openrazer/openrazer/blob/master/driver/razerkbd_driver.c) (lighting, game mode; 90-byte feature reports, XOR of bytes 2-87 at byte 88) | OpenRazer has no on-device button or key remapping (input-remapper does it in software); an on-device remap needs its own capture of the vendor app |
 
+## HeadsetControl (curated)
+
+The SteelSeries Arctis 7 and Pro IDs that [HeadsetControl](https://github.com/Sapd/HeadsetControl) drives with one device class. HeadsetControl supports many more headsets (SteelSeries, Logitech, Corsair, HyperX and others); its README lists them.
+
+| VID:PID | Device | Projects | Limits |
+| --- | --- | --- | --- |
+| `1038:1252` | SteelSeries Arctis Pro (2019) | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/steelseries_arctis_7.hpp) (sidetone, battery, inactive time, chatmix, lights; 31-byte HID reports with report id 0x06, each setting followed by the save report 06 09), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/steelseries-arctis-7.md) (ground truth: save packet after every setting, sidetone on flag and 0-128 to 0-18 integer map, battery poll) |  |
+| `1038:1260` | SteelSeries Arctis 7 | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/steelseries_arctis_7.hpp) (sidetone, battery, inactive time, chatmix, lights; 31-byte HID reports with report id 0x06, each setting followed by the save report 06 09), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/steelseries-arctis-7.md) (ground truth: save packet after every setting, sidetone on flag and 0-128 to 0-18 integer map, battery poll) |  |
+| `1038:1280` | SteelSeries Arctis Pro GameDAC | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/steelseries_arctis_7.hpp) (sidetone, battery, inactive time, chatmix, lights; 31-byte HID reports with report id 0x06, each setting followed by the save report 06 09), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/steelseries-arctis-7.md) (ground truth: save packet after every setting, sidetone on flag and 0-128 to 0-18 integer map, battery poll) |  |
+| `1038:12ad` | SteelSeries Arctis 7 (2019) | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/steelseries_arctis_7.hpp) (sidetone, battery, inactive time, chatmix, lights; 31-byte HID reports with report id 0x06, each setting followed by the save report 06 09), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/steelseries-arctis-7.md) (ground truth: save packet after every setting, sidetone on flag and 0-128 to 0-18 integer map, battery poll) |  |
+
 ## usb-rea case studies only
 
 | VID:PID | Device | Projects | Limits |

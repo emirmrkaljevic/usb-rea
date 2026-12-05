@@ -37,6 +37,12 @@
   with no IN transfer in between, now gets its reply when the reply is closer to the poll than
   the poll is to the write before it. Before, the writes and the poll were one run with a single
   reply, the run was skipped, and a battery poll sent between settings lost its reading.
+- Case study: SteelSeries Arctis 7 (1038:12ad), written from HeadsetControl's
+  `steelseries_arctis_7.hpp` (GPL-3.0, no code copied). The save report after every setting, the
+  sidetone level as `level * 18 // 128` with an on flag, inactive time, lights, and the battery from
+  a poll sent between the settings; the driver matches HeadsetControl on all 129 sidetone levels.
+  The case study found the four fixes above. `usb-rea lookup` knows the four Arctis 7 and Pro IDs
+  that HeadsetControl drives with this class (a curated HeadsetControl set, 304 known IDs).
 
 ## v0.7.18 (2026-12-04)
 Channel numbers in commands, fewer false session tokens and bitfields, an OpenRazer lookup set and an NZXT Smart Device V2 case study.

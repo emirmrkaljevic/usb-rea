@@ -53,6 +53,14 @@ the zone as an argument, the polling rate as a lookup table and the DPI byte as 
 that sends the one captured value it misses as captured. Three fixes came out of it. The generated
 driver matched rivalcfg on unseen zones and colours and on 73 of the 84 DPI table entries.
 
+## [SteelSeries Arctis 7 (1038:12ad)](steelseries-arctis-7.md)
+
+Packets were written from HeadsetControl's Arctis 7 device class. usb-rea recovered the save
+report the app sends after every setting as part of each command, the sidetone level as the
+integer map `level * 18 // 128` with an on flag beside it, inactive time, lights, and the battery
+from a poll sent between the settings. Four fixes came out of it. The generated driver matched
+HeadsetControl on all 129 sidetone levels.
+
 ## [ASUS TUF Gaming LC III LCD (0b05:1c7b)](asus-tuf-lc3.md)
 
 A real Windows USBPcap capture, shared by the owner in liquidctl#936 and kept as a trimmed

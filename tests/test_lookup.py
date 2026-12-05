@@ -161,6 +161,10 @@ def test_expanded_known_devices():
     for pid in (0x1824, 0x184C):  # Rival 3, both firmware IDs use rivalcfg's rival3.py
         r3 = lookup.lookup(0x1038, pid)
         assert r3["projects"][-1]["url"].endswith("case-studies/steelseries-rival-3.md")
+    for pid in (0x1260, 0x12AD, 0x1252, 0x1280):  # one HeadsetControl class for Arctis 7 and Pro
+        a7 = lookup.lookup(0x1038, pid)
+        assert a7["projects"][0]["project"] == "HeadsetControl"
+        assert a7["projects"][-1]["url"].endswith("case-studies/steelseries-arctis-7.md")
 
 
 def test_docs_list_every_known_id():

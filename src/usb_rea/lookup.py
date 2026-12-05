@@ -2,7 +2,7 @@
 
 Offline first. The answer comes from a table of devices whose protocol an open-source project
 already implements (liquidctl, rivalcfg, turing-smart-screen-python, linux-thermalright-lcd-control,
-a curated OpenRGB set, a curated OpenRazer set, and usb-rea's own case studies), plus vendor and product names from a local
+a curated OpenRGB set, a curated OpenRazer set, a curated HeadsetControl set, and usb-rea's own case studies), plus vendor and product names from a local
 usb.ids file when one is installed (usbutils/hwdata ship it). `online=True` also asks
 OpenDeviceDB (https://opendevicedb.org, its read-only static API); without a network that part just
 reports the error and the offline answer stays as it is.
@@ -24,6 +24,7 @@ THERMALRIGHT = "https://github.com/rejeb/linux-thermalright-lcd-control"
 THERMALRIGHT_SRC = THERMALRIGHT + "/blob/master/src/thermalright_lcd_control/"
 OPENRGB = "https://github.com/CalcProgrammer1/OpenRGB/blob/master/Controllers/"
 OPENRAZER = "https://github.com/openrazer/openrazer/blob/master/driver/"
+HEADSETCONTROL = "https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/"
 DOCS = "https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/"
 
 VENDORS = {
@@ -72,6 +73,10 @@ def _rgb(controller, note="RGB lighting"):
 
 def _orz(source, note=""):
     return _p("OpenRazer", OPENRAZER + source, note)
+
+
+def _hsc(header, note=""):
+    return _p("HeadsetControl", HEADSETCONTROL + header, note)
 
 
 def _dev(vid, pid, name, projects, limits=None):
@@ -483,6 +488,17 @@ _dev(0x1532, 0x028D, "Razer BlackWidow V4 Pro", RZ_KBD, limits=RZ_REMAP)
 _dev(0x1532, 0x0295, "Razer DeathStalker V2", RZ_KBD, limits=RZ_REMAP)
 _dev(0x1532, 0x02A1, "Razer Ornata V3", RZ_KBD, limits=RZ_REMAP)
 _dev(0x1532, 0x02A6, "Razer Huntsman V3 Pro", RZ_KBD, limits=RZ_REMAP)
+
+# HeadsetControl (headset sidetone, battery, lights and more), IDs from the device classes in lib/devices:
+# https://github.com/Sapd/HeadsetControl/tree/master/lib/devices
+ARCTIS7 = [_hsc("steelseries_arctis_7.hpp", "sidetone, battery, inactive time, chatmix, lights; 31-byte HID reports "
+                "with report id 0x06, each setting followed by the save report 06 09"),
+           _p("usb-rea case study", DOCS + "case-studies/steelseries-arctis-7.md",
+              "ground truth: save packet after every setting, sidetone on flag and 0-128 to 0-18 integer map, battery poll")]
+_dev(0x1038, 0x1260, "SteelSeries Arctis 7", ARCTIS7)
+_dev(0x1038, 0x12AD, "SteelSeries Arctis 7 (2019)", ARCTIS7)
+_dev(0x1038, 0x1252, "SteelSeries Arctis Pro (2019)", ARCTIS7)
+_dev(0x1038, 0x1280, "SteelSeries Arctis Pro GameDAC", ARCTIS7)
 
 # usb-rea case studies only
 _dev(0x33C3, 0x7788, "Jungle Leopard HD 9.16\" panel", [
