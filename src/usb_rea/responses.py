@@ -148,6 +148,14 @@ def pair(groups: dict, transfers: list[Transfer], window: float = WINDOW) -> dic
         after = [r for r in ins[nxt:nxt + len(run) + 1] if stop is None or r.frame < stop]
         if len(run) == 1:
             after = after[:1]
+        elif len(after) == 1 and after[0].ts - run[-1].ts < run[-1].ts - run[-2].ts:
+            # writes that get no reply (HID SET_REPORT) and then a query: the one reply is closer to
+            # the query than the query is to the write before it, so it answers the query. The
+            # writes stay undecided
+            decided.add(id(run[-1]))
+            if after[0].ts - run[-1].ts <= window:
+                first[id(run[-1])] = after[0]
+            continue
         elif len(after) != len(run):
             continue
         decided |= {id(q) for q in run}

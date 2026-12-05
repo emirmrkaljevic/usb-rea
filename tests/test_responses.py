@@ -174,3 +174,33 @@ def test_driver_control_read(tmp_path):
     out = drv.Device(fake).query_get_report_input_0x03()
     fake.ctrl_transfer.assert_called_with(0xA1, 1, 0x0103, 0, 3, 1000)
     assert out == {"raw": "03 21 00", "ok": True, "reading_1": 33}
+
+
+def test_poll_reply_after_writes_that_get_none(tmp_path):
+    # HID settings written with SET_REPORT get no IN data back. When the app's battery poll comes
+    # after such writes with no IN in between, the writes and the poll form one run with a single
+    # reply. That run used to be skipped, so the poll had no replies and the reading was lost
+    w = UsbmonWriter()
+    t = 1_760_000_000.0
+    marks = []
+    setrep = lambda d: bytes([0x21, 0x09, 0x06, 0x02, 0x05, 0x00, len(d), 0])
+    battery = [90, 88, 85, 85, 81, 80]
+    for i, v in enumerate([10, 30, 50, 70, 90, 20]):
+        cmd, save = bytes([0x06, 0x51, v, 0x00]), bytes([0x06, 0x09, 0x00, 0x00])
+        marks.append({"label": f"timeout {v}", "start": t, "end": t + 0.5})
+        w.control_out(t + 0.1, setrep(cmd), cmd)
+        w.control_out(t + 0.12, setrep(save), save)
+        w.control_out(t + 0.7, setrep(b"\x06\x18"), b"\x06\x18")
+        w.in_(t + 0.72, 0x84, bytes([0x06, 0x18, battery[i], 0, 0, 0, 0, 0]))
+        if i % 2 == 0:
+            marks.append({"label": f"seen battery {battery[i]}", "start": t + 0.8, "end": t + 0.8})
+        t += 1.0
+    cap = tmp_path / "poll.pcap"
+    w.save(cap)
+    (tmp_path / "poll.pcap.actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
+    p = analyze(cap)
+    r = _by(p)["poll 1"]
+    assert r.answered == r.queries == 6
+    f = _roles(r)[2]
+    assert f.name == "battery" and (f.scale, f.bias) == (1.0, 0.0)
+    assert len(p.commands[0].steps) == 1   # the save after each write stays part of the command

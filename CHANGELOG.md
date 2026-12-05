@@ -33,6 +33,10 @@
   or more) is now an on flag beside the level: `0x01 if value != 0, else 0x00`. A sidetone sent
   as `06 35 01 00 <level>` and `06 35 00 00 00` for off left byte 2 unknown, and the driver sent
   the captured `01` for 0. The driver, the report and the Wireshark dissector know the flag.
+- Device responses: a poll that comes after writes with no reply of their own (HID SET_REPORT),
+  with no IN transfer in between, now gets its reply when the reply is closer to the poll than
+  the poll is to the write before it. Before, the writes and the poll were one run with a single
+  reply, the run was skipped, and a battery poll sent between settings lost its reading.
 
 ## v0.7.18 (2026-12-04)
 Channel numbers in commands, fewer false session tokens and bitfields, an OpenRazer lookup set and an NZXT Smart Device V2 case study.
