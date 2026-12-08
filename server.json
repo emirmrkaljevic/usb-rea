@@ -6,12 +6,12 @@
     "url": "https://github.com/emirmrkaljevic/usb-rea",
     "source": "github"
   },
-  "version": "0.7.19",
+  "version": "0.7.20",
   "packages": [
     {
       "registryType": "pypi",
       "identifier": "usb-rea",
-      "version": "0.7.19",
+      "version": "0.7.20",
       "transport": {
         "type": "stdio"
       },

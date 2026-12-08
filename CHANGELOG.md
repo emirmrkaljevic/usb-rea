@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## v0.7.20 (2026-12-08)
+7-bit readings beside a flag bit, and a Corsair Void Wireless case study.
 - Device responses: a number in the low 7 bits of a byte whose top bit is a flag, or in the
   high 7 bits of a byte whose low bit is a flag, is now named from `seen` markers. A battery
   percentage in bits 0-6 with a microphone-up bit in bit 7 (Corsair Void) was left unnamed
