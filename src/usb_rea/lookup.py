@@ -500,6 +500,11 @@ _dev(0x1038, 0x12AD, "SteelSeries Arctis 7 (2019)", ARCTIS7)
 _dev(0x1038, 0x1252, "SteelSeries Arctis Pro (2019)", ARCTIS7)
 _dev(0x1038, 0x1280, "SteelSeries Arctis Pro GameDAC", ARCTIS7)
 
+VOID = [_hsc("corsair_void_rich.hpp", "sidetone, battery, lights, notification sound; 64-byte HID feature report for sidetone"),
+        _p("usb-rea case study", DOCS + "case-studies/corsair-void.md",
+           "ground truth: sidetone 0-128 to 200-255 integer map, inverted lights, battery in bits 0-6 of a byte with a microphone-up flag in bit 7")]
+_dev(0x1B1C, 0x1B27, "Corsair Void Wireless", VOID)
+
 # usb-rea case studies only
 _dev(0x33C3, 0x7788, "Jungle Leopard HD 9.16\" panel", [
     _p("usb-rea case study", DOCS + "case-studies/jungle-leopard-9.16.md",

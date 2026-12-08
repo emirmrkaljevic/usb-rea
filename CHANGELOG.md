@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+- Device responses: a number in the low 7 bits of a byte whose top bit is a flag, or in the
+  high 7 bits of a byte whose low bit is a flag, is now named from `seen` markers. A battery
+  percentage in bits 0-6 with a microphone-up bit in bit 7 (Corsair Void) was left unnamed
+  because the whole byte is sometimes 128 higher than the percentage shown.
+- Case study: [Corsair Void Wireless (1b1c:1b27)](docs/case-studies/corsair-void.md), written from
+  HeadsetControl's `corsair_void_rich.hpp`. The generated driver matches HeadsetControl on all 129
+  sidetone levels, and the driver reads the battery from bits 0-6 of the reply.
+
 ## v0.7.19 (2026-12-05)
 Save packets after every command, integer map() scaling, on flags beside a level, poll replies between writes, channel numbers inside multi-value labels, and SteelSeries Rival 3 and Arctis 7 case studies.
 - Labels: a channel number inside the name with two or more values after it (`led 1 color 255 0 0`)

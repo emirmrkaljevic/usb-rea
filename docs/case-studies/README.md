@@ -1,7 +1,7 @@
 # Case studies
 
 These are walk-throughs of what usb-rea recovered on a specific device, including the limits and
-(where a fixture exists) a command you can run yourself. Six of them use a capture that also
+(where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
 ## [Corsair Hydro H100i Platinum (1b1c:0c18)](corsair-hydro-platinum.md)
@@ -60,6 +60,14 @@ report the app sends after every setting as part of each command, the sidetone l
 integer map `level * 18 // 128` with an on flag beside it, inactive time, lights, and the battery
 from a poll sent between the settings. Four fixes came out of it. The generated driver matched
 HeadsetControl on all 129 sidetone levels.
+
+## [Corsair Void Wireless (1b1c:1b27)](corsair-void.md)
+
+Packets were written from HeadsetControl's Corsair Void device class. usb-rea recovered the
+sidetone feature report with the level in the low 6 bits of one byte (the device range 200 to 255
+keeps the top two bits set), inverted lights and the notification sound. The battery percentage
+is bits 0-6 of a reply byte that also carries a microphone-up flag in bit 7. That case is what
+made usb-rea name a 7-bit reading beside an unlabelled flag.
 
 ## [ASUS TUF Gaming LC III LCD (0b05:1c7b)](asus-tuf-lc3.md)
 
