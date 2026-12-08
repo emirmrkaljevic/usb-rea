@@ -349,3 +349,16 @@ def test_decimal_values_read_as_tenths(tmp_path):
     p = analyze(_report_capture(tmp_path / "w.pcap", lambda i: temps[i].to_bytes(2, "big"),
                                 {i: f"seen temp {temps[i] // 10}" for i in (2, 7)}))
     assert "temp" not in _named(_poll(p))
+
+
+def test_seven_bit_reading_beside_an_unlabelled_flag(tmp_path):
+    # byte 1: bits 0-6 battery 0..100, bit 7 a microphone-up flag that flips between replies
+    levels = [90, 35, 20, 100, 60, 80, 55, 70, 45, 25, 85, 15, 65, 40, 75, 30, 50, 95, 10, 5]
+    raw = lambda i: bytes([levels[i % len(levels)] | (0x80 if i % 3 == 1 else 0)])
+    shown = {i: f"seen battery {levels[i % len(levels)]}" for i in (0, 2, 4, 6, 8, 10, 12)}
+    p = analyze(_report_capture(tmp_path / "b7.pcap", raw, shown))
+    f = _named(_poll(p))["battery"]
+    assert (f.offset, f.bit_offset, f.bit_width) == (1, 0, 7)
+    _, _, query = _load(generate(p), tmp_path, "drv_b7")
+    assert query(bytes([0x03, 0x80 | 72, 0x00]))["battery"] == 72
+    assert query(bytes([0x03, 25, 0x00]))["battery"] == 25

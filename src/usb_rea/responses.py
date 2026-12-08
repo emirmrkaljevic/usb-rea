@@ -446,8 +446,21 @@ def name_level(name: str, fields: list[Field], replies: list[Transfer], tries: l
             if ch & (ch - 1):  # 2+ changing bits: from the lowest to the highest of them
                 a, z = (ch & -ch).bit_length() - 1, ch.bit_length()
                 groups.append((off, lo + a, z - a))
-    groups += [(f.offset, lo, 4) for f in fields
-               if f.kind == "reading" and f.width == 1 and not f.name and not f.bit_width for lo in (0, 4)]
+    unnamed = [f for f in fields
+               if f.kind == "reading" and f.width == 1 and not f.name and not f.bit_width]
+    groups += [(f.offset, lo, 4) for f in unnamed for lo in (0, 4)]
+    # a number in seven bits of a byte whose other bit is a flag the app did not label, e.g. a
+    # battery percentage in bits 0-6 with a microphone-up bit in bit 7 (Corsair Void). The 7-bit
+    # group is only offered when the bit outside it changes, so a byte that is one plain reading
+    # is not also offered as a 7-bit one.
+    for f in unnamed:
+        for lo, bw in ((0, 7), (1, 7)):
+            outside = 7 if lo == 0 else 0
+            changed = 0
+            for a, b in zip(replies, replies[1:]):
+                changed |= a.data[f.offset] ^ b.data[f.offset]
+            if changed & (1 << outside):
+                groups.append((f.offset, lo, bw))
     hits = []
     for off, lo, bw in groups:
         get = lambda d: (d[off] >> lo) & ((1 << bw) - 1)
