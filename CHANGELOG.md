@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+- Background polls: an app that asks several questions back to back every cycle (connected?,
+  charging?, battery level) is now read as one poll cycle. Each query is a background poll with
+  its own reply, so the battery reading gets named from `seen` markers. Before, none of the
+  queries counted as background, because each one always had the others close by, and their
+  replies, 20 ms apart once a second, were taken for a status report stream every 20 ms.
+- Status reports: a stream with long pauses between short bursts is no longer a status report
+  stream. It now has to span at most twice its median gap per report.
+
 ## v0.7.20 (2026-12-08)
 7-bit readings beside a flag bit, and a Corsair Void Wireless case study.
 - Device responses: a number in the low 7 bits of a byte whose top bit is a flag, or in the

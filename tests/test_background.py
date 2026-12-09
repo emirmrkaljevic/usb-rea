@@ -5,7 +5,10 @@ from usb_rea.actions import find_background, segment_by_gaps
 from usb_rea.pcap import read_transfers
 from usb_rea.pipeline import analyze
 from usb_rea.report import render
-from usb_rea.synth import capture_from_messages, encode, make_capture
+import json
+import struct
+
+from usb_rea.synth import UsbmonWriter, capture_from_messages, device_descriptor, encode, make_capture
 
 LAMP = ["brightness 0%", "brightness 25%", "brightness 50%", "brightness 75%", "brightness 100%",
         "power off", "power on", "hue 0", "hue 120", "hue 240"]
@@ -85,3 +88,29 @@ def test_value_stepped_by_one_is_not_background(tmp_path):
     msgs = [(f"level {v}", bytes([0x40, 0x01, v, (0x41 + v) & 0xFF]), ("bulk", 2)) for v in range(7)]
     cap, m = capture_from_messages(tmp_path / "step.pcap", msgs, 0x1234, 0x5678)
     assert find_background(read_transfers(cap)) == []
+
+
+def test_poll_cycle_of_several_queries(tmp_path):
+    # once a second the app asks three questions back to back (connected?, charging?, battery),
+    # each one answered 10 ms later; none of them is ever sent on its own
+    w = UsbmonWriter()
+    t = 1_760_000_000.0
+    desc = bytearray(device_descriptor())
+    desc[8:12] = struct.pack("<HH", 0x1234, 0x5678)
+    w.control_in(t, bytes([0x80, 6, 0, 1, 0, 0, 18, 0]), bytes(desc))
+    marks, levels = [], (90, 60, 35, 80, 20, 55, 100, 45, 70, 25, 95, 50)
+    for k in range(12):
+        t += 1.0
+        marks.append({"label": f"seen battery {levels[k]}", "start": t + 0.1, "end": t + 0.1})
+        for i, (q, v) in enumerate(((0x03, 2), (0x0C, 0), (0x0B, levels[k]))):
+            w.out(t + 0.02 * i, 0x04, bytes([0x21, 0xBB, q]) + bytes(5), xtype=1)
+            w.in_(t + 0.02 * i + 0.01, 0x84, bytes([0x21, 0xBB, q, v]) + bytes(4))
+    cap = tmp_path / "cycle.pcap"
+    w.save(cap)
+    (tmp_path / "cycle.pcap.actions.json").write_text(json.dumps(marks))
+    bg = find_background(read_transfers(cap))
+    assert sorted(b["data"][2] for b in bg) == [0x03, 0x0B, 0x0C]
+    p = analyze(cap)
+    assert [x.source for x in p.responses] == ["background"] * 3
+    bat = next(x for x in p.responses if x.query_payload.startswith("21 bb 0b"))
+    assert [f.name for f in bat.fields if f.offset == 3] == ["battery"]

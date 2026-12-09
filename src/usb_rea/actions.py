@@ -61,8 +61,8 @@ def commands_of(action: Action) -> list[Transfer]:
     return [t for t in action.transfers if t.is_out and t.data]
 
 
-def _periodic(ts: list[Transfer], outs: list[Transfer]) -> float | None:
-    """Median period if `ts` is sent at a steady rhythm and mostly on its own, else None."""
+def _rhythm(ts: list[Transfer]) -> float | None:
+    """Median period if `ts` is sent at a steady rhythm, else None."""
     iv = sorted(b.ts - a.ts for a, b in zip(ts, ts[1:]))
     period = iv[len(iv) // 2]
     if period <= 0:
@@ -70,8 +70,19 @@ def _periodic(ts: list[Transfer], outs: list[Transfer]) -> float | None:
     # steady rhythm: most intervals within 35% of the median (a missed or late poll is fine)
     if sum(abs(x - period) <= 0.35 * period for x in iv) < 0.6 * len(iv):
         return None
+    return period
+
+
+def _periodic(ts: list[Transfer], outs: list[Transfer], cycle: set | None = None) -> float | None:
+    """Median period if `ts` is sent at a steady rhythm and mostly on its own, else None.
+    `cycle` holds the ids of other polls sent at the same rhythm: an app that asks several
+    questions in a row each cycle (connected?, charging?, battery level) sends them close together,
+    and those do not count as company."""
+    period = _rhythm(ts)
+    if period is None:
+        return None
     window = 0.1 * period
-    mine = {id(t) for t in ts}
+    mine = {id(t) for t in ts} | (cycle or set())
     others = [t.ts for t in outs if id(t) not in mine]
     alone = sum(not any(abs(o - t.ts) <= window for o in others) for t in ts)
     return period if alone >= 0.5 * len(ts) else None
@@ -120,11 +131,19 @@ def find_background(transfers: list[Transfer], min_count: int = 4) -> list[dict]
     groups: dict[tuple, list[Transfer]] = {}
     for t in outs:
         groups.setdefault((t.key(), t.data), []).append(t)
+    rhythms = {g: _rhythm(ts) for g, ts in groups.items() if len(ts) >= min_count}
+
+    def cycle(g, period):
+        # copies of other steady messages at the same rhythm (within 10%): one poll cycle
+        return {id(t) for h, p in rhythms.items() if h != g and p and abs(p - period) <= 0.1 * period
+                for t in groups[h]}
+
     found, claimed = [], set()
     for (key, data), ts in groups.items():
         if len(ts) < min_count:
             continue
-        period = _periodic(ts, outs)
+        period = rhythms[(key, data)]
+        period = period and _periodic(ts, outs, cycle((key, data), period))
         if period is None:
             continue
         claimed |= {id(t) for t in ts}

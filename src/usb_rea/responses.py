@@ -68,7 +68,8 @@ REPORT_MIN = 8  # a status report stream needs at least this many reports
 def find_reports(transfers: list[Transfer], min_count: int = REPORT_MIN) -> list[list[Transfer]]:
     """Status reports the device sends on its own: bulk/interrupt IN transfers of one endpoint, length
     and first byte, at least `min_count` of them, at a steady rhythm (most gaps within 35% of the
-    median gap) and mostly unprompted (at least 80% have no host->device message in the tenth of a
+    median gap, and no long pauses: the stream spans at most twice the median gap per report) and
+    mostly unprompted (at least 80% have no host->device message in the tenth of a
     period before them; a reply to a poll always has one)."""
     ordered = sorted(transfers, key=lambda t: t.ts)
     outs = [t.ts for t in ordered if t.is_out and t.data]
@@ -84,6 +85,8 @@ def find_reports(transfers: list[Transfer], min_count: int = REPORT_MIN) -> list
         period = iv[len(iv) // 2]
         if period <= 0 or sum(abs(x - period) <= 0.35 * period for x in iv) < 0.6 * len(iv):
             continue
+        if ts[-1].ts - ts[0].ts > 2 * period * len(iv):
+            continue  # bursts (several replies close together, then a long pause), not a rhythm
         window = 0.1 * period
         prompted = 0
         for t in ts:

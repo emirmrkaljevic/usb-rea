@@ -68,6 +68,9 @@ def test_reports_need_a_steady_rhythm():
     assert len(find_reports(ins([0.5 * i for i in range(10)]))) == 1
     assert find_reports(ins([0.0, 0.1, 0.9, 1.0, 2.7, 2.8, 4.9, 5.0, 7.4, 7.5])) == []   # bursts
     assert find_reports(ins([0.5 * i for i in range(7)])) == []                          # too few
+    # three replies 20 ms apart once a second: the median gap is 20 ms, but that is a burst
+    triple = [k + d for k in range(6) for d in (0.0, 0.02, 0.04)]
+    assert find_reports(ins(triple)) == []
 
 
 def test_one_value_in_several_bytes(tmp_path):
