@@ -6,6 +6,11 @@
   its own reply, so the battery reading gets named from `seen` markers. Before, none of the
   queries counted as background, because each one always had the others close by, and their
   replies, 20 ms apart once a second, were taken for a status report stream every 20 ms.
+- Multi-packet commands: when the value 0 sends only the first packet of the usual transaction
+  (sidetone 0 sends "sidetone off" but no level packet), that action now joins the fit instead
+  of being ignored as differently shaped. The first packet then shows its on flag, and the
+  report and the driver skip the later packets for 0. Before, the driver sent "on" plus a level
+  packet of 0 for sidetone 0.
 - Status reports: a stream with long pauses between short bursts is no longer a status report
   stream. It now has to span at most twice its median gap per report.
 

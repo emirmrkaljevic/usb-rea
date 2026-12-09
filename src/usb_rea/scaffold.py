@@ -190,7 +190,8 @@ class Device:
             self.sent = []
         if "then" in spec:  # multi-packet transaction
             first = {{k: v for k, v in spec.items() if k != "then"}}
-            return [self._send(step, *values, prev=self.sent) for step in [first, *spec["then"]]]
+            return [self._send(step, *values, prev=self.sent) for step in [first, *spec["then"]]
+                    if not (step.get("skip_zero") and values and values[0] == 0)]
         self.seq += 1
         data = encode(spec, values, self.seq, self.sent, self.session)
         self.sent.append(data)
@@ -421,7 +422,8 @@ def generate(proto: Protocol) -> str:
                        **({"other": f.other} if f.other is not None else {}),
                        **({"select": f.select, "stride": f.stride, "origin": f.origin} if f.select is not None else {}))
                   for f in c.fields if f.kind in ("value", "bitfield", "lookup", "counter", "checksum")]
-        return dict(template=c.template().hex(), endpoint=c.endpoint, setup=setup, fields=fields)
+        return dict(template=c.template().hex(), endpoint=c.endpoint, setup=setup, fields=fields,
+                    **({"skip_zero": True} if c.skip_zero else {}))
 
     def command_spec(c):
         spec = spec_of(c)

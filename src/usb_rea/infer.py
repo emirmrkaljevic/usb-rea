@@ -148,6 +148,7 @@ class Command:
     steps: list["Command"] = field(default_factory=list)  # follow-up packets of a multi-packet transaction
     requires: list | None = None   # states this command was only sent in (states.py)
     switch: dict | None = None     # a state the app switched to inside this action and back (states.py)
+    skip_zero: bool = False        # follow-up packet the app did not send when the value was 0
 
     @property
     def arity(self) -> int:
@@ -169,6 +170,8 @@ class Command:
         """Every packet of the transaction, in order (the counter advances per packet)."""
         out: list[bytes] = []
         for i, c in enumerate([self, *self.steps]):
+            if c.skip_zero and values and values[0] == 0:
+                continue
             out.append(c.encode(*values, seq=seq + i, prev=out))
         return out
 
@@ -366,17 +369,30 @@ def infer(actions: list[Action], vid: int | None = None, pid: int | None = None)
             # not enough identical transactions: fall back to the first packet only
             shape = (shape[0],)
             ok = [(a, ms[:1]) for a, ms in items if (ms[0].key(), len(ms[0].data)) == shape[0]]
+        # an "off" that only sends the first packet(s): value 0, the start of the usual transaction
+        # (sidetone 0 sends "sidetone off" but no level packet). Those packets join the fit, so the
+        # first packet can show an on flag, and the packets after them are skipped for 0.
+        short = [(a, ms) for a, ms in items if len(ok) >= 2 and 0 < len(ms) < len(shape)
+                 and a.values and a.values[0] == 0
+                 and tuple((t.key(), len(t.data)) for t in ms) == shape[:len(ms)]]
         notes = []
-        if len(ok) < len(items):
-            notes.append(f"{len(items) - len(ok)} action(s) sent a differently shaped transaction and were ignored")
+        if len(ok) + len(short) < len(items):
+            notes.append(f"{len(items) - len(ok) - len(short)} action(s) sent a differently shaped transaction "
+                         "and were ignored")
         steps = []
         for j, (key, length) in enumerate(shape):
-            sub = [(a, ms[j]) for a, ms in ok]
+            sub = [(a, ms[j]) for a, ms in ok + short if len(ms) > j]
             steps.append(_infer_command(name if j == 0 else f"{name} [packet {j + 1}]", sub, length,
                                         notes if j == 0 else [], counters.get(key, {})))
         _cross_packet_checksums(steps, [[t.data for t in ms] for _, ms in ok])
+        cut = min((len(ms) for _, ms in short), default=len(shape))
+        for c in steps[cut:]:
+            c.skip_zero = True
         head = steps[0]
         head.steps = steps[1:]
+        if short:
+            sent = "packet 1" if cut == 1 else f"packets 1-{cut}"
+            head.notes.append(f"for 0 the app sent only {sent} of {len(shape)}; the driver does the same")
         if head.steps:
             head.notes.append(f"multi-packet transaction: {len(shape)} packets per action, sent in this order")
             head.confidence = round(min(c.confidence for c in steps), 2)

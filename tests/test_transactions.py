@@ -64,3 +64,38 @@ def test_transaction_report_and_driver(tmp_path):
     d.set_color(10, 20, 30)
     d.set_backlight(55)
     assert sent == lcd("color", 10, 20, 30) + lcd("backlight", 55)
+
+
+def volume(level):
+    """'volume 0' only sends the on/off packet; any other level sends it with 01, then the level."""
+    if level == 0:
+        return [bytes([0x40, 0x10, 0x00, 0x00])]
+    return [bytes([0x40, 0x10, 0x01, 0x00]), bytes([0x40, 0x11, level, 0x00])]
+
+
+def test_zero_sends_only_the_first_packet(tmp_path):
+    levels = (80, 20, 0, 55, 100, 0, 35, 70)
+    msgs = [(f"volume {v}", volume(v), EP) for v in levels]
+    cap, _ = capture_from_messages(tmp_path / "vol.pcap", msgs, 0x1234, 0x5678)
+    p = analyze(cap)
+    (c,) = p.commands
+    on = next(f for f in c.fields if f.offset == 2)
+    assert on.kind == "lookup" and on.table == {0.0: 0}  # 0x01 for any other value
+    assert c.steps[0].skip_zero and not c.skip_zero
+    assert not any("differently shaped" in n for n in c.notes)
+    for v in range(101):
+        assert c.encode_all(v) == volume(v)
+    assert "for 0 the app sent only packet 1 of 2" in render(p, str(cap))
+    path = tmp_path / "vol_drv.py"
+    path.write_text(generate(p))
+    spec = importlib.util.spec_from_file_location("vol_drv", path)
+    drv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(drv)
+    sent = []
+    fake = mock.MagicMock()
+    fake.__iter__.return_value = []
+    fake.write.side_effect = lambda ep, data: sent.append(bytes(data)) or len(data)
+    d = drv.Device(fake)
+    d.set_volume(0)
+    d.set_volume(42)
+    assert sent == volume(0) + volume(42)
