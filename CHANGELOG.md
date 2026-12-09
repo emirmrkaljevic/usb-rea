@@ -18,6 +18,12 @@
   was read as `0x10 | (gain + 4)`, which writes the wrong byte for any gain below -4. When the
   whole byte fits with whole numbers, a bitfield is now only kept if its own fit has no offset
   (a level in the low bits beside a constant flag bit, for example).
+- Inference: a level divided by a power of two that the device caps at its top step is now
+  fitted as such. The Arctis Nova 7 takes sidetone 0..128 as four steps, `level // 32` with 128
+  kept at 3; usb-rea took `round(value * 0.028 - 0.1)`, which fits the captured levels but is off
+  by one for 19 of 129 levels (3 instead of 2 for 95). Mic volume (`level // 16`, 8 steps) came
+  out as `round(value * 0.06)`, off by one for 40 of 129 levels. The capped values are sent as
+  captured, and the report says where the device stops.
 - Case study: [HyperX Cloud Alpha Wireless (03f0:098d)](docs/case-studies/hyperx-cloud-alpha-wireless.md),
   written from HeadsetControl's `hyperx_cloud_alpha_wireless.hpp`. The generated driver matches
   HeadsetControl on all 129 sidetone levels and reads the battery. Lookup: 306 known IDs.

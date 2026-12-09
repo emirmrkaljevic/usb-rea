@@ -143,6 +143,29 @@ def test_on_flag_beside_a_level():
     assert f.kind == "lookup" and f.other is None
 
 
+def test_power_of_two_division_capped_at_the_top():
+    from usb_rea.infer import _fit_linear, infer
+    from usb_rea.model import Action, Transfer
+    # sidetone 0..128 to four device steps: level // 32, and 128 stays at 3 (the device has no step 4).
+    # round(level * 0.028 - 0.1) fits these levels exactly but writes 3 instead of 2 for 95
+    xs = [128, 96, 64, 32, 16, 100, 0, 50, 8, 120]
+    step = lambda x: min(x // 32, 3)
+    assert _fit_linear(xs, [step(x) for x in xs]) == (1 / 32, -0.5)
+    # mic volume 0..128 to eight steps: level // 16, 128 -> 7
+    xs = [128, 96, 64, 32, 16, 100, 0, 50, 8, 120, 112]
+    acts = []
+    for i, x in enumerate(xs):
+        t = Transfer(i + 1, float(i), 1, 1, 0x04, 1, None, bytes([0x00, 0x37, min(x // 16, 7)]))
+        acts.append(Action(f"mic volume {x}", i - 0.1, i + 0.1, [t]))
+    c = infer(acts).commands[0]
+    f = c.fields[2]
+    assert (f.scale, f.bias, f.table) == (1 / 16, -0.5, {128.0: 7})
+    assert all(c.encode(x)[2] == min(x // 16, 7) for x in range(129))
+    assert any("stops at 7" in n for n in c.notes)
+    # too few steps below the cap to claim it
+    assert _fit_linear([0, 40, 100, 120, 128], [0, 1, 3, 3, 3]) != (1 / 32, -0.5)
+
+
 def test_off_by_one_fit_sends_captured_values_as_captured():
     from usb_rea.infer import _fit_linear
     from usb_rea.model import Action, Transfer

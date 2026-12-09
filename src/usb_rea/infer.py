@@ -298,6 +298,26 @@ def _whole(fit) -> bool:
     return bool(fit) and all(float(x).is_integer() for x in fit)
 
 
+def _shifted(xs, ys):
+    """A level divided by a power of two (level >> 5: 0..127 -> 0..3) that the device caps at its
+    highest step, so the top of the range does not divide out (128 >> 5 is 4, the device takes 3).
+    Every value below the cap has to divide exactly; values at the cap only have to reach it, and
+    sit above every value that does not (they are kept as captured, see the misses below). Five
+    distinct values and three distinct steps below the cap, like the other slack."""
+    if len(set(xs)) < 5 or any(x < 0 or not float(x).is_integer() for x in xs) or min(ys) < 0:
+        return None
+    top = max(ys)
+    below = [(x, y) for x, y in zip(xs, ys) if y < top]
+    capped = [x for x, y in zip(xs, ys) if y == top]
+    if len({y for _, y in below}) < 3 or max(x for x, _ in below) >= min(capped):
+        return None
+    for n in range(1, 16):
+        k = 1 << n
+        if all(int(x) >> n == y for x, y in below) and all(int(x) >> n >= top for x in capped):
+            return 1 / k, -0.5
+    return None
+
+
 def _fit_linear_raw(xs, ys):
     n = len(set(xs))
     if n < 2 or len(set(ys)) < 2:
@@ -324,7 +344,13 @@ def _fit_linear_raw(xs, ys):
     # two of the samples pick this line, so it needs five distinct values like the other slack
     ends = [(ea, ylo - ea * lo), (ea, ylo - ea * lo - 0.5)] if ea and n >= 5 else []
     plain = [c for c in cands if c[0] in (round(a), round(a, 1)) and float(2 * c[1]).is_integer()]
-    for ca, cb in plain + ends + [c for c in cands if c not in plain]:
+    for ca, cb in plain + ends:
+        if all(round(x * ca + cb + 1e-9) == y for x, y in zip(xs, ys)):
+            return float(ca), float(cb)
+    shift = _shifted(xs, ys)
+    if shift:
+        return shift
+    for ca, cb in [c for c in cands if c not in plain]:
         if all(round(x * ca + cb + 1e-9) == y for x, y in zip(xs, ys)):
             return float(ca), float(cb)
     if n >= 5:
@@ -692,8 +718,14 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
         if misses:
             f.table = misses
             n = len({float(v[f.index]) for v in vals})
-            notes.append(f"byte {f.offset}: the formula is off by one for {len(misses)} of {n} captured values; "
-                         "the driver sends those as captured and uses the formula for values in between")
+            top = max(_get(d, f.offset, f.width, f.endian) for d in datas)
+            if all(raw == top and round(x * f.scale + f.bias + 1e-9) > top for x, raw in misses.items()):
+                notes.append(f"byte {f.offset}: the device stops at {top} (captured from {min(misses):g} up, where the "
+                             "formula gives more); the driver sends those values as captured and uses the formula "
+                             "below them. A value above the highest one captured is not capped")
+            else:
+                notes.append(f"byte {f.offset}: the formula is off by one for {len(misses)} of {n} captured values; "
+                             "the driver sends those as captured and uses the formula for values in between")
 
     rep = defaultdict(list)
     for f in fields:
