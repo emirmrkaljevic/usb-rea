@@ -609,9 +609,12 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                 bo, bw, _mask = run
                 ys = [_get_bits(d, off, width, bo, bw) for d in datas]
                 fit = _fit_linear(xs, ys)
-                if fit and not _whole(fit) and _whole(_fit_linear(xs, [_get(d, off, width, "le") for d in datas])):
+                if fit and (not _whole(fit) or fit[1]) \
+                        and _whole(_fit_linear(xs, [_get(d, off, width, "le") for d in datas])):
                     # the whole byte fits with whole numbers: a few samples that happen to share their
-                    # low bits (duties 30, 50, 70, 90) are not a field packed beside constant bits
+                    # low bits (duties 30, 50, 70, 90) are not a field packed beside constant bits, and
+                    # neither are values that only sit near an offset (EQ gains -2..4 sent as 20 + gain
+                    # are 0x12..0x18: four low bits above a constant 0x10, which breaks for gain -5)
                     continue
                 if fit:
                     bg = _get(datas[0], off, width, "le") & ~_mask

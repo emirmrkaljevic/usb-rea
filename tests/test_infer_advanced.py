@@ -150,6 +150,21 @@ def test_shared_low_bits_are_not_a_bitfield():
     assert c.encode(45) == bytes([0x62, 0x01, 0x04, 0x00, 0x00, 45])
 
 
+def test_offset_gains_are_not_a_bitfield():
+    """EQ gains sent as 20 + gain: gains -2..4 are 0x12..0x18, so bits 0-3 change above a constant
+    0x10 and fit gain + 4. The whole byte fits gain + 20, which is also right for gain -5 (0x0f)."""
+    from usb_rea.infer import infer
+    from usb_rea.model import Action, Transfer
+    acts = []
+    for i, g in enumerate([0, 4, -2, 1, 3, -1]):
+        t = Transfer(i + 1, float(i), 1, 1, 0x04, 1, None, bytes([0x00, 0x33, 20 + g, 0x00]))
+        acts.append(Action(f"bass {g}", i - 0.1, i + 0.1, [t]))
+    c = infer(acts).commands[0]
+    f = {x.offset: x for x in c.fields}
+    assert f[2].kind == "value" and (f[2].scale, f[2].bias) == (1, 20)
+    assert [c.encode(g)[2] for g in (-10, -5, 10)] == [10, 15, 30]
+
+
 def _fan_hub(ch, duty):
     """One fan duty per message: a channel bit in byte 2, the duty in byte 2 + channel (fans 1-3)."""
     m = [0x62, 0x01, 1 << (ch - 1), 0, 0, 0]
