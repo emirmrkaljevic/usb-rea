@@ -27,7 +27,7 @@ usb-rea lookup capture.pcapng    # every device whose descriptor is in the captu
 The MCP tool is `lookup_device`.
 
 
-The table currently has **306** USB IDs.
+The table currently has **308** USB IDs.
 
 ## liquidctl
 
@@ -363,7 +363,7 @@ A curated set of Razer mice and keyboards from the [OpenRazer](https://github.co
 
 ## HeadsetControl (curated)
 
-The headset IDs from [HeadsetControl](https://github.com/Sapd/HeadsetControl) that have a usb-rea case study (SteelSeries Arctis 7 and Pro, Corsair Void Wireless, HyperX Cloud Alpha Wireless). HeadsetControl supports many more headsets (SteelSeries, Logitech, Corsair, HyperX and others); its README lists them.
+The headset IDs from [HeadsetControl](https://github.com/Sapd/HeadsetControl) that have a usb-rea case study (SteelSeries Arctis 7 and Pro, SteelSeries Arctis Nova 7, Corsair Void Wireless, HyperX Cloud Alpha Wireless). HeadsetControl supports many more headsets (SteelSeries, Logitech, Corsair, HyperX and others); its README lists them.
 
 | VID:PID | Device | Projects | Limits |
 | --- | --- | --- | --- |
@@ -372,6 +372,8 @@ The headset IDs from [HeadsetControl](https://github.com/Sapd/HeadsetControl) th
 | `1038:1260` | SteelSeries Arctis 7 | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/steelseries_arctis_7.hpp) (sidetone, battery, inactive time, chatmix, lights; 31-byte HID reports with report id 0x06, each setting followed by the save report 06 09), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/steelseries-arctis-7.md) (ground truth: save packet after every setting, sidetone on flag and 0-128 to 0-18 integer map, battery poll) |  |
 | `1038:1280` | SteelSeries Arctis Pro GameDAC | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/steelseries_arctis_7.hpp) (sidetone, battery, inactive time, chatmix, lights; 31-byte HID reports with report id 0x06, each setting followed by the save report 06 09), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/steelseries-arctis-7.md) (ground truth: save packet after every setting, sidetone on flag and 0-128 to 0-18 integer map, battery poll) |  |
 | `1038:12ad` | SteelSeries Arctis 7 (2019) | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/steelseries_arctis_7.hpp) (sidetone, battery, inactive time, chatmix, lights; 31-byte HID reports with report id 0x06, each setting followed by the save report 06 09), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/steelseries-arctis-7.md) (ground truth: save packet after every setting, sidetone on flag and 0-128 to 0-18 integer map, battery poll) |  |
+| `1038:2202` | SteelSeries Arctis Nova 7 | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/steelseries_arctis_nova_7.hpp) (sidetone, battery, chatmix, inactive time, equalizer, mic volume, mic LED, volume limiter, Bluetooth settings; 64-byte HID reports 00 <command>), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/steelseries-arctis-nova-7.md) (ground truth: sidetone and mic volume as level // 32 and level // 16 capped at the top step, ten-band equalizer as 20 + gain, battery, game and chat volume in the status reply) |  |
+| `1038:227e` | SteelSeries Arctis Nova 7 Wireless Gen 2 | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/steelseries_arctis_nova_7.hpp) (sidetone, battery, chatmix, inactive time, equalizer, mic volume, mic LED, volume limiter, Bluetooth settings; 64-byte HID reports 00 <command>), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/steelseries-arctis-nova-7.md) (ground truth: sidetone and mic volume as level // 32 and level // 16 capped at the top step, ten-band equalizer as 20 + gain, battery, game and chat volume in the status reply) |  |
 | `1b1c:1b27` | Corsair Void Wireless | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/corsair_void_rich.hpp) (sidetone, battery, lights, notification sound; 64-byte HID feature report for sidetone), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/corsair-void.md) (ground truth: sidetone 0-128 to 200-255 integer map, inverted lights, battery in bits 0-6 with a microphone-up flag in bit 7) |  |
 
 ## usb-rea case studies only

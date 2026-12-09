@@ -31,6 +31,10 @@
 - Case study: [HyperX Cloud Alpha Wireless (03f0:098d)](docs/case-studies/hyperx-cloud-alpha-wireless.md),
   written from HeadsetControl's `hyperx_cloud_alpha_wireless.hpp`. The generated driver matches
   HeadsetControl on all 129 sidetone levels and reads the battery. Lookup: 306 known IDs.
+- Case study: [SteelSeries Arctis Nova 7 Wireless Gen 2 (1038:227e)](docs/case-studies/steelseries-arctis-nova-7.md),
+  written from HeadsetControl's `steelseries_arctis_nova_7.hpp`. The generated driver matches
+  HeadsetControl on all 129 sidetone and mic volume levels and any equalizer setting, and the
+  status reply names the battery, game and chat volume. Lookup: 308 known IDs.
 
 ## v0.7.20 (2026-12-08)
 7-bit readings beside a flag bit, and a Corsair Void Wireless case study.

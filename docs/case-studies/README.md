@@ -77,6 +77,14 @@ time, voice prompts, and the battery from a cycle of three queries the app sends
 Two fixes came out of it: such a poll cycle is now read as background polls instead of a status
 report stream, and an "off" that sends fewer packets now joins the fit.
 
+## [SteelSeries Arctis Nova 7 Wireless Gen 2 (1038:227e)](steelseries-arctis-nova-7.md)
+
+Packets were written from HeadsetControl's Arctis Nova 7 device class. usb-rea recovered eight
+settings, including a ten-band equalizer and two save packets, and named the battery, game and
+chat volume in the status reply. Three fixes came out of it: steps that divide the level by a
+power of two and stop at the top step, equalizer bands no longer read as low bits above a
+constant, and named readings keeping their own row in the report.
+
 ## [ASUS TUF Gaming LC III LCD (0b05:1c7b)](asus-tuf-lc3.md)
 
 A real Windows USBPcap capture, shared by the owner in liquidctl#936 and kept as a trimmed

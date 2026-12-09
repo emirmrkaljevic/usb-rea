@@ -510,6 +510,14 @@ ALPHA_W = [_hsc("hyperx_cloud_alpha_wireless.hpp", "sidetone, battery, inactive 
               "ground truth: sidetone 0 sends only the off packet, battery read in a cycle of three back-to-back queries")]
 _dev(0x03F0, 0x098D, "HyperX Cloud Alpha Wireless", ALPHA_W)
 
+NOVA7 = [_hsc("steelseries_arctis_nova_7.hpp", "sidetone, battery, chatmix, inactive time, equalizer, mic volume, mic LED, "
+              "volume limiter, Bluetooth settings; 64-byte HID reports 00 <command>"),
+         _p("usb-rea case study", DOCS + "case-studies/steelseries-arctis-nova-7.md",
+            "ground truth: sidetone and mic volume as level // 32 and level // 16 capped at the top step, "
+            "ten-band equalizer as 20 + gain, battery, game and chat volume in the status reply")]
+_dev(0x1038, 0x2202, "SteelSeries Arctis Nova 7", NOVA7)
+_dev(0x1038, 0x227E, "SteelSeries Arctis Nova 7 Wireless Gen 2", NOVA7)
+
 # usb-rea case studies only
 _dev(0x33C3, 0x7788, "Jungle Leopard HD 9.16\" panel", [
     _p("usb-rea case study", DOCS + "case-studies/jungle-leopard-9.16.md",
