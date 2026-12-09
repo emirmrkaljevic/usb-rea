@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## v0.7.21 (2026-12-09)
+Poll cycles, capped power-of-two steps, offset bytes no longer read as bits, and HyperX Cloud Alpha Wireless and Arctis Nova 7 case studies.
 - Background polls: an app that asks several questions back to back every cycle (connected?,
   charging?, battery level) is now read as one poll cycle. Each query is a background poll with
   its own reply, so the battery reading gets named from `seen` markers. Before, none of the
