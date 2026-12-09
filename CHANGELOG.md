@@ -13,6 +13,9 @@
   packet of 0 for sidetone 0.
 - Status reports: a stream with long pauses between short bursts is no longer a status report
   stream. It now has to span at most twice its median gap per report.
+- Case study: [HyperX Cloud Alpha Wireless (03f0:098d)](docs/case-studies/hyperx-cloud-alpha-wireless.md),
+  written from HeadsetControl's `hyperx_cloud_alpha_wireless.hpp`. The generated driver matches
+  HeadsetControl on all 129 sidetone levels and reads the battery. Lookup: 306 known IDs.
 
 ## v0.7.20 (2026-12-08)
 7-bit readings beside a flag bit, and a Corsair Void Wireless case study.

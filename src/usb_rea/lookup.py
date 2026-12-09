@@ -505,6 +505,11 @@ VOID = [_hsc("corsair_void_rich.hpp", "sidetone, battery, lights, notification s
            "ground truth: sidetone 0-128 to 200-255 integer map, inverted lights, battery in bits 0-6 of a byte with a microphone-up flag in bit 7")]
 _dev(0x1B1C, 0x1B27, "Corsair Void Wireless", VOID)
 
+ALPHA_W = [_hsc("hyperx_cloud_alpha_wireless.hpp", "sidetone, battery, inactive time, voice prompts; 31-byte HID reports 21 bb <command>"),
+           _p("usb-rea case study", DOCS + "case-studies/hyperx-cloud-alpha-wireless.md",
+              "ground truth: sidetone 0 sends only the off packet, battery read in a cycle of three back-to-back queries")]
+_dev(0x03F0, 0x098D, "HyperX Cloud Alpha Wireless", ALPHA_W)
+
 # usb-rea case studies only
 _dev(0x33C3, 0x7788, "Jungle Leopard HD 9.16\" panel", [
     _p("usb-rea case study", DOCS + "case-studies/jungle-leopard-9.16.md",

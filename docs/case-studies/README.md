@@ -69,6 +69,14 @@ keeps the top two bits set), inverted lights and the notification sound. The bat
 is bits 0-6 of a reply byte that also carries a microphone-up flag in bit 7. That case is what
 made usb-rea name a 7-bit reading beside an unlabelled flag.
 
+## [HyperX Cloud Alpha Wireless (03f0:098d)](hyperx-cloud-alpha-wireless.md)
+
+Packets were written from HeadsetControl's Cloud Alpha Wireless device class. usb-rea recovered
+the sidetone as an on flag plus a level packet, with only the "off" packet sent for 0, inactive
+time, voice prompts, and the battery from a cycle of three queries the app sends back to back.
+Two fixes came out of it: such a poll cycle is now read as background polls instead of a status
+report stream, and an "off" that sends fewer packets now joins the fit.
+
 ## [ASUS TUF Gaming LC III LCD (0b05:1c7b)](asus-tuf-lc3.md)
 
 A real Windows USBPcap capture, shared by the owner in liquidctl#936 and kept as a trimmed

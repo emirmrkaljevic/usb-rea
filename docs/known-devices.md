@@ -27,7 +27,7 @@ usb-rea lookup capture.pcapng    # every device whose descriptor is in the captu
 The MCP tool is `lookup_device`.
 
 
-The table currently has **300** USB IDs.
+The table currently has **306** USB IDs.
 
 ## liquidctl
 
@@ -363,10 +363,11 @@ A curated set of Razer mice and keyboards from the [OpenRazer](https://github.co
 
 ## HeadsetControl (curated)
 
-The SteelSeries Arctis 7 and Pro IDs that [HeadsetControl](https://github.com/Sapd/HeadsetControl) drives with one device class. HeadsetControl supports many more headsets (SteelSeries, Logitech, Corsair, HyperX and others); its README lists them.
+The headset IDs from [HeadsetControl](https://github.com/Sapd/HeadsetControl) that have a usb-rea case study (SteelSeries Arctis 7 and Pro, Corsair Void Wireless, HyperX Cloud Alpha Wireless). HeadsetControl supports many more headsets (SteelSeries, Logitech, Corsair, HyperX and others); its README lists them.
 
 | VID:PID | Device | Projects | Limits |
 | --- | --- | --- | --- |
+| `03f0:098d` | HyperX Cloud Alpha Wireless | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/hyperx_cloud_alpha_wireless.hpp) (sidetone, battery, inactive time, voice prompts; 31-byte HID reports 21 bb <command>), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/hyperx-cloud-alpha-wireless.md) (ground truth: sidetone 0 sends only the off packet, battery read in a cycle of three back-to-back queries) |  |
 | `1038:1252` | SteelSeries Arctis Pro (2019) | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/steelseries_arctis_7.hpp) (sidetone, battery, inactive time, chatmix, lights; 31-byte HID reports with report id 0x06, each setting followed by the save report 06 09), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/steelseries-arctis-7.md) (ground truth: save packet after every setting, sidetone on flag and 0-128 to 0-18 integer map, battery poll) |  |
 | `1038:1260` | SteelSeries Arctis 7 | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/steelseries_arctis_7.hpp) (sidetone, battery, inactive time, chatmix, lights; 31-byte HID reports with report id 0x06, each setting followed by the save report 06 09), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/steelseries-arctis-7.md) (ground truth: save packet after every setting, sidetone on flag and 0-128 to 0-18 integer map, battery poll) |  |
 | `1038:1280` | SteelSeries Arctis Pro GameDAC | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/steelseries_arctis_7.hpp) (sidetone, battery, inactive time, chatmix, lights; 31-byte HID reports with report id 0x06, each setting followed by the save report 06 09), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/steelseries-arctis-7.md) (ground truth: save packet after every setting, sidetone on flag and 0-128 to 0-18 integer map, battery poll) |  |
