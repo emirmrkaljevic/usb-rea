@@ -349,10 +349,11 @@ def _responses(proto: Protocol) -> list[str]:
         while fields:
             f = fields.pop(0)
             run = [f]
-            while f.kind == "reading" and f.width == 1 and fields and fields[0].kind == "reading" \
-                    and fields[0].width == 1 and fields[0].offset == run[-1].offset + 1:
+            # a named reading keeps its own row, so the table shows where the battery is
+            while f.kind == "reading" and f.width == 1 and not f.name and fields and fields[0].kind == "reading" \
+                    and fields[0].width == 1 and not fields[0].name and fields[0].offset == run[-1].offset + 1:
                 run.append(fields.pop(0))
-            if len(run) >= 4:  # a block of independent byte readings: one row
+            if len(run) >= 4:  # a block of unnamed byte readings: one row
                 lo, hi = min(x.limits[0] for x in run), max(x.limits[1] for x in run)
                 L.append(f"| {f.offset}-{run[-1].offset} | reading | `u8 readings, seen {lo}..{hi}` |")
                 continue

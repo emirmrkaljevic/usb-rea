@@ -362,3 +362,17 @@ def test_seven_bit_reading_beside_an_unlabelled_flag(tmp_path):
     _, _, query = _load(generate(p), tmp_path, "drv_b7")
     assert query(bytes([0x03, 0x80 | 72, 0x00]))["battery"] == 72
     assert query(bytes([0x03, 25, 0x00]))["battery"] == 25
+
+
+def test_named_reading_keeps_its_row_in_a_block_of_readings(tmp_path):
+    # four neighbouring bytes that all vary: battery, a status byte, game and chat volume. Unnamed
+    # byte readings in a block of four or more share one row, but a named one gets its own row so
+    # the table shows where the battery is
+    vals = [(90, 3, 100, 40), (85, 1, 70, 45), (80, 3, 90, 70), (72, 2, 40, 50), (64, 3, 60, 75), (51, 1, 80, 55)]
+    raw = lambda i: bytes(vals[i % len(vals)])
+    shown = {i: "seen battery {} game {} chat {}".format(*[vals[i % 6][k] for k in (0, 2, 3)]) for i in (0, 1, 2, 3, 4)}
+    p = analyze(_report_capture(tmp_path / "rd2.pcap", raw, shown))
+    rows = render(p)
+    assert "| 1 | reading | `u8 battery = raw, seen 51..90` |" in rows
+    assert "| 2 | reading | `u8 reading, seen 1..3` |" in rows
+    assert "| 3 | reading | `u8 game = raw, seen 40..100` |" in rows and "u8 readings" not in rows

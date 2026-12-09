@@ -24,6 +24,10 @@
   by one for 19 of 129 levels (3 instead of 2 for 95). Mic volume (`level // 16`, 8 steps) came
   out as `round(value * 0.06)`, off by one for 40 of 129 levels. The capped values are sent as
   captured, and the report says where the device stops.
+- Report: a named reading keeps its own row in the reply table. Four or more neighbouring byte
+  readings are shown as one `u8 readings` row, and that row also swallowed the ones named from
+  `seen` markers, so a battery, game and chat volume next to a status byte did not show where
+  each one was.
 - Case study: [HyperX Cloud Alpha Wireless (03f0:098d)](docs/case-studies/hyperx-cloud-alpha-wireless.md),
   written from HeadsetControl's `hyperx_cloud_alpha_wireless.hpp`. The generated driver matches
   HeadsetControl on all 129 sidetone levels and reads the battery. Lookup: 306 known IDs.
