@@ -182,3 +182,13 @@ def test_off_by_one_fit_sends_captured_values_as_captured():
     assert all(c.encode(d)[2] == b for d, b in dpi.items())
     assert c.encode(2400)[2] == 55                                  # not captured: the formula
     assert "sent as captured for 3200→0x49" in f.describe()
+
+
+def test_two_valued_byte_gets_no_within_one_fit():
+    # a charging flag (0 or 1) beside the battery: within one of round(-0.01 * value + 1) for any
+    # battery shown, so the off-by-one slack named the flag 'battery' as well as the real level
+    from usb_rea.infer import _fit_linear
+    shown = [100, 92, 87, 74, 61, 48, 37]
+    assert _fit_linear(shown, [0, 0, 1, 0, 0, 0, 1]) is None
+    # the level itself still fits with the slack (the app shows (raw - 100) * 100 // 54)
+    assert _fit_linear(shown, [154, 150, 147, 140, 133, 126, 120]) is not None

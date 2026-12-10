@@ -353,9 +353,10 @@ def _fit_linear_raw(xs, ys):
     for ca, cb in [c for c in cands if c not in plain]:
         if all(round(x * ca + cb + 1e-9) == y for x, y in zip(xs, ys)):
             return float(ca), float(cb)
-    if n >= 5:
+    if n >= 5 and len(set(ys)) >= 3:
         # within one everywhere: take the candidate that misses the fewest samples (the first, the
-        # simplest, on a tie), since the driver has to correct every miss
+        # simplest, on a tie), since the driver has to correct every miss. Not for a byte with only
+        # two values: any 0/1 flag is within one of a nearly flat line, so that would explain nothing
         ok = [(sum(e), i) for i, e in enumerate(errs) if max(e) <= 1]
         if ok:
             ca, cb = cands[min(ok)[1]]
