@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## v0.7.22 (2026-12-10)
+Readings the app floors, threshold steps, shared preset bytes, and Arctis 9 and Arctis 7+ case studies.
 - Replies: a flag byte is no longer read as the high byte of a 16-bit reading. A battery level
   next to a charging flag (0 or 1) changes more smoothly as one little-endian number than the
   other way round, so the two bytes became one `u16le` reading and the battery could not be
