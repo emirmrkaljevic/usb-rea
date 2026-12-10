@@ -258,3 +258,48 @@ def test_flag_that_splits_the_levels_is_not_a_reading(tmp_path):
     r = analyze(_poll_capture(tmp_path / "split.pcap", reps, marks)).responses[0]
     f = _roles(r)
     assert f[1].name == "battery" and f[2].name is None
+
+
+def _chat_capture(path, shown):
+    # a dial byte 0..19 and the percentage the app showed for it
+    order = [19, 3, 11, 7, 15, 0, 9, 17, 5, 13, 1, 18, 8]
+    reps, marks = [], []
+    for i, raw in enumerate(x for x in order for _ in range(2)):
+        reps.append(bytes([0xC0, raw, 0, 0, 0, 0, 0, 0]))
+        if i % 2 == 1:
+            marks.append((i, f"seen chat {shown(raw)}"))
+    return _poll_capture(path, reps, marks)
+
+
+def test_reading_the_app_floors_is_a_whole_number_division(tmp_path):
+    # the app shows raw * 100 // 19 (C's map()). A rounded line was within one of that, but off by
+    # one for 8 of the 20 steps
+    p = analyze(_chat_capture(tmp_path / "floor.pcap", lambda raw: raw * 100 // 19))
+    f = _roles(p.responses[0])[1]
+    assert f.name == "chat" and f.ratio == (100, 19) and f.bias == 0
+    assert "chat = raw * 100 // 19" in f.describe()
+    assert "`raw * 100 // 19` (whole numbers, the fraction dropped)" in render(p)
+    drv = _driver(tmp_path, p)
+    fake = mock.MagicMock()
+    fake.__iter__.return_value = []
+    replies = [bytes([0xC0, raw, 0, 0, 0, 0, 0, 0]) for raw in range(20)]
+    fake.read.side_effect = lambda ep, n, timeout: replies.pop(0)
+    d = drv.Device(fake, handshake=False)
+    assert [d.query_poll_1()["chat"] for _ in range(20)] == [raw * 100 // 19 for raw in range(20)]
+
+
+def test_reading_the_app_rounds_keeps_a_line(tmp_path):
+    # the same dial where the app rounds: a whole-number division may fit too, but the line is exact
+    p = analyze(_chat_capture(tmp_path / "round.pcap", lambda raw: round(raw * 100 / 19)))
+    f = _roles(p.responses[0])[1]
+    assert f.name == "chat" and f.ratio is None
+    assert all(round((raw - f.bias) / f.scale) == round(raw * 100 / 19) for raw in range(20))
+
+
+def test_fit_floor_needs_one_answer():
+    from usb_rea.responses import _fit_floor
+    raws = [100, 113, 126, 140, 154]
+    assert _fit_floor(raws, [(r - 100) * 100 // 54 for r in raws]) == (100, 100, 54)
+    # three far apart levels of a slow reading: many divisions fit, so none is taken
+    assert _fit_floor([0, 50, 100, 150, 200], [0, 1, 2, 3, 4]) is None
+    assert _fit_floor([1, 2, 3], [5, 10, 15]) is None

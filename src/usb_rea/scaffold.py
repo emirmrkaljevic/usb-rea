@@ -261,6 +261,9 @@ def parse(spec, data, sent=b""):
         elif kind == "reading" and "scale" in f:  # named after what the vendor app showed
             if "bit_width" in f:  # a small level packed into part of the byte
                 raw = (data[off] >> f["bit_offset"]) & ((1 << f["bit_width"]) - 1)
+            if "ratio" in f:  # whole numbers, the fraction dropped as the vendor app does
+                out[f["name"]] = (raw - int(f["bias"])) * f["ratio"][0] // f["ratio"][1]
+                continue
             v = (raw - f["bias"]) / f["scale"]
             out[f["name"]] = int(v) if v == int(v) else v
         elif kind in ("counter", "reading"):
@@ -450,7 +453,8 @@ def generate(proto: Protocol) -> str:
             d = dict(kind=f.kind, name=name, offset=f.offset, width=f.width, endian=f.endian,
                      const=f.const, echo=f.echo, scale=f.scale, bias=f.bias, algo=f.algo,
                      covers=f.covers, bit_offset=f.bit_offset, bit_width=f.bit_width,
-                     signed=f.signed or None, table=f.table if f.kind == "reading" else None, frac=f.frac)
+                     signed=f.signed or None, table=f.table if f.kind == "reading" else None, frac=f.frac,
+                     ratio=list(f.ratio) if f.ratio else None)
             fields.append({k: v for k, v in d.items() if v is not None})
         spec = dict(length=r.length, endpoint=r.endpoint, setup=setup, after=r.packet, fields=fields)
         if r.source == "report":

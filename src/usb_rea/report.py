@@ -375,7 +375,9 @@ def _responses(proto: Protocol) -> list[str]:
                 what = (f"({span}) = byte {f.offset} + byte {f.offset + 1} / {f.frac}: the whole number, then the "
                         + ("tenths" if f.frac == 10 else "hundredths") + " in their own byte")
             else:
-                what = f"({span}, {kind}) = `{formula(f.scale, f.bias)}`"
+                what = f"({span}, {kind}) = `{formula(f.scale, f.bias, f.ratio)}`"
+                if f.ratio:
+                    what += " (whole numbers, the fraction dropped)"
             L += ["", f"`{f.name}` {what}, "
                   f"from {len(f.observed)} observation(s) of the vendor app's display:", "",
                   "| App showed | Marker at | Raw | Reply frame |", "|---|---|---|---|"]

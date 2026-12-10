@@ -17,6 +17,12 @@
   neighbouring levels send the same byte, as long as the byte only rises (or only falls) with the
   level. A log sidetone curve was left as an unknown byte, and the generated `set_sidetone()`
   took no level and always sent 0x00.
+- Replies: a reading the app scales with whole numbers and shows without the fraction is now
+  fitted as such. The Arctis 9 shows the battery as `(raw - 100) * 100 // 54` and the chatmix dial
+  as `raw * 100 // 19`; usb-rea took rounded lines that were within one of that but off by one for
+  25 of the 55 battery bytes and 8 of the 20 dial steps. When a rounded line is not exact, a
+  division `(raw - x0) * n // d` (n of 1, 10, 100 or 1000) that gives every shown value is taken
+  if it is the only one. The report, JSON (`ratio`) and the driver use it.
 - Case study: [SteelSeries Arctis 9 (1038:12c2)](docs/case-studies/steelseries-arctis-9.md),
   written from HeadsetControl's `steelseries_arctis_9.hpp`. The generated driver matches
   HeadsetControl for every inactive time and the captured sidetone levels, and the status reply

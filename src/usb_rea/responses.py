@@ -391,7 +391,7 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                 # must match what the app showed to its last digit
                 ok = [pts for xs, ys, pts in xy if len(pts) >= 2 and all(abs(y - x) <= 0.5 / frac + 1e-9 for x, y in zip(xs, ys))]
                 if ok:
-                    split.append((off, w, end, sg, 1.0, 0.0, ok[0], frac))
+                    split.append((off, w, end, sg, 1.0, 0.0, ok[0], frac, None))
                 continue
             same = sorted((sum(abs(y - x * k) for x, y in zip(xs, ys)) / k, k, i, pts)
                           for k in scales for i, (xs, ys, pts) in enumerate(xy)
@@ -401,10 +401,22 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
             # the split there. A fitted reading needs three or more different raw values
             fits = [(*fit, pts) for xs, ys, pts in xy
                     if len(pts) >= 3 and len(set(ys)) >= 3 and (fit := _fit_linear(xs, ys)) not in (None, (1.0, 0.0))]
+            # the app may drop the fraction instead of rounding (map() in C: raw * 100 // 19). When a
+            # rounded line is only within one of what the app showed, a whole-number division that
+            # gives every shown value exactly is the better answer
+            floors = [(fl, pts) for xs, ys, pts in xy
+                      if not sg and len(pts) >= 5 and all(x == int(x) for x in xs)
+                      and (fl := _fit_floor(ys, [int(x) for x in xs]))]
+            rounds = [f for f in fits if floors and f[0] and all(round((y - f[1]) / f[0]) == x
+                                             for x, y in zip([o["value"] for o, _ in f[2]],
+                                                             [_reading(r.data, c) for _, r in f[2]]))]
             if same:
-                exact.append((off, w, end, sg, same[0][1], 0.0, same[0][3], 0))  # the closer pairing and scale
+                exact.append((off, w, end, sg, same[0][1], 0.0, same[0][3], 0, None))  # the closer pairing and scale
+            elif floors and not rounds:
+                (x0, n, d), pts = floors[0]
+                fitted.append((off, w, end, sg, d / n, float(x0), pts, 0, (n, d)))
             elif fits:
-                fitted.append((off, w, end, sg, *fits[0], 0))
+                fitted.append((off, w, end, sg, *fits[0], 0, None))
         # a split decimal that matches every digit beats a whole byte that is only within one unit
         hits = split[:1] if len(split) == 1 or len({h[7] for h in split}) == len(split) else split
         hits = hits or exact or fitted
@@ -418,11 +430,11 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                          "note values while they differ more")
         if len(hits) != 1:
             continue
-        off, w, end, sg, scale, bias, pts, frac = hits[0]
+        off, w, end, sg, scale, bias, pts, frac, ratio = hits[0]
         c = (off, w, end, sg, frac)
         vals = [_reading(r.data, c) for r in replies]
         f = Field(off, "reading", w, end, scale=scale, bias=bias, limits=(min(vals), max(vals)), name=name,
-                  signed=sg, frac=frac or None, frames=[r.frame for r in replies][:20],
+                  signed=sg, frac=frac or None, ratio=ratio, frames=[r.frame for r in replies][:20],
                   observed=[(o["value"], f"{r.data[off]}, {r.data[off + 1]}" if frac else _reading(r.data, c),
                              r.frame, o["time"]) for o, r in pts])
         fields = _take(fields, f, replies)
@@ -434,6 +446,36 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
         if rest:
             notes.append(f"byte {off}: bits other than the named ones also change (mask 0x{rest:02x}); not described")
     return fields
+
+
+def _fit_floor(raws: list, shown: list[int], nums=(1, 10, 100, 1000)) -> tuple[int, int, int] | None:
+    """shown = (raw - x0) * n // d with whole numbers, the way C code such as map() scales a raw byte
+    to a percentage and drops the fraction. n is tried as 1, 10, 100 and 1000 in turn; for the first
+    one that fits, every d and x0 that give each shown value exactly are collected, and the fit is
+    only kept when there is exactly one. Needs 5+ different raw values and 3+ shown ones, all >= 0."""
+    pts = sorted(set(zip(raws, shown)))
+    if (len({x for x, _ in pts}) < 5 or len({y for _, y in pts}) < 3 or min(y for _, y in pts) < 0
+            or any(x != int(x) for x, _ in pts)):
+        return None
+    pts = [(int(x), y) for x, y in pts]
+    (x1, y1), (x2, y2) = pts[0], pts[-1]
+    if y2 <= y1 or any(b[1] < a[1] for a, b in zip(pts, pts[1:])):
+        return None
+    for n in nums:
+        # (y2 - y1) <= (x2 - x1) * n / d < (y2 - y1) + 2 bounds d
+        dlo = max(1, n * (x2 - x1) // (y2 - y1 + 2))
+        dhi = n * (x2 - x1) // max(y2 - y1 - 1, 1) + 1
+        sols = []
+        for d in range(dlo, min(dhi, 1 << 16) + 1):
+            # y <= (x - x0) * n / d < y + 1 for every point: x * n - (y + 1) * d < x0 * n <= x * n - y * d
+            lo = max(x * n - (y + 1) * d for x, y in pts) // n + 1
+            hi = min(x * n - y * d for x, y in pts) // n
+            sols += [(x0, n, d) for x0 in range(lo, hi + 1)]
+            if len(sols) > 1:
+                return None
+        if sols:
+            return sols[0]
+    return None
 
 
 def name_level(name: str, fields: list[Field], replies: list[Transfer], tries: list, notes: list[str]) -> list[Field]:

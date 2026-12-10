@@ -37,6 +37,7 @@ class Field:
     name: str | None = None         # reading named after what the vendor app showed ('seen rpm 1180')
     signed: bool = False            # named reading read as two's complement (i8/i16), e.g. 'seen temp -5'
     frac: int | None = None         # named reading: byte offset + byte offset+1 / frac (tenths: 10, hundredths: 100)
+    ratio: tuple[int, int] | None = None  # named reading: value = (raw - bias) * ratio[0] // ratio[1] (the app drops the fraction)
     pow2: bool = False              # value: raw = 1 << round(value * scale + bias) (one bit per channel)
     select: int | None = None       # value: the byte moves with value[select] (one byte per channel)
     stride: int | None = None       #   byte = offset + stride * (value[select] - origin)
@@ -92,7 +93,7 @@ class Field:
             return (f"{self.name} = byte {self.offset} + byte {self.offset + 1} / {self.frac}, "
                     f"seen {self.limits[0]:g}..{self.limits[1]:g}")
         if self.kind == "reading" and self.name:
-            return f"{w or 'u8 '}{self.name} = {formula(self.scale, self.bias)}, seen {self.limits[0]}..{self.limits[1]}"
+            return f"{w or 'u8 '}{self.name} = {formula(self.scale, self.bias, self.ratio)}, seen {self.limits[0]}..{self.limits[1]}"
         if self.kind == "reading":
             return f"{w or 'u8 '}reading, seen {self.limits[0]}..{self.limits[1]}"
         if self.kind == "checksum":
@@ -101,9 +102,13 @@ class Field:
         return "?"
 
 
-def formula(scale: float, bias: float) -> str:
-    """How to get the displayed value back from raw = value * scale + bias."""
+def formula(scale: float, bias: float, ratio: tuple[int, int] | None = None) -> str:
+    """How to get the displayed value back from raw = value * scale + bias, or with whole numbers,
+    (raw - bias) * n // d, where the app drops the fraction."""
     s = "raw" if not bias else f"(raw {'-' if bias > 0 else '+'} {abs(bias):g})"
+    if ratio:
+        n, d = ratio
+        return f"{s.strip('()') if n == 1 else s}" + (f" * {n}" if n != 1 else "") + f" // {d}"
     return s.strip("()") if scale == 1 else f"{s} / {scale:g}"
 
 

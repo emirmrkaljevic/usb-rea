@@ -40,10 +40,11 @@ and chat percentages, and whether the app said charging.
 |---|---|
 | `sidetone` | `06 00` and a lookup of the fourteen captured levels, then the save packet `90 00` |
 | `inactive time` | `04 00`, `u16be round(value * 60)`, then `90 00` |
-| status | a background poll, reply byte 3 named `battery`, byte 4 bit 0 `charging`, bytes 9 and 10 `game` and `chat` |
+| status | a background poll, reply byte 3 `battery = (raw - 100) * 100 // 54`, byte 4 bit 0 `charging`, bytes 9 and 10 `game` and `chat = raw * 100 // 19` |
 
 The generated driver sends exactly the bytes HeadsetControl builds for every inactive time from 0
-to 255 minutes and for the captured sidetone levels.
+to 255 minutes and for the captured sidetone levels, and reads the same battery and chatmix
+percentages for every battery byte from `0x64` to `0x9a` and every dial step.
 
 ## What it fixed
 
@@ -61,13 +62,20 @@ to 255 minutes and for the captured sidetone levels.
   `set_sidetone()` took no level and always sent `0x00`. A table whose byte only rises with the
   level is now kept as a lookup.
 
+* **Rounded lines where the app drops the fraction.** The battery, game and chat readings came
+  out as fitted lines that round. They were within one of what the app shows, but off by one for
+  25 of the 55 battery bytes and 8 of the 20 chatmix steps. When a rounded line is not exact, a
+  whole-number division that gives every value the app showed is now tried, and taken when only
+  one fits: `(raw - 100) * 100 // 54` and `raw * 100 // 19`, the same as `map()` in the reference.
+
 ## Limits
 
 * Sidetone is only known for the fourteen captured levels; the driver refuses any other level.
   The reference's log curve with two whole-number steps is not something usb-rea fits: a line
   through `log2(level)` is off by one for about one level in five.
-* The battery, game and chat readings are fitted lines that round, while the app drops the
-  fraction. They are within one of what the app shows, but off by one for 25 of the 55 battery
-  bytes and 8 of the 20 chatmix steps.
+* The divisions are only found for a numerator of 1, 10, 100 or 1000, and only when one division
+  fits. The markers in this capture were enough; with fewer or more evenly spread values several
+  divisions fit and the rounded line is kept. Outside `0x64` to `0x9a` the reference clamps the
+  battery to 0 or 100, while the driver does not.
 * HeadsetControl also lists `1038:12c4` for a later hardware revision, marked as reported but not
   verified on hardware, so it is not in the lookup table.

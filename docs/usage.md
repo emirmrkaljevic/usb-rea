@@ -139,6 +139,12 @@ fit needs. It is also tried as a whole-number byte followed by a byte with the t
 or hundredths (0 to 99), `temp = byte 15 + byte 16 / 10`, which has to match every digit the app
 showed; the driver returns `{"temp": 33.1, …}`. Numbers can be typed the way the app prints them, with a decimal comma or a thousands
 separator: `seen temp 41,5 °C, rpm 1,180` reads as 41.5 and 1180.
+Apps written in C often scale with whole numbers and drop the fraction (`raw * 100 // 19` for a
+dial with 20 steps). When a rounded line is only within one of what the app showed, usb-rea tries
+`(raw - x0) * n // d` with n of 1, 10, 100 or 1000, and takes it when exactly one such division
+gives every value the app showed (5+ different raw values). The report then shows
+`battery = (raw - 100) * 100 // 54`, JSON/MCP fields get `ratio` ([n, d], with `bias` as x0), and the
+driver returns the same whole number the app shows.
 
 Limits: only replies (not commands) are named, a name that fits two places is left out, modes are
 one byte (or one contiguous bit group in it) and only the words you saw get a label, 32-bit readings

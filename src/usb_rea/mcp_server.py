@@ -88,7 +88,8 @@ def build():
         (const, echo of a query byte, value fitted to the labels, counter, checksum, or reading with
         its observed min/max) and query/reply frame numbers. A reading that 'seen' markers explain
         gets `name`, `scale` and `bias` (raw = value * scale + bias, `signed` for i8/i16, `frac` 10 or
-        100 for a whole-number byte followed by a tenths/hundredths byte) plus the
+        100 for a whole-number byte followed by a tenths/hundredths byte, `ratio` [n, d] when the
+        app drops the fraction: value = (raw - bias) * n // d) plus the
         observations in `observed`; a named mode has `table` (raw value -> word the app showed);
         `observations` lists every 'seen' value and which reply bytes it matched. `handshake` lists the
         messages sent once before the first action (request, reply, `expect` with `??` for token and

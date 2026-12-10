@@ -160,9 +160,11 @@ def test_arctis9_status_reply(proto):
     assert f[3].name == "battery" and f[3].width == 1
     assert f[4].name == "charging" and f[4].bit_width == 1
     assert (f[9].name, f[10].name) == ("game", "chat")
-    # the app drops the fraction where the fitted line rounds: within one of what it shows
-    battery = f[3]
-    assert all(abs(round((raw - battery.bias) / battery.scale) - percent(raw)) <= 1 for raw in range(0x64, 0x9B))
+    # the app drops the fraction, like map(). Before, rounded lines were within one of what it shows
+    # but off by one for 25 of the 55 battery bytes and 8 of the 20 chatmix steps
+    assert (f[3].ratio, f[3].bias) == ((100, 54), 100)
+    assert (f[9].ratio, f[9].bias) == (f[10].ratio, f[10].bias) == ((100, 19), 0)
+    assert all((raw - 100) * 100 // 54 == percent(raw) for raw in range(0x64, 0x9B))
 
 
 def test_arctis9_driver(proto, tmp_path):
@@ -180,6 +182,11 @@ def test_arctis9_driver(proto, tmp_path):
     d.set_inactive_time(15)
     writes = [(x.args[0], bytes(x.args[1])) for x in dev.write.call_args_list]
     assert writes == [(OUT, x) for x in (sidetone(96), SAVE, inactive_time(15), SAVE)]
+    replies = [status(raw, 0, raw % 20, 19 - raw % 20) for raw in range(0x64, 0x9B)]
+    dev.read.side_effect = lambda ep, n, timeout: replies.pop(0)
+    got = [d.query_poll_1() for _ in range(len(replies))]
+    assert [(x["battery"], x["game"], x["chat"]) for x in got] == [
+        (percent(raw), raw % 20 * 100 // 19, (19 - raw % 20) * 100 // 19) for raw in range(0x64, 0x9B)]
 
 
 def test_arctis9_lookup():
