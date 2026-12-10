@@ -145,12 +145,13 @@ def test_turing_rev_a_commands(tmp_path):
     assert c["clear"].encode_all() == clear()
 
     # SET_ORIENTATION: byte 6 = orientation + 100 is found; width/height bytes 8 and 10 swap with
-    # the orientation (320 <-> 480), a value -> byte map that is not one-to-one: left unknown
+    # the orientation (320 <-> 480), a value -> byte map that is not one-to-one. Before, both bytes
+    # were left unknown and set_orientation() sent 0 in them
     o = {f.offset: f for f in c["orientation"].fields}
     assert o[5].const == SET_ORIENTATION and o[6].kind == "bitfield" and o[6].const == 100
     assert (o[7].const, o[9].const) == (0x01, 0x01)
-    assert o[8].kind == o[10].kind == "unknown"
-    assert c["orientation"].encode(3)[:8] == set_orientation(3)[:8]
+    assert o[8].kind == o[10].kind == "lookup"
+    assert all(c["orientation"].encode(v) == set_orientation(v) for v in range(4))
 
 
 @pytest.mark.parametrize("urb", [None, 64])

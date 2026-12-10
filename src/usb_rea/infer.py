@@ -713,11 +713,14 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
             if not free(off):
                 continue
             table = {}
-            if all(table.setdefault(float(x), d[off]) == d[off] for x, d in zip(xs, datas)) \
-                    and (len(set(table.values())) == len(table) or _curve(table)):
+            same = all(table.setdefault(float(x), d[off]) == d[off] for x, d in zip(xs, datas))
+            flag = 0.0 in table and len(table) >= 4 and len({b for x, b in table.items() if x}) == 1 \
+                and table[0.0] != next(b for x, b in table.items() if x)
+            # with one number in the label, a byte that is the same every time a value is sent is that
+            # value's byte even when two values share it: presets 0 and 3 may both send 0x18 in one band
+            if same and not flag and (len(set(table.values())) == len(table) or _curve(table) or arity == 1):
                 claim(Field(off, "lookup", index=j, table=table, frames=frames))
-            elif 0.0 in table and len(table) >= 4 and len({b for x, b in table.items() if x}) == 1 \
-                    and table[0.0] != next(b for x, b in table.items() if x):
+            elif flag:
                 # one byte for 0 and the same other byte for every other value (three or more): an on
                 # flag next to a level, as in "sidetone 0" = off and "sidetone 1..128" = on + level
                 other = next(b for x, b in table.items() if x)

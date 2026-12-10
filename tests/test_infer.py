@@ -201,3 +201,18 @@ def test_level_curve_is_a_lookup_even_when_levels_share_a_byte():
     assert _curve({0: 0xC0, 8: 0xD9, 32: 0xEB, 96: 0xF9, 100: 0xF9, 128: 0xFD})
     assert not _curve({0: 0xC0, 8: 0xD9, 32: 0xC0, 96: 0xF9, 128: 0xFD})   # goes up and down
     assert not _curve({0: 1, 8: 1, 32: 2, 96: 2, 128: 2})                  # two bytes only
+
+
+def test_preset_bytes_may_repeat_between_presets():
+    from usb_rea.model import Action, Transfer
+    # an equalizer preset sends ten band bytes picked by the preset number; two presets can share a
+    # band byte (0x18 in presets 0 and 3). Before, a table that was not one to one was left unknown
+    # and the driver sent 0x00 there
+    bands = {0: [0x18, 0x18, 0x18], 1: [0x1F, 0x16, 0x23], 2: [0x1E, 0x20, 0x1F], 3: [0x0E, 0x18, 0x11]}
+    acts = []
+    for i, n in enumerate([1, 3, 0, 2, 3]):
+        pkt = bytes([0x00, 0x33, *bands[n], 0x00])
+        acts.append(Action(f"preset {n}", i - 0.1, i + 0.5, [Transfer(i + 1, i, 1, 3, 0x01, 3, None, pkt)]))
+    [c] = infer(acts).commands
+    assert [f.kind for f in c.fields[2:5]] == ["lookup"] * 3
+    assert all(c.encode(n) == bytes([0x00, 0x33, *bands[n], 0x00]) for n in range(4))

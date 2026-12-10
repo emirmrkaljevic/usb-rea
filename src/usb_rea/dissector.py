@@ -75,6 +75,14 @@ end
 '''
 
 
+def _by_byte(table: dict) -> dict:
+    """byte -> the value(s) that send it, as text: '0/3' when two values share a byte."""
+    out = {}
+    for k, v in sorted(table.items()):
+        out[v] = f"{out[v]}/{k:g}" if v in out else f"{k:g}"
+    return out
+
+
 def _ident(name: str) -> str:
     s = re.sub(r"\W+", "_", name).strip("_").lower() or "cmd"
     return s if not s[0].isdigit() else "cmd_" + s
@@ -129,7 +137,7 @@ local function pf(f) fields[#fields + 1] = f; return f end
                 decl = f'ProtoField.double("{p}.{fid}", {_lua_str(label)})'
             elif f.kind == "lookup":
                 fid = f"{cid}.value{idx}"
-                vs = ", ".join(f"[{v}] = {_lua_str(f'{k:g}')}" for k, v in sorted(f.table.items()))
+                vs = ", ".join(f"[{v}] = {_lua_str(k)}" for v, k in sorted(_by_byte(f.table).items()))
                 if f.other is not None:
                     vs += f", [{f.other}] = {_lua_str('not 0')}"
                 decl = f'ProtoField.uint8("{p}.{fid}", {_lua_str(c.name + " (lookup)")}, base.HEX, {{ {vs} }})'
@@ -152,7 +160,7 @@ local function pf(f) fields[#fields + 1] = f; return f end
             if f.kind == "bitfield":
                 role.update(bo=f.bit_offset, bw=f.bit_width)
             if f.kind == "lookup":
-                role.update(idx=f.index, table={v: k for k, v in f.table.items()})
+                role.update(idx=f.index, table=_by_byte(f.table))
                 if f.other is not None:
                     role["table"][f.other] = "not 0"
             if f.kind == "checksum":

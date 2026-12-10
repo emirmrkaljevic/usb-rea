@@ -23,6 +23,11 @@
   25 of the 55 battery bytes and 8 of the 20 dial steps. When a rounded line is not exact, a
   division `(raw - x0) * n // d` (n of 1, 10, 100 or 1000) that gives every shown value is taken
   if it is the only one. The report, JSON (`ratio`) and the driver use it.
+- Inference: with one number in the label, a byte that two values share is now a lookup too. An
+  equalizer preset can send 0x18 in one band for presets 0 and 3; that byte was left unknown and
+  the driver sent 0x00 there. The Turing Smart Screen orientation command (width and height swap
+  between 320 and 480) now matches the reference for all four orientations. The Wireshark
+  dissector labels such a byte with every value that sends it (`0/3`).
 - Case study: [SteelSeries Arctis 9 (1038:12c2)](docs/case-studies/steelseries-arctis-9.md),
   written from HeadsetControl's `steelseries_arctis_9.hpp`. The generated driver matches
   HeadsetControl for every inactive time and the captured sidetone levels, and the status reply

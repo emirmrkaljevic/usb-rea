@@ -35,7 +35,7 @@ transfer per serial write, and split into 64-byte transfers.
 | brightness | byte 5 const `0x6e`; bytes 0-1 as a big-endian u16, `bits[6:14] = round(value * -2.55 + 254.5)` | `x = int(255 - level / 100 * 255)` in the 10-bit x field |
 | screen | byte 5, bit 0 = on/off (`0x6c` / `0x6d`) | `SCREEN_OFF = 108`, `SCREEN_ON = 109` |
 | clear | 3-packet transaction: orientation, `00 00 00 00 00 66`, orientation | `Clear()` |
-| orientation | byte 5 const `0x79`, byte 6 bits 0-1 = value (const bits `0x64`) | `orientation + 100` |
+| orientation | byte 5 const `0x79`, byte 6 bits 0-1 = value (const bits `0x64`), bytes 8 and 10 a lookup per orientation | `orientation + 100`, then width and height |
 | image stream | raw RGB565 little-endian, 320x480, 9 frames (6 partial), command `rr rr rr rr rr c5` with x0, y0, x1, y1 as four 10-bit fields from byte 0 | `DISPLAY_BITMAP = 197`, `SendCommand(197, x0, y0, x1, y1)` |
 
 The brightness field is the 10-bit x field. Brightness only uses 0 to 255, so x's top two bits never
@@ -72,8 +72,10 @@ could not explain, and its encoding was wrong for 85 of the 101 levels. Three fi
 ## Limits found on the way
 
 * Orientation: bytes 8 and 10 (low bytes of width and height) swap between 320 and 480 with the
-  orientation. That is a value-to-byte map that is not one-to-one, which usb-rea does not model, so
-  it reports them as unknown and the generated `set_orientation()` gets them wrong.
+  orientation. That is a value-to-byte map that is not one-to-one, which usb-rea did not model
+  before v0.7.22, so it reported them as unknown and the generated `set_orientation()` got them
+  wrong. They are now lookups of the four orientations, and the driver matches the reference for
+  each of them.
 * The driver sends image data in the chunk size it saw (2560 bytes, portrait). The reference uses
   display width * 8, so in landscape it writes 3840-byte chunks. The pixel bytes are the same; only
   the split differs.
