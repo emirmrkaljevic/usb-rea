@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+- Replies: a flag byte is no longer read as the high byte of a 16-bit reading. A battery level
+  next to a charging flag (0 or 1) changes more smoothly as one little-endian number than the
+  other way round, so the two bytes became one `u16le` reading and the battery could not be
+  named. A high byte with only two values now has to carry (the low byte wraps when it steps)
+  before the bytes are joined.
+
 ## v0.7.21 (2026-12-09)
 Poll cycles, capped power-of-two steps, offset bytes no longer read as bits, and HyperX Cloud Alpha Wireless and Arctis Nova 7 case studies.
 - Background polls: an app that asks several questions back to back every cycle (connected?,

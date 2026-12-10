@@ -2,6 +2,7 @@
 import importlib.util
 import json
 import random
+from pathlib import Path
 from unittest import mock
 
 import pytest
@@ -204,3 +205,39 @@ def test_poll_reply_after_writes_that_get_none(tmp_path):
     f = _roles(r)[2]
     assert f.name == "battery" and (f.scale, f.bias) == (1.0, 0.0)
     assert len(p.commands[0].steps) == 1   # the save after each write stays part of the command
+
+
+def _poll_capture(path, replies):
+    """A status query once a second and its 8-byte reply; nothing else."""
+    w = UsbmonWriter()
+    t = 1_760_000_000.0
+    w.control_in(t, bytes([0x80, 6, 0, 1, 0, 0, 18, 0]), device_descriptor())
+    for i, rep in enumerate(replies):
+        w.out(t + 1 + i, 0x01, bytes([0x00, 0x20]), xtype=1)
+        w.in_(t + 1.01 + i, 0x81, rep)
+    w.save(path)
+    Path(str(path) + ".actions.json").write_text("[]")
+    return path
+
+
+def test_flag_byte_is_not_the_top_of_a_16_bit_reading(tmp_path):
+    # a battery level next to a charging flag (0 or 1). The level plus 256 while charging changes more
+    # smoothly than the other byte order, but it never carries: two readings, not one u16
+    reps = []
+    for k in range(24):
+        level, charging = 154 - 4 * (k // 2) - (k % 2), int(k // 8 == 1)
+        reps.append(bytes([0xC0, level, charging, 0, 0, 0, 0, 0]))
+    r = analyze(_poll_capture(tmp_path / "flag.pcap", reps)).responses[0]
+    f = _roles(r)
+    assert f[1].kind == f[2].kind == "reading" and f[1].width == f[2].width == 1
+    assert (f[1].limits, f[2].limits) == ((109, 154), (0, 1))
+
+
+def test_16_bit_reading_near_256_still_joined(tmp_path):
+    # the high byte is only ever 0 or 1 here too, but the low byte wraps when it steps
+    vals = [246 + (k * 7) % 23 for k in range(24)]
+    reps = [bytes([0xC0]) + v.to_bytes(2, "little") + bytes(5) for v in vals]
+    r = analyze(_poll_capture(tmp_path / "u16.pcap", reps)).responses[0]
+    f = _roles(r)
+    assert f[1].kind == "reading" and (f[1].width, f[1].endian) == (2, "le")
+    assert f[1].limits == (min(vals), max(vals))

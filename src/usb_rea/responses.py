@@ -264,7 +264,10 @@ def decode(name: str, source: str, pairs: list, shape: tuple, latency: float,
                 if len(steps) == 1 and 0 not in steps:
                     by_off[o] = Field(o, "counter", step=steps.pop(), frames=frames)
     # readings: whatever still varies. Two neighbouring bytes are read as one 16-bit number only when
-    # one byte order changes smoothly and the other jumps (needs 8+ replies)
+    # one byte order changes smoothly and the other jumps (needs 8+ replies). A high byte with only two
+    # values must also carry: in a real 16-bit number near a multiple of 256 the low byte wraps when
+    # the high byte steps, so the joined number is far smoother than the two bytes read apart. A flag
+    # byte (0 or 1 for charging) beside a level never carries, and is not the top of a 16-bit reading
     o = 0
     while o < length:
         if not unknown(o):
@@ -273,8 +276,11 @@ def decode(name: str, source: str, pairs: list, shape: tuple, latency: float,
         width, end = 1, "le"
         if unknown(o + 1) and len(datas) >= 8:
             tv = {e: sum(abs(_get(b, o, 2, e) - _get(a, o, 2, e)) for a, b in zip(datas, datas[1:])) for e in ("le", "be")}
+            apart = [sum(abs(b[i] - a[i]) for a, b in zip(datas, datas[1:])) for i in (o, o + 1)]
             for e, other in (("le", "be"), ("be", "le")):
-                if tv[e] * 8 < tv[other]:
+                lo, hi = apart if e == "le" else apart[::-1]
+                two = len({d[o + 1 if e == "le" else o] for d in datas}) == 2
+                if tv[e] * 8 < tv[other] and not (two and tv[e] * 2 > lo + 256 * hi):
                     width, end = 2, e
         vals = [_get(d, o, width, end) for d in datas]
         by_off[o] = Field(o, "reading", width, end, limits=(min(vals), max(vals)), frames=frames)
