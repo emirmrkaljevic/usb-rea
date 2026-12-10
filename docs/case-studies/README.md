@@ -93,6 +93,15 @@ battery, charging flag, game and chat volume in the status reply. Four fixes cam
 flag byte is no longer joined to the battery as a 16-bit reading, a two-valued byte no longer fits
 a reading through a line, and a log sidetone curve whose levels share bytes is kept as a lookup.
 
+## [SteelSeries Arctis 7+ (1038:220e)](steelseries-arctis-7-plus.md)
+
+Packets were written from HeadsetControl's Arctis 7+ device class. usb-rea recovered sidetone,
+inactive time, a ten-band equalizer in half steps and four presets, each with the save packet
+`00 09`, and named the battery, charging flag, game and chat volume in the status reply. Two fixes
+came out of it: a level the headset takes as four threshold steps is kept as steps instead of a
+line that was wrong for 24 of 129 levels, and a preset byte that two presets share is a lookup
+instead of an unknown byte.
+
 ## [ASUS TUF Gaming LC III LCD (0b05:1c7b)](asus-tuf-lc3.md)
 
 A real Windows USBPcap capture, shared by the owner in liquidctl#936 and kept as a trimmed

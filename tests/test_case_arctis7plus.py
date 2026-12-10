@@ -122,3 +122,78 @@ def capture(path):
 @pytest.fixture(scope="module")
 def proto(tmp_path_factory):
     return analyze(capture(tmp_path_factory.mktemp("arctis7plus") / "arctis7plus.pcap"))
+
+
+def test_arctis7plus_commands(proto):
+    assert (proto.vid, proto.pid) == (VID, PID)
+    c = {x.name: x for x in proto.commands}
+    assert sorted(c) == ["equalizer", "equalizer preset", "inactive time", "sidetone"]
+    assert all([s.template() for s in x.steps] == [SAVE] for x in c.values())
+    assert [b["payload"] for b in proto.background] == [STATUS.hex(" ")]
+
+
+def test_arctis7plus_sidetone_steps(proto):
+    st = {x.name: x for x in proto.commands}["sidetone"]
+    f = st.fields[2]
+    # four steps by thresholds. Before, round(value * 0.029) with the captured misses: wrong for 24
+    # of the 129 levels, and 4 (a step the headset does not have) for 121..127
+    assert f.kind == "lookup" and f.stepwise
+    assert all(st.encode_all(v) == [sidetone(v), SAVE] for v in range(129))
+    assert "| 2 | lookup | `steps 0..25→0x00, 26..50→0x01, 51..75→0x02, 76..128→0x03` |" in render(proto)
+
+
+def test_arctis7plus_equalizer_and_presets(proto):
+    c = {x.name: x for x in proto.commands}
+    assert all(c["inactive time"].encode(m) == inactive_time(m) for m in range(91))
+    eq = c["equalizer"]
+    assert all(f.kind == "value" and (f.scale, f.bias) == (2, 0x18) for f in eq.fields[2:12])
+    rng = random.Random(7)
+    for _ in range(200):
+        gains = [rng.randint(-24, 24) / 2 for _ in range(10)]
+        assert eq.encode(*gains) == equalizer(gains)
+    # band 9 is 0x18 in presets 0 and 3. Before, that byte was left unknown and every preset sent 0x00
+    assert all(c["equalizer preset"].encode_all(n) == [preset(n), SAVE] for n in range(4))
+
+
+def test_arctis7plus_status_reply(proto):
+    r = proto.responses[0]
+    assert r.query == "poll 1" and r.endpoint == IN and r.length == 64
+    f = {x.offset: x for x in r.fields}
+    assert f[2].name == "battery" and (f[2].scale, f[2].bias) == (0.04, 0)
+    assert f[3].name == "charging" and f[3].bit_width == 1
+    assert (f[4].name, f[5].name) == ("game", "chat")
+    assert all(o["matched"] for o in proto.observations)
+
+
+def test_arctis7plus_driver(proto, tmp_path):
+    path = tmp_path / "arctis7plus_driver.py"
+    path.write_text(generate(proto))
+    usb = mock.MagicMock()
+    with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
+        spec = importlib.util.spec_from_file_location("arctis7plus_driver", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    dev = mock.MagicMock()
+    dev.__iter__ = lambda self: iter([])
+    d = mod.Device(dev, handshake=False)
+    d.set_sidetone(80)
+    d.set_sidetone(22)
+    d.set_equalizer_preset(3)
+    d.set_equalizer(-12, 12, 0.5, -0.5, 0, 1, 2, 3, 4, 5)
+    writes = [(x.args[0], bytes(x.args[1])) for x in dev.write.call_args_list]
+    want = [sidetone(80), SAVE, sidetone(22), SAVE, preset(3), SAVE,
+            equalizer([-12, 12, 0.5, -0.5, 0, 1, 2, 3, 4, 5]), SAVE]
+    assert writes == [(OUT, x) for x in want]
+    replies = [status(b, c, g, 100 - g) for b in range(5) for c in (0, 1) for g in (0, 37, 100)]
+    dev.read.side_effect = lambda ep, n, timeout: replies.pop(0)
+    got = [d.query_poll_1() for _ in range(len(replies))]
+    assert [(x["battery"], x["charging"], x["game"], x["chat"]) for x in got] == [
+        (b * 25, bool(c), g, 100 - g) for b in range(5) for c in (0, 1) for g in (0, 37, 100)]
+
+
+def test_arctis7plus_lookup():
+    from usb_rea import lookup
+    for pid in (0x220E, 0x2212, 0x2216, 0x2236):
+        a = lookup.lookup(VID, pid)
+        assert a["status"] == "documented" and a["projects"][0]["project"] == "HeadsetControl"
+        assert a["projects"][-1]["url"].endswith("case-studies/steelseries-arctis-7-plus.md")

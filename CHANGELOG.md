@@ -39,6 +39,11 @@
   written from HeadsetControl's `steelseries_arctis_9.hpp`. The generated driver matches
   HeadsetControl for every inactive time and the captured sidetone levels, and the status reply
   names the battery, charging flag, game and chat volume. Lookup: 309 known IDs.
+- Case study: [SteelSeries Arctis 7+ (1038:220e)](docs/case-studies/steelseries-arctis-7-plus.md),
+  written from HeadsetControl's `steelseries_arctis_7_plus.hpp`. The generated driver matches
+  HeadsetControl on all 129 sidetone levels, any equalizer setting in half steps and all four
+  presets, and the status reply names the battery, charging flag, game and chat volume. Lookup:
+  313 known IDs.
 
 ## v0.7.21 (2026-12-09)
 Poll cycles, capped power-of-two steps, offset bytes no longer read as bits, and HyperX Cloud Alpha Wireless and Arctis Nova 7 case studies.

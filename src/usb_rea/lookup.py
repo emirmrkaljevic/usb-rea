@@ -525,6 +525,16 @@ _dev(0x1038, 0x12C2, "SteelSeries Arctis 9", [
        "ground truth: log sidetone kept as a lookup of the captured levels, inactive time in seconds as u16be, "
        "battery, charging flag and chatmix in the status reply")])
 
+ARCTIS7P = [_hsc("steelseries_arctis_7_plus.hpp", "sidetone, battery, chatmix, inactive time, equalizer, equalizer presets; "
+                 "64-byte HID reports 00 <command>, each setting followed by the save packet 00 09"),
+            _p("usb-rea case study", DOCS + "case-studies/steelseries-arctis-7-plus.md",
+               "ground truth: sidetone as four threshold steps, equalizer in half steps as 0x18 + 2 * gain, "
+               "presets as lookups, battery in steps of 25 %, charging flag and chatmix in the status reply")]
+_dev(0x1038, 0x220E, "SteelSeries Arctis 7+", ARCTIS7P)
+_dev(0x1038, 0x2212, "SteelSeries Arctis 7+ PS5", ARCTIS7P)
+_dev(0x1038, 0x2216, "SteelSeries Arctis 7+ Xbox", ARCTIS7P)
+_dev(0x1038, 0x2236, "SteelSeries Arctis 7+ Destiny", ARCTIS7P)
+
 # usb-rea case studies only
 _dev(0x33C3, 0x7788, "Jungle Leopard HD 9.16\" panel", [
     _p("usb-rea case study", DOCS + "case-studies/jungle-leopard-9.16.md",
