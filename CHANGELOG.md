@@ -9,6 +9,10 @@
 - Replies: a byte with only two values (a 0/1 flag) no longer fits a named reading through the
   off-by-one slack. Any flag is within one of a nearly flat line, so `seen battery` markers
   matched the charging flag as well as the battery byte and the battery was left unnamed.
+- Replies: a named reading fitted with a line now needs three or more different raw values. A
+  flag that is 1 only below some battery level splits the levels shown, and a rounded line can
+  always put its step there, so `seen battery` fitted the flag exactly as well as the battery
+  byte, and neither was named.
 - Inference: a level curve that no formula fits is now kept as a lookup table even when two
   neighbouring levels send the same byte, as long as the byte only rises (or only falls) with the
   level. A log sidetone curve was left as an unknown byte, and the generated `set_sidetone()`

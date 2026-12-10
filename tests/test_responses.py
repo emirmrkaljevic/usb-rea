@@ -207,8 +207,8 @@ def test_poll_reply_after_writes_that_get_none(tmp_path):
     assert len(p.commands[0].steps) == 1   # the save after each write stays part of the command
 
 
-def _poll_capture(path, replies):
-    """A status query once a second and its 8-byte reply; nothing else."""
+def _poll_capture(path, replies, marks=()):
+    """A status query once a second and its 8-byte reply; nothing else. marks: (reply index, label)."""
     w = UsbmonWriter()
     t = 1_760_000_000.0
     w.control_in(t, bytes([0x80, 6, 0, 1, 0, 0, 18, 0]), device_descriptor())
@@ -216,7 +216,9 @@ def _poll_capture(path, replies):
         w.out(t + 1 + i, 0x01, bytes([0x00, 0x20]), xtype=1)
         w.in_(t + 1.01 + i, 0x81, rep)
     w.save(path)
-    Path(str(path) + ".actions.json").write_text("[]")
+    t0 = t + 1.1
+    Path(str(path) + ".actions.json").write_text(json.dumps(
+        [{"label": label, "start": t0 + i, "end": t0 + i} for i, label in marks]))
     return path
 
 
@@ -241,3 +243,18 @@ def test_16_bit_reading_near_256_still_joined(tmp_path):
     f = _roles(r)
     assert f[1].kind == "reading" and (f[1].width, f[1].endian) == (2, "le")
     assert f[1].limits == (min(vals), max(vals))
+
+
+def test_flag_that_splits_the_levels_is_not_a_reading(tmp_path):
+    # the battery byte is 100 + 0.54 * percent, and a flag byte beside it is 1 only below 50 %.
+    # A rounded line through the flag's two raw values put its step between 61 and 48, so 'battery'
+    # fitted both bytes and was left unnamed
+    shown = [100, 92, 87, 74, 61, 48, 37]
+    reps, marks = [], []
+    for i, pct in enumerate(x for x in shown for _ in range(3)):
+        reps.append(bytes([0xC0, 100 + pct * 54 // 100, int(pct < 50), 0, 0, 0, 0, 0]))
+        if i % 3 == 1:
+            marks.append((i, f"seen battery {pct}"))
+    r = analyze(_poll_capture(tmp_path / "split.pcap", reps, marks)).responses[0]
+    f = _roles(r)
+    assert f[1].name == "battery" and f[2].name is None

@@ -396,8 +396,11 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
             same = sorted((sum(abs(y - x * k) for x, y in zip(xs, ys)) / k, k, i, pts)
                           for k in scales for i, (xs, ys, pts) in enumerate(xy)
                           if len(pts) >= 2 and all(abs(y - x * k) <= _tol(x * k) for x, y in zip(xs, ys)))
+            # a line through raw values of only two kinds is a threshold, not a reading: a 0/1 charging
+            # flag splits the battery levels shown at some point, and a rounded line can always put
+            # the split there. A fitted reading needs three or more different raw values
             fits = [(*fit, pts) for xs, ys, pts in xy
-                    if len(pts) >= 3 and (fit := _fit_linear(xs, ys)) not in (None, (1.0, 0.0))]
+                    if len(pts) >= 3 and len(set(ys)) >= 3 and (fit := _fit_linear(xs, ys)) not in (None, (1.0, 0.0))]
             if same:
                 exact.append((off, w, end, sg, same[0][1], 0.0, same[0][3], 0))  # the closer pairing and scale
             elif fits:
