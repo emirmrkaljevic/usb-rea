@@ -37,7 +37,7 @@ def _key(a: Action) -> str:
 def _is_setter(c, values: set[float]) -> bool:
     if c.steps or c.arity != 1 or len(values) < 2:
         return False
-    lookup = any(f.kind == "lookup" for f in c.fields)
+    lookup = any(f.kind == "lookup" and not f.stepwise for f in c.fields)
     return lookup or values <= {0.0, 1.0}
 
 

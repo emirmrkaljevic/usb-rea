@@ -28,6 +28,13 @@
   the driver sent 0x00 there. The Turing Smart Screen orientation command (width and height swap
   between 320 and 480) now matches the reference for all four orientations. The Wireshark
   dissector labels such a byte with every value that sends it (`0/3`).
+- Inference: a level taken as a few steps by thresholds is now kept as steps. The Arctis 7+
+  sends sidetone 0..128 as 0 below 26, 1 below 51, 2 below 76 and 3 above; usb-rea took
+  `round(value * 0.029)` with the misses sent as captured, which was wrong for 24 of the 129
+  levels and sent 4 for 121..127. A byte that only rises (or only falls) with the level, with
+  three or more steps and two or more captured levels per step, now sends the step of the nearest
+  captured level when a line misses any captured level other than a cap, and the report notes
+  where a threshold lies between two captured levels.
 - Case study: [SteelSeries Arctis 9 (1038:12c2)](docs/case-studies/steelseries-arctis-9.md),
   written from HeadsetControl's `steelseries_arctis_9.hpp`. The generated driver matches
   HeadsetControl for every inactive time and the captured sidetone levels, and the status reply

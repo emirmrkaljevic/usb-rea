@@ -46,6 +46,9 @@ def encode(spec, values, seq=0, prev=(), session=()):
             mask = ((1 << bw) - 1) << bo
             span = (span & ~mask) | (v << bo)
             b[off:off + w] = span.to_bytes(w, order)
+        elif kind == "lookup" and f.get("stepwise"):   # steps: the byte of the nearest captured value
+            v = float(values[f["index"]])
+            _put(b, off, w, end, f["table"][min(f["table"], key=lambda k: (abs(k - v), k))])
         elif kind == "lookup" and f.get("other") is not None:   # on flag: one byte for 0, another for the rest
             _put(b, off, w, end, f["table"].get(float(values[f["index"]]), f["other"]))
         elif kind == "lookup":
@@ -423,6 +426,7 @@ def generate(proto: Protocol) -> str:
                        bit_offset=f.bit_offset, bit_width=f.bit_width, source=f.source,
                        **({"pow2": True} if f.pow2 else {}),
                        **({"other": f.other} if f.other is not None else {}),
+                       **({"stepwise": True} if f.stepwise else {}),
                        **({"select": f.select, "stride": f.stride, "origin": f.origin} if f.select is not None else {}))
                   for f in c.fields if f.kind in ("value", "bitfield", "lookup", "counter", "checksum")]
         return dict(template=c.template().hex(), endpoint=c.endpoint, setup=setup, fields=fields,

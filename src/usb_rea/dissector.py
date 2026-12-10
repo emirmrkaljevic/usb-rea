@@ -9,7 +9,7 @@ Wireshark 3.x (Lua 5.2) and 4.x (Lua 5.4).
 from __future__ import annotations
 import re
 
-from .infer import Protocol
+from .infer import Protocol, _step_runs
 
 # name -> (width, lua expression over `d`, a list of byte values)
 _LUA_CHECKSUMS = {
@@ -75,8 +75,11 @@ end
 '''
 
 
-def _by_byte(table: dict) -> dict:
-    """byte -> the value(s) that send it, as text: '0/3' when two values share a byte."""
+def _by_byte(table: dict, steps: bool = False) -> dict:
+    """byte -> the value(s) that send it, as text: '0/3' when two values share a byte, '26-50' for
+    the captured values of one step."""
+    if steps:
+        return {v: f"{a:g}" if a == b else f"{a:g}-{b:g}" for a, b, v in _step_runs(table)}
     out = {}
     for k, v in sorted(table.items()):
         out[v] = f"{out[v]}/{k:g}" if v in out else f"{k:g}"
@@ -137,7 +140,7 @@ local function pf(f) fields[#fields + 1] = f; return f end
                 decl = f'ProtoField.double("{p}.{fid}", {_lua_str(label)})'
             elif f.kind == "lookup":
                 fid = f"{cid}.value{idx}"
-                vs = ", ".join(f"[{v}] = {_lua_str(k)}" for v, k in sorted(_by_byte(f.table).items()))
+                vs = ", ".join(f"[{v}] = {_lua_str(k)}" for v, k in sorted(_by_byte(f.table, f.stepwise).items()))
                 if f.other is not None:
                     vs += f", [{f.other}] = {_lua_str('not 0')}"
                 decl = f'ProtoField.uint8("{p}.{fid}", {_lua_str(c.name + " (lookup)")}, base.HEX, {{ {vs} }})'
@@ -160,7 +163,7 @@ local function pf(f) fields[#fields + 1] = f; return f end
             if f.kind == "bitfield":
                 role.update(bo=f.bit_offset, bw=f.bit_width)
             if f.kind == "lookup":
-                role.update(idx=f.index, table=_by_byte(f.table))
+                role.update(idx=f.index, table=_by_byte(f.table, f.stepwise))
                 if f.other is not None:
                     role["table"][f.other] = "not 0"
             if f.kind == "checksum":

@@ -216,3 +216,38 @@ def test_preset_bytes_may_repeat_between_presets():
     [c] = infer(acts).commands
     assert [f.kind for f in c.fields[2:5]] == ["lookup"] * 3
     assert all(c.encode(n) == bytes([0x00, 0x33, *bands[n], 0x00]) for n in range(4))
+
+
+def test_level_taken_as_steps_by_thresholds():
+    from usb_rea.model import Action, Transfer
+
+    def step(level):
+        return 0 if level < 26 else 1 if level < 51 else 2 if level < 76 else 3
+
+    # the app takes sidetone 0..128 as four steps: below 26 is 0, below 51 is 1, below 76 is 2.
+    # A rounded line through the captured levels missed 24 of the 129 levels, some by sending 4
+    acts = []
+    levels = (128, 96, 64, 32, 16, 100, 0, 50, 8, 120, 26, 75, 51, 25, 76)
+    for i, v in enumerate(levels):
+        pkt = bytes([0x00, 0x39, step(v), 0x00])
+        acts.append(Action(f"sidetone {v}", i - 0.1, i + 0.5, [Transfer(i + 1, i, 1, 3, 0x01, 3, None, pkt)]))
+    [c] = infer(acts).commands
+    f = c.fields[2]
+    assert f.kind == "lookup" and f.stepwise
+    assert f.describe() == "steps 0..25→0x00, 26..50→0x01, 51..75→0x02, 76..128→0x03"
+    assert all(c.encode(v)[2] == step(v) for v in range(129))
+    assert not any("lookup tables only" in n for n in c.notes)
+
+    # without the levels right above two thresholds, the note says where the step is not known
+    acts = [a for a in acts if a.values[0] not in (51, 76)]
+    [c] = infer(acts).commands
+    assert c.fields[2].stepwise
+    assert any("somewhere between 50 and 64, 75 and 96" in n for n in c.notes)
+    assert [c.encode(v)[2] for v in (57, 58, 85, 86)] == [1, 2, 2, 3]   # the nearest captured level
+
+
+def test_capped_division_is_not_taken_as_steps():
+    from usb_rea.infer import _steps
+    assert _steps({0: 0, 16: 0, 32: 1, 50: 1, 64: 2, 96: 3, 100: 3, 128: 3})
+    assert not _steps({0: 0, 32: 1, 64: 2, 96: 3})              # one level per step: a line is fine
+    assert not _steps({0: 0, 16: 1, 32: 0, 50: 1, 64: 2, 96: 2})  # goes up and down

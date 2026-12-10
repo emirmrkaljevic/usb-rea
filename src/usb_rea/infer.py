@@ -26,6 +26,7 @@ class Field:
     bias: float | None = None
     table: dict | None = None      # lookup: value -> byte; named mode reading: raw -> label shown by the app
     other: int | None = None       # lookup: the byte for every value not in the table (an on flag for value != 0)
+    stepwise: bool = False         # lookup: a value not in the table sends the byte of the nearest captured one (steps)
     step: int | None = None
     algo: str | None = None
     covers: tuple[int, int] | None = None
@@ -77,6 +78,8 @@ class Field:
             if self.other is not None:
                 v = "value" if self.index == 0 else f"value[{self.index}]"
                 return f"0x{self.other:02x} if {v} != 0, else 0x{self.table[0.0]:02x} (on flag)"
+            if self.stepwise:
+                return "steps " + ", ".join(f"{a:g}..{b:g}→0x{v:02x}" for a, b, v in _step_runs(self.table))
             return "lookup " + ", ".join(f"{k:g}→0x{v:02x}" for k, v in sorted(self.table.items()))
         if self.kind == "counter":
             return f"counter (+{self.step} per message)"
@@ -110,6 +113,31 @@ def formula(scale: float, bias: float, ratio: tuple[int, int] | None = None) -> 
         n, d = ratio
         return f"{s.strip('()') if n == 1 else s}" + (f" * {n}" if n != 1 else "") + f" // {d}"
     return s.strip("()") if scale == 1 else f"{s} / {scale:g}"
+
+
+def _step_runs(table: dict) -> list[tuple[float, float, int]]:
+    """(lowest, highest captured value, byte) for each run of captured values that send one byte."""
+    runs = []
+    for k, v in sorted(table.items()):
+        if runs and runs[-1][2] == v:
+            runs[-1][1] = k
+        else:
+            runs.append([k, k, v])
+    return [tuple(r) for r in runs]
+
+
+def _nearest(table: dict, v: float) -> int:
+    """The byte of the captured value nearest to v (the lower one on a tie)."""
+    return table[min(table, key=lambda k: (abs(k - v), k))]
+
+
+def _steps(table: dict) -> bool:
+    """A level taken as a few steps by thresholds (below 26 is 0, below 51 is 1, ...): the byte only
+    rises (or only falls) with the level, has three or more values, and each value is sent by two or
+    more captured levels on average."""
+    ys = [table[k] for k in sorted(table)]
+    d = [b - a for a, b in zip(ys, ys[1:])]
+    return len(set(ys)) >= 3 and len(ys) >= 2 * len(set(ys)) and (all(x >= 0 for x in d) or all(x <= 0 for x in d))
 
 
 def _put(b: bytearray, f: Field, v: int):
@@ -194,6 +222,8 @@ class Command:
                 _put(b, f, int(round(values[f.index] * f.scale + f.bias + 1e-9)))
             elif f.kind == "bitfield":
                 _put_bits(b, f, int(round(values[f.index] * f.scale + f.bias + 1e-9)))
+            elif f.kind == "lookup" and f.stepwise:
+                _put(b, f, _nearest(f.table, float(values[f.index])))
             elif f.kind == "lookup":
                 _put(b, f, f.table.get(float(values[f.index]), f.other) if f.other is not None
                      else f.table[float(values[f.index])])
@@ -740,7 +770,20 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
             f.table = misses
             n = len({float(v[f.index]) for v in vals})
             top = max(_get(d, f.offset, f.width, f.endian) for d in datas)
-            if all(raw == top and round(x * f.scale + f.bias + 1e-9) > top for x, raw in misses.items()):
+            capped = all(raw == top and round(x * f.scale + f.bias + 1e-9) > top for x, raw in misses.items())
+            seen = {float(v[f.index]): _get(d, f.offset, f.width, f.endian) for v, d in zip(vals, datas)}
+            if not capped and f.width == 1 and _steps(seen):
+                # a line that misses levels (other than a cap) of a byte that only steps up is a guess between
+                # the captured levels; the steps themselves are what was seen (Arctis 7+ sidetone:
+                # below 26 is 0, below 51 is 1, below 76 is 2, else 3)
+                f.kind, f.table, f.stepwise, f.scale, f.bias = "lookup", seen, True, None, None
+                runs = _step_runs(seen)
+                gaps = [f"{a[1]:g} and {b[0]:g}" for a, b in zip(runs, runs[1:]) if b[0] - a[1] > 1]
+                notes.append(f"byte {f.offset}: {len(runs)} steps by thresholds; a value between captured ones sends "
+                             "the step of the nearest one" + (f". The step changes somewhere between {', '.join(gaps)}; "
+                             "capture values there to pin it down" if gaps else ""))
+                continue
+            if capped:
                 notes.append(f"byte {f.offset}: the device stops at {top} (captured from {min(misses):g} up, where the "
                              "formula gives more); the driver sends those values as captured and uses the formula "
                              "below them. A value above the highest one captured is not capped")
@@ -774,7 +817,7 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
     if len(items) < 3:
         conf *= 0.6
         notes.append("fewer than 3 samples: record more values of this action to raise confidence")
-    if any(f.kind == "lookup" and f.other is None for f in fields):
+    if any(f.kind == "lookup" and f.other is None and not f.stepwise for f in fields):
         notes.append("lookup tables only cover the values that were captured")
     if unknown:
         notes.append(f"{unknown} byte(s) vary but could not be explained")

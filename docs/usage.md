@@ -11,6 +11,7 @@ This page covers the CLI in full: what usb-rea can infer, how to capture and lab
 | packed bitfields (bits beside constant flag bits, incl. 12-bit spans over two bytes) | `level 7` → `b7` = flags `b0` + bits[0:4] |
 | channel numbers: a bit per channel, or a byte per channel (`fan 2 60`, `led 1 color 255 0 0`) | byte 2 `1 << (value - 1)`, the duty at byte 3 + (channel - 1), the other bytes 0 |
 | lookup tables (non-linear choices) | DPI 250→`08`, 500→`07` … |
+| a level taken as a few steps by thresholds | `sidetone 0..25` → `00`, `26..50` → `01`, `51..75` → `02`, `76..128` → `03` |
 | an on flag beside a level (0 = off, anything else = on) | `sidetone 0` → `06 35 00 00 00`, `sidetone 64` → `06 35 01 00 09` |
 | rolling counters | sequence byte +1 per message |
 | checksums | sum8, xor8, neg/inv sum8, sum16, CRC8, CRC8/MAXIM, CRC16 CCITT-FALSE/XMODEM/MODBUS/KERMIT |
@@ -24,6 +25,11 @@ This page covers the CLI in full: what usb-rea can infer, how to capture and lab
 | raw pixel streams (RGB565/RGB888), found by size and by the region the draw command names | 320x480 RGB565 LE after `rr rr rr rr rr c5` (Turing Smart Screen rev A) |
 
 Linear fits must survive leave-one-out cross-checks; otherwise usb-rea falls back to an honest lookup table and says so.
+
+A byte that only steps up with the level and that no line fits without misses is kept as steps: a
+value between captured ones sends the step of the nearest captured value, and the report says
+between which captured values a step changes when they are more than one apart. Capture the
+levels on both sides of each threshold to pin it down.
 
 ## Before you capture: has someone already done it?
 `usb-rea lookup` checks a VID:PID (from `lsusb`, or every device in a capture) against devices whose
