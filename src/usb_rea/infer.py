@@ -318,6 +318,18 @@ def _shifted(xs, ys):
     return None
 
 
+def _curve(table: dict) -> bool:
+    """A level curve no formula fits (a log curve, for example): neighbouring levels may send the same
+    byte, so the table is not one to one, but it only ever rises (or only falls) with the level.
+    Needs five or more levels and three or more different bytes, so two groups that happen to share
+    a byte are not taken for a curve."""
+    ys = [table[k] for k in sorted(table)]
+    if len(ys) < 5 or len(set(ys)) < 3:
+        return False
+    steps = [b - a for a, b in zip(ys, ys[1:])]
+    return all(d >= 0 for d in steps) or all(d <= 0 for d in steps)
+
+
 def _fit_linear_raw(xs, ys):
     n = len(set(xs))
     if n < 2 or len(set(ys)) < 2:
@@ -697,7 +709,7 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                 continue
             table = {}
             if all(table.setdefault(float(x), d[off]) == d[off] for x, d in zip(xs, datas)) \
-                    and len(set(table.values())) == len(table):
+                    and (len(set(table.values())) == len(table) or _curve(table)):
                 claim(Field(off, "lookup", index=j, table=table, frames=frames))
             elif 0.0 in table and len(table) >= 4 and len({b for x, b in table.items() if x}) == 1 \
                     and table[0.0] != next(b for x, b in table.items() if x):

@@ -9,6 +9,10 @@
 - Replies: a byte with only two values (a 0/1 flag) no longer fits a named reading through the
   off-by-one slack. Any flag is within one of a nearly flat line, so `seen battery` markers
   matched the charging flag as well as the battery byte and the battery was left unnamed.
+- Inference: a level curve that no formula fits is now kept as a lookup table even when two
+  neighbouring levels send the same byte, as long as the byte only rises (or only falls) with the
+  level. A log sidetone curve was left as an unknown byte, and the generated `set_sidetone()`
+  took no level and always sent 0x00.
 
 ## v0.7.21 (2026-12-09)
 Poll cycles, capped power-of-two steps, offset bytes no longer read as bits, and HyperX Cloud Alpha Wireless and Arctis Nova 7 case studies.

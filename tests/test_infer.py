@@ -192,3 +192,12 @@ def test_two_valued_byte_gets_no_within_one_fit():
     assert _fit_linear(shown, [0, 0, 1, 0, 0, 0, 1]) is None
     # the level itself still fits with the slack (the app shows (raw - 100) * 100 // 54)
     assert _fit_linear(shown, [154, 150, 147, 140, 133, 126, 120]) is not None
+
+
+def test_level_curve_is_a_lookup_even_when_levels_share_a_byte():
+    from usb_rea.infer import _curve
+    # a log sidetone curve: 96 and 100 both send 0xf9, and no line fits. Before, a table that was
+    # not one to one was left unknown and the driver sent 0x00 for every level
+    assert _curve({0: 0xC0, 8: 0xD9, 32: 0xEB, 96: 0xF9, 100: 0xF9, 128: 0xFD})
+    assert not _curve({0: 0xC0, 8: 0xD9, 32: 0xC0, 96: 0xF9, 128: 0xFD})   # goes up and down
+    assert not _curve({0: 1, 8: 1, 32: 2, 96: 2, 128: 2})                  # two bytes only
