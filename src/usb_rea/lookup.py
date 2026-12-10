@@ -518,6 +518,13 @@ NOVA7 = [_hsc("steelseries_arctis_nova_7.hpp", "sidetone, battery, chatmix, inac
 _dev(0x1038, 0x2202, "SteelSeries Arctis Nova 7", NOVA7)
 _dev(0x1038, 0x227E, "SteelSeries Arctis Nova 7 Wireless Gen 2", NOVA7)
 
+_dev(0x1038, 0x12C2, "SteelSeries Arctis 9", [
+    _hsc("steelseries_arctis_9.hpp", "sidetone, battery, inactive time, chatmix; 31-byte HID reports, "
+         "each setting followed by the save packet 90 00"),
+    _p("usb-rea case study", DOCS + "case-studies/steelseries-arctis-9.md",
+       "ground truth: log sidetone kept as a lookup of the captured levels, inactive time in seconds as u16be, "
+       "battery, charging flag and chatmix in the status reply")])
+
 # usb-rea case studies only
 _dev(0x33C3, 0x7788, "Jungle Leopard HD 9.16\" panel", [
     _p("usb-rea case study", DOCS + "case-studies/jungle-leopard-9.16.md",

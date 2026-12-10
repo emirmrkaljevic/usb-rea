@@ -58,7 +58,7 @@ driver matched rivalcfg on unseen zones and colours and on 73 of the 84 DPI tabl
 Packets were written from HeadsetControl's Arctis 7 device class. usb-rea recovered the save
 report the app sends after every setting as part of each command, the sidetone level as the
 integer map `level * 18 // 128` with an on flag beside it, inactive time, lights, and the battery
-from a poll sent between the settings. Four fixes came out of it. The generated driver matched
+from a poll sent between the settings. Three fixes came out of it. The generated driver matched
 HeadsetControl on all 129 sidetone levels.
 
 ## [Corsair Void Wireless (1b1c:1b27)](corsair-void.md)
@@ -84,6 +84,14 @@ settings, including a ten-band equalizer and two save packets, and named the bat
 chat volume in the status reply. Three fixes came out of it: steps that divide the level by a
 power of two and stop at the top step, equalizer bands no longer read as low bits above a
 constant, and named readings keeping their own row in the report.
+
+## [SteelSeries Arctis 9 (1038:12c2)](steelseries-arctis-9.md)
+
+Packets were written from HeadsetControl's Arctis 9 device class. usb-rea recovered sidetone and
+inactive time (in seconds, as a 16-bit number), each with the save packet `90 00`, and named the
+battery, charging flag, game and chat volume in the status reply. Four fixes came out of it: a
+flag byte is no longer joined to the battery as a 16-bit reading, a two-valued byte no longer fits
+a reading through a line, and a log sidetone curve whose levels share bytes is kept as a lookup.
 
 ## [ASUS TUF Gaming LC III LCD (0b05:1c7b)](asus-tuf-lc3.md)
 

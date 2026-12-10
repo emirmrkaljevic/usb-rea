@@ -17,6 +17,10 @@
   neighbouring levels send the same byte, as long as the byte only rises (or only falls) with the
   level. A log sidetone curve was left as an unknown byte, and the generated `set_sidetone()`
   took no level and always sent 0x00.
+- Case study: [SteelSeries Arctis 9 (1038:12c2)](docs/case-studies/steelseries-arctis-9.md),
+  written from HeadsetControl's `steelseries_arctis_9.hpp`. The generated driver matches
+  HeadsetControl for every inactive time and the captured sidetone levels, and the status reply
+  names the battery, charging flag, game and chat volume. Lookup: 309 known IDs.
 
 ## v0.7.21 (2026-12-09)
 Poll cycles, capped power-of-two steps, offset bytes no longer read as bits, and HyperX Cloud Alpha Wireless and Arctis Nova 7 case studies.
