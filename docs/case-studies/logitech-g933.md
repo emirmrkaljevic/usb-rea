@@ -24,13 +24,16 @@ Every write is a 20-byte HID++ long message: `11 ff`, the feature bytes, zero pa
   strips (zone 1), then for the logo (zone 0). Mode 2 is breathing (on), 0 is off.
 * Battery: the query `11 ff 08 0a`. Reply bytes 4 and 5 are the battery voltage in millivolts,
   big-endian, and byte 6 is the state: `01` discharging, `03` charging. HeadsetControl turns the
-  voltage into a percentage with a calibration curve.
+  voltage into a percentage through eight calibration points (100 at 4100 mV, 80 at 3950, 60 at
+  3850, 40 at 3750, 20 at 3650, 10 at 3500, 5 at 3300, 0 at 3150), straight between two points with
+  the fraction dropped.
 
 ## The "capture"
 
 Sidetone at twelve levels from 0 to 128 (100, 110, 120 and 128 among them, which all send 100),
-lights on, off and on again, while the app asks for the battery once a second. Markers note the
-voltage and whether the app said charging.
+lights on, off and on again, while the app asks for the battery once a second. Over a slow
+discharge from 4150 to 3150 mV, markers note the battery percentage the app showed (every 25 mV)
+and whether it said charging.
 
 ## What usb-rea recovered
 
@@ -38,11 +41,12 @@ voltage and whether the app said charging.
 |---|---|
 | `sidetone` | `11 ff 07 1a` and `min(round(value * 1 + 0), 100)` |
 | `lights` | two messages, `11 ff 04 3c 01` then `11 ff 04 3c 00`, each with mode `round(value * 2 + 0)` |
-| battery | a background poll, reply bytes 4 and 5 `u16be voltage = raw`, byte 6 bit 1 `charging` |
+| battery | a background poll, reply bytes 4 and 5 `u16be battery` through the points `3150 → 0, 3300 → 5, 3500 → 10, 3650 → 20, 3950 → 80, 4100 → 100`, byte 6 bit 1 `charging` |
 
 The generated driver sends exactly the bytes HeadsetControl builds for every sidetone level (and
-sends 100 for anything above), both light states, and reads the voltage and the charging flag
-from the battery reply.
+sends 100 for anything above), both light states, and reads the same battery percentage as
+HeadsetControl for every voltage from 3150 to 4300 mV, plus the charging flag. The points 3750 and
+3850 are not needed: 3650 to 3950 is one straight stretch of 20 percent per 100 mV.
 
 ## What it fixed
 
@@ -56,14 +60,21 @@ from the battery reply.
   The level itself (a shift by zero) is now tried like the power-of-two steps of the
   [Arctis Nova 7](steelseries-arctis-nova-7.md), with the values at the top allowed to stop there,
   and the cap holds above the highest captured level too.
+* **The high byte of the voltage named battery.** Byte 4 alone (0x0c to 0x10) took a line of one
+  raw step per 33 percent, though the app showed 20 and 55 while it stayed 0x0e. A byte that holds
+  one value while the app shows values far apart is no longer named after it.
+* **A battery read through calibration points.** No formula fits a table of points, so the
+  battery was left unnamed. usb-rea now takes the fewest captured points that give every
+  percentage shown, each stretch between two points holding a captured value it gets right.
 
 ## Limits
 
 * The cap is found from the captured levels: with nothing above 100 captured, the driver sends
   the level as it is up to 255.
-* The battery percentage is not named. HeadsetControl gets it from the voltage with a spline
-  through eight calibration points, which is not a formula usb-rea fits, so the markers here note
-  the voltage HeadsetControl also reports.
+* The battery is only right between captured values because the capture covers the whole range
+  every 25 mV, which takes in all of HeadsetControl's points. A short capture gives points that
+  are exact where it was taken and straight lines elsewhere. Below 3150 mV the driver says 0;
+  HeadsetControl says the battery is unavailable there.
 * Byte 2 of a reply is `ff` while the headset is off. The capture only has the headset on, so
   that byte is a constant here.
 * The lights label is read as 1 and 0; the breathing timing bytes (`b6 ff 0f a0 00 64`) stay

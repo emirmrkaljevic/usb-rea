@@ -39,6 +39,7 @@ class Field:
     signed: bool = False            # named reading read as two's complement (i8/i16), e.g. 'seen temp -5'
     frac: int | None = None         # named reading: byte offset + byte offset+1 / frac (tenths: 10, hundredths: 100)
     ratio: tuple[int, int] | None = None  # named reading: value = (raw - bias) * ratio[0] // ratio[1] (the app drops the fraction)
+    curve: list | None = None       # named reading: (raw, shown) points; straight between them, the fraction dropped
     pow2: bool = False              # value: raw = 1 << round(value * scale + bias) (one bit per channel)
     select: int | None = None       # value: the byte moves with value[select] (one byte per channel)
     stride: int | None = None       #   byte = offset + stride * (value[select] - origin)
@@ -98,6 +99,9 @@ class Field:
         if self.kind == "reading" and self.name and self.frac:
             return (f"{self.name} = byte {self.offset} + byte {self.offset + 1} / {self.frac}, "
                     f"seen {self.limits[0]:g}..{self.limits[1]:g}")
+        if self.kind == "reading" and self.name and self.curve:
+            pts = ", ".join(f"{x}→{y}" for x, y in self.curve)
+            return f"{w or 'u8 '}{self.name} = straight lines through {pts}, seen {self.limits[0]}..{self.limits[1]}"
         if self.kind == "reading" and self.name:
             return f"{w or 'u8 '}{self.name} = {formula(self.scale, self.bias, self.ratio)}, seen {self.limits[0]}..{self.limits[1]}"
         if self.kind == "reading":
@@ -116,6 +120,19 @@ def formula(scale: float, bias: float, ratio: tuple[int, int] | None = None) -> 
         n, d = ratio
         return s + (f" * {n}" if n != 1 else "") + f" // {d}"
     return s.strip("()") if scale == 1 else f"{s} / {scale:g}"
+
+
+def curve_value(raw: int, pts: list) -> int:
+    """What an app shows for raw through calibration points: the end value outside them, and between
+    two points the lower one's value plus its share of the step, the fraction dropped (C's int())."""
+    if raw <= pts[0][0]:
+        return pts[0][1]
+    if raw >= pts[-1][0]:
+        return pts[-1][1]
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        if raw <= x1:
+            n = (raw - x0) * (y1 - y0)
+            return y0 + (n // (x1 - x0) if n >= 0 else -(-n // (x1 - x0)))
 
 
 def _step_runs(table: dict) -> list[tuple[float, float, int]]:

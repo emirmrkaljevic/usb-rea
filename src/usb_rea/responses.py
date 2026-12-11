@@ -27,7 +27,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from statistics import median
 
-from .infer import Command, Field, _fit_linear, _infer_command, _get
+from .infer import Command, Field, _fit_linear, _infer_command, _get, curve_value
 from .model import Action, Transfer
 
 WINDOW = 0.5  # seconds: a reply later than this is not paired
@@ -401,7 +401,7 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
             # the split there. A fitted reading needs three or more different raw values
             # nor can a byte be the reading when the app showed values far apart while it held one raw
             # value: the high byte of a 16-bit voltage stays 0x0e while the battery shown goes from
-            # 60 to 20, and a line of one raw step per 33 percent fitted it
+            # 20 to 55, and a line of one raw step per 33 percent fitted it
             fits = [(*fit, pts) for xs, ys, pts in xy
                     if len(pts) >= 3 and len(set(ys)) >= 3 and _one_value_each(xs, ys)
                     and (fit := _fit_linear(xs, ys)) not in (None, (1.0, 0.0))]
@@ -426,6 +426,9 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
         hits = hits or exact or fitted
         if not hits and all(o["value"] >= 0 and o["value"] == int(o["value"]) for o in obs):
             fields = name_level(name, fields, replies, tries, notes)
+            if any(f.name == name for f in fields):
+                continue
+            fields = name_curve(name, fields, cands, tries, replies, notes)
             continue
         if len(hits) > 1:
             where = ", ".join((f"{o}-{o + w - 1} {e}" if w > 1 else f"{o}") + (" signed" if sg else "")
@@ -458,6 +461,74 @@ def _one_value_each(shown: list, raws: list) -> bool:
     for x, y in zip(shown, raws):
         by[y].append(x)
     return all(max(v) - min(v) <= 2 * _tol(max(abs(x) for x in v)) for v in by.values())
+
+
+def _fit_curve(raws: list, shown: list[int], most: int = 400) -> list[tuple[int, int]] | None:
+    """Calibration points (raw, shown) that give every shown value: a battery percentage the app reads
+    off the voltage through a table, straight between two points and the fraction dropped (see
+    infer.curve_value). The points are captured ones, as few as can be, and every stretch between two
+    of them must hold a captured value it got right, so the curve is never just the capture joined
+    up. Needs 5+ different raw values and 3+ shown ones that only rise (or only fall) with the raw
+    value, and one shown value per raw value."""
+    got = {}
+    for x, y in zip(raws, shown):
+        if x != int(x) or got.setdefault(int(x), y) != y:
+            return None
+    pts = sorted(got.items())
+    n = len(pts)
+    ys = [y for _, y in pts]
+    if n < 5 or n > most or len(set(ys)) < 3 or not (ys == sorted(ys) or ys == sorted(ys, reverse=True)):
+        return None
+
+    def fits(i, j):
+        return all(curve_value(pts[k][0], [pts[i], pts[j]]) == pts[k][1] for k in range(i + 1, j))
+
+    # fewest stretches from the first point to the last; the longest first stretch wins a tie
+    best = [None] * n
+    best[n - 1] = (0, None)
+    for i in range(n - 3, -1, -1):
+        for j in range(n - 1, i + 1, -1):
+            if best[j] is not None and (best[i] is None or best[j][0] + 1 < best[i][0]) and fits(i, j):
+                best[i] = (best[j][0] + 1, j)
+    if best[0] is None:
+        return None
+    out, i = [pts[0]], 0
+    while best[i][1] is not None:
+        i = best[i][1]
+        out.append(pts[i])
+    return out
+
+
+def name_curve(name: str, fields: list[Field], cands: list, tries: list, replies: list[Transfer],
+               notes: list[str]) -> list[Field]:
+    """A reading the app shows through calibration points (see _fit_curve), tried when no formula
+    and no bit group fits. A curve that fits more than one place is left out, with a note."""
+    hits = []
+    for c in cands:
+        off, w, end, sg, frac = c
+        if sg or frac or w > 2:
+            continue
+        for pts in tries:
+            curve = _fit_curve([_reading(r.data, c) for _, r in pts], [int(o["value"]) for o, _ in pts])
+            if curve:
+                hits.append((c, curve, pts))
+                break
+    if len(hits) > 1:
+        where = ", ".join(f"{o}-{o + w - 1} {e}" if w > 1 else f"{o}" for (o, w, e, *_), _, _ in hits)
+        notes.append(f"'{name}' fits a curve in several readings (bytes {where}): left unnamed; "
+                     "note values while they differ more")
+    if len(hits) != 1:
+        return fields
+    c, curve, pts = hits[0]
+    off, w, end, _, _ = c
+    vals = [_reading(r.data, c) for r in replies]
+    f = Field(off, "reading", w, end, scale=1.0, bias=0.0, limits=(min(vals), max(vals)), name=name,
+              curve=curve, frames=[r.frame for r in replies][:20],
+              observed=[(o["value"], _reading(r.data, c), r.frame, o["time"]) for o, r in pts])
+    notes.append(f"'{name}' is read through {len(curve)} points taken from the captured values; between "
+                 "them the driver draws straight lines, which match the app everywhere only when the "
+                 "app's own calibration points were captured")
+    return _take(fields, f, replies)
 
 
 def _fit_floor(raws: list, shown: list[int], nums=(1, 10, 100, 1000)) -> tuple[int, int, int] | None:

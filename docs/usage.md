@@ -153,6 +153,13 @@ dial with 20 steps). When a rounded line is only within one of what the app show
 gives every value the app showed (5+ different raw values). The report then shows
 `battery = (raw - 100) * 100 // 54`, JSON/MCP fields get `ratio` ([n, d], with `bias` as x0), and the
 driver returns the same whole number the app shows.
+Some apps read a battery percentage off the voltage through a table of calibration points, straight
+between two points with the fraction dropped. When no formula and no bit group fits, usb-rea looks
+for the fewest captured (raw, shown) points that give every value the app showed, with a captured
+value inside every stretch between two of them (5+ different raw values, shown values that only rise
+or only fall). The report lists the points, JSON/MCP fields get `curve` ([[raw, shown], ...]), and
+the driver returns the end value outside them. Between captured values this is only exact when the
+app's own points were captured, so note values across the whole range.
 
 Limits: only replies (not commands) are named, a name that fits two places is left out, modes are
 one byte (or one contiguous bit group in it) and only the words you saw get a label, 32-bit readings

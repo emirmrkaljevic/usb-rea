@@ -262,6 +262,16 @@ def parse(spec, data, sent=b""):
             out[f["name"]] = bool((data[off] >> f["bit_offset"]) & 1)
         elif kind == "reading" and "frac" in f:  # whole number, then tenths or hundredths in the next byte
             out[f["name"]] = round(data[off] + data[off + 1] / f["frac"], 2)
+        elif kind == "reading" and "curve" in f:  # calibration points, straight between them
+            pts = f["curve"]
+            if raw <= pts[0][0] or raw >= pts[-1][0]:
+                out[f["name"]] = pts[0][1] if raw <= pts[0][0] else pts[-1][1]
+                continue
+            for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+                if raw <= x1:
+                    n = (raw - x0) * (y1 - y0)  # the fraction dropped, as C's int() does
+                    out[f["name"]] = y0 + (n // (x1 - x0) if n >= 0 else -(-n // (x1 - x0)))
+                    break
         elif kind == "reading" and "scale" in f:  # named after what the vendor app showed
             if "bit_width" in f:  # a small level packed into part of the byte
                 raw = (data[off] >> f["bit_offset"]) & ((1 << f["bit_width"]) - 1)
@@ -460,7 +470,8 @@ def generate(proto: Protocol) -> str:
                      const=f.const, echo=f.echo, scale=f.scale, bias=f.bias, algo=f.algo,
                      covers=f.covers, bit_offset=f.bit_offset, bit_width=f.bit_width,
                      signed=f.signed or None, table=f.table if f.kind == "reading" else None, frac=f.frac,
-                     ratio=list(f.ratio) if f.ratio else None)
+                     ratio=list(f.ratio) if f.ratio else None,
+                     curve=[list(p) for p in f.curve] if f.curve else None)
             fields.append({k: v for k, v in d.items() if v is not None})
         spec = dict(length=r.length, endpoint=r.endpoint, setup=setup, after=r.packet, fields=fields)
         if r.source == "report":

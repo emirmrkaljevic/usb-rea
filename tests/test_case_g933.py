@@ -10,6 +10,7 @@ zero padded:
   strips (zone 1), then for the logo (zone 0); mode 2 is breathing (on), 0 is off
 * battery: query 11 ff 08 0a. Reply bytes 4 and 5 are the battery voltage in millivolts
   (big-endian), byte 6 the state, 01 discharging and 03 charging
+The app's battery percentage comes from the voltage through HeadsetControl's G633 calibration points.
 The transport is not part of the reference: here each message goes out as interrupt OUT on
 endpoint 0x04, and the battery reply (20 bytes) comes on interrupt IN endpoint 0x84.
 See docs/case-studies/logitech-g933.md.
@@ -31,8 +32,21 @@ from usb_rea.synth import UsbmonWriter, device_descriptor
 VID, PID = 0x046D, 0x0A5B
 OUT, IN = 0x04, 0x84
 LEVELS = (128, 96, 64, 32, 16, 100, 0, 50, 8, 120, 110, 75)
-VOLTS = (4100, 4030, 3950, 3900, 3850, 3790, 3750, 3700, 3650, 3580)
+# a slow discharge, noted every 25 mV from 4150 down to 3150
+VOLTS = tuple(range(4150, 3149, -25))
 STATE = (1, 1, 3, 1, 1, 3, 1, 1, 3, 1)
+# HeadsetControl's G633 calibration: percent at each voltage, straight between two points with the
+# fraction dropped, 100 above the top point
+CAL = ((4100, 100), (3950, 80), (3850, 60), (3750, 40), (3650, 20), (3500, 10), (3300, 5), (3150, 0))
+
+
+def percent(mv):
+    if mv >= CAL[0][0]:
+        return 100
+    for (v1, p1), (v0, p0) in zip(CAL, CAL[1:]):
+        if mv >= v0:
+            return p0 + int((mv - v0) / (v1 - v0) * (p1 - p0))
+    return 0
 
 
 def hidpp(*b):
@@ -72,20 +86,17 @@ def capture(path):
         for i, pkt in enumerate(pkts):
             w.out(t + 0.1 + 0.002 * i, OUT, pkt, xtype=1)
         t += 1.0
-    end = t
     t = 1_760_000_000.0 + 0.5 + 0.6
-    k = 0
-    while t < end:
-        mv, state = VOLTS[(k // 2) % len(VOLTS)], STATE[(k // 2) % len(STATE)]
+    for k in range(2 * len(VOLTS)):
+        mv, state = VOLTS[k // 2], STATE[(k // 2) % len(STATE)]
         w.out(t, OUT, BATTERY, xtype=1)
         w.in_(t + 0.01, IN, battery(mv, state))
         at = {"start": t + 0.1, "end": t + 0.1}
         if k % 2 == 0:
-            marks.append({"label": f"seen voltage {mv}", **at})
+            marks.append({"label": f"seen battery {percent(mv)}%", **at})
         else:
             marks.append({"label": f"seen charging {'on' if state == 3 else 'off'}", **at})
         t += 1.0
-        k += 1
     w.save(path)
     Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
     return path
@@ -126,7 +137,13 @@ def test_g933_battery_reply(proto):
     r = proto.responses[0]
     assert r.query == "poll 1" and r.endpoint == IN and r.length == 20
     f = {x.offset: x for x in r.fields}
-    assert f[4].name == "voltage" and (f[4].width, f[4].endian) == (2, "be")
+    # the battery the app shows is read off the voltage in bytes 4-5 through calibration points.
+    # Before, the high byte alone (0x0c..0x10) took a line of one raw step per 33 percent, and the
+    # low byte was left as a bare reading
+    assert f[4].name == "battery" and (f[4].width, f[4].endian) == (2, "be")
+    assert f[4].curve[:5] == [(3150, 0), (3300, 5), (3500, 10), (3650, 20), (3950, 80)]
+    assert 5 not in f
+    assert "straight between two of them" in render(proto)
     # the state byte is 01 or 03: charging is bit 1
     assert f[6].name == "charging" and (f[6].bit_offset, f[6].bit_width) == (1, 1)
     assert all(o["matched"] for o in proto.observations)
@@ -151,7 +168,11 @@ def test_g933_driver(proto, tmp_path):
     replies = [battery(mv, s) for mv in (4100, 3725, 3300) for s in (1, 3)]
     dev.read.side_effect = lambda ep, n, timeout: replies.pop(0)
     got = [d.query_poll_1() for _ in range(len(replies))]
-    assert [(x["voltage"], x["charging"]) for x in got] == [(mv, s == 3) for mv in (4100, 3725, 3300) for s in (1, 3)]
+    assert [(x["battery"], x["charging"]) for x in got] == [(percent(mv), s == 3) for mv in (4100, 3725, 3300) for s in (1, 3)]
+    # the same percentage as HeadsetControl for every voltage, not only the captured ones
+    volts = range(3150, 4300)
+    replies = [battery(mv, 1) for mv in volts]
+    assert [d.query_poll_1()["battery"] for _ in volts] == [percent(mv) for mv in volts]
 
 
 def test_g933_lookup():

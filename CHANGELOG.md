@@ -19,10 +19,16 @@
 - Inference: a level sent as it is up to a cap (`min(level, 100)`) is now fitted as `level` with
   a cap, like a power-of-two step. No line fitted the captured levels above 100, so the byte was a
   lookup of the captured levels and the driver refused any other level.
+- Replies: a battery the app reads off the voltage through calibration points is now named. The
+  G933 app shows 100 at 4100 mV, 80 at 3950, 60 at 3850 and so on, straight between two points with
+  the fraction dropped; no formula fits that, so `seen battery` markers left the voltage unnamed.
+  When no formula and no bit group fits, usb-rea now takes the fewest captured points that give
+  every value shown, each stretch between two points holding a captured value it gets right. The
+  report lists the points, JSON/MCP fields get `curve`, and the driver returns the same percentage.
 - Case study: [Logitech G933 (046d:0a5b)](docs/case-studies/logitech-g933.md), written from
   HeadsetControl's `logitech_g633_g933_935.hpp`. The generated driver matches HeadsetControl for
-  every sidetone level and both light states, and the battery reply names the voltage and the
-  charging bit. Lookup: 320 known IDs (the G633, G635, G733, G933 and G935).
+  every sidetone level and both light states, and the battery reply names the battery (read
+  off the voltage) and the charging bit. Lookup: 320 known IDs (the G633, G635, G733, G933 and G935).
 
 ## v0.7.22 (2026-12-10)
 Readings the app floors, threshold steps, shared preset bytes, and Arctis 9 and Arctis 7+ case studies.

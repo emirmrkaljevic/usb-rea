@@ -374,6 +374,9 @@ def _responses(proto: Protocol) -> list[str]:
             elif f.frac:
                 what = (f"({span}) = byte {f.offset} + byte {f.offset + 1} / {f.frac}: the whole number, then the "
                         + ("tenths" if f.frac == 10 else "hundredths") + " in their own byte")
+            elif f.curve:
+                what = (f"({span}, {kind}) follows the points `" + ", ".join(f"{x} → {y}" for x, y in f.curve)
+                        + "`: straight between two of them, the fraction dropped, and the end value outside them")
             else:
                 what = f"({span}, {kind}) = `{formula(f.scale, f.bias, f.ratio)}`"
                 if f.ratio:

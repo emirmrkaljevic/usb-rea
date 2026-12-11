@@ -105,10 +105,12 @@ instead of an unknown byte.
 ## [Logitech G933 (046d:0a5b) and the G633 family](logitech-g933.md)
 
 Packets were written from HeadsetControl's G633/G635/G733/G933/G935 device class. usb-rea
-recovered sidetone and the two-message lights command, and named the battery voltage and a
-charging bit in the battery reply. Two fixes came out of it: a level the headset caps at 100,
-which repeats one message in several actions, is no longer taken for a background poll, and a
-level sent as it is up to a cap is fitted as `min(level, 100)` instead of a lookup.
+recovered sidetone and the two-message lights command, and named the battery (read off the
+voltage through calibration points) and a charging bit in the battery reply. Four fixes came out
+of it: a level the headset caps at 100, which repeats one message in several actions, is no longer
+taken for a background poll; a level sent as it is up to a cap is fitted as `min(level, 100)`
+instead of a lookup; the high byte of the voltage is no longer named battery; and a battery read
+through calibration points is named with those points.
 
 ## [ASUS TUF Gaming LC III LCD (0b05:1c7b)](asus-tuf-lc3.md)
 

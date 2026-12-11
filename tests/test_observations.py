@@ -401,3 +401,19 @@ def test_high_byte_of_a_16_bit_reading_is_not_the_reading(tmp_path):
     assert (b.offset, b.width, b.endian, b.ratio, b.bias) == (1, 2, "be", (1, 12), 3000.0)
     # the subtraction comes first: (raw - 3000) // 12, not raw - (3000 // 12)
     assert "battery = (raw - 3000) // 12" in b.describe()
+
+
+def test_curve_needs_a_captured_value_inside_every_stretch():
+    from usb_rea.responses import _fit_curve
+    cal = [(3150, 0), (3500, 10), (3850, 60), (4100, 100)]
+    from usb_rea.infer import curve_value
+    raws = list(range(3150, 4101, 50))
+    assert _fit_curve(raws, [curve_value(x, cal) for x in raws]) == cal
+    # falling values work the same way
+    assert _fit_curve(raws, [100 - curve_value(x, cal) for x in raws]) == [(x, 100 - y) for x, y in cal]
+    # five points with no stretch that holds a third point on it: not a curve, just the capture
+    assert _fit_curve([0, 10, 20, 30, 40], [0, 5, 30, 31, 90]) is None
+    # four points, one raw value shown two ways, or values that go up and down: never a curve
+    assert _fit_curve([0, 10, 20, 30], [0, 1, 2, 3]) is None
+    assert _fit_curve([0, 10, 10, 20, 30, 40], [0, 1, 2, 2, 3, 4]) is None
+    assert _fit_curve([0, 10, 20, 30, 40], [0, 2, 1, 3, 4]) is None
