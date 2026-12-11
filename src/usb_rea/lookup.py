@@ -538,7 +538,7 @@ _dev(0x1038, 0x2236, "SteelSeries Arctis 7+ Destiny", ARCTIS7P)
 G933 = [_hsc("logitech_g633_g933_935.hpp", "sidetone, battery, lights; 20-byte HID++ long messages 11 ff <feature>"),
         _p("usb-rea case study", DOCS + "case-studies/logitech-g933.md",
            "ground truth: sidetone sent as the level and capped at 100, lights as two messages (strips, logo), "
-           "battery voltage as u16be and a charging bit in the reply")]
+           "battery read off the u16be voltage through calibration points and a charging bit in the reply")]
 _dev(0x046D, 0x0A5C, "Logitech G633", G933)
 _dev(0x046D, 0x0A89, "Logitech G635", G933)
 _dev(0x046D, 0x0A5B, "Logitech G933", G933)
@@ -546,6 +546,11 @@ _dev(0x046D, 0x0A87, "Logitech G935", G933)
 _dev(0x046D, 0x0AB5, "Logitech G733", G933)
 _dev(0x046D, 0x0AFE, "Logitech G733 (variant 2)", G933)
 _dev(0x046D, 0x0B1F, "Logitech G733 (variant 3)", G933)
+_dev(0x046D, 0x0AC4, "Logitech G535", [
+    _hsc("logitech_g535.hpp", "sidetone, battery, inactive time; 20-byte HID++ long messages 11 ff <feature>"),
+    _p("usb-rea case study", DOCS + "case-studies/logitech-g535.md",
+       "ground truth: sidetone as level * 100 // 128, inactive time moved up to the next of 0, 1, 2, 5, 10, "
+       "15 or 30 minutes, battery voltage as u16be and a charging bit in the reply")])
 
 # usb-rea case studies only
 _dev(0x33C3, 0x7788, "Jungle Leopard HD 9.16\" panel", [

@@ -112,6 +112,15 @@ taken for a background poll; a level sent as it is up to a cap is fitted as `min
 instead of a lookup; the high byte of the voltage is no longer named battery; and a battery read
 through calibration points is named with those points.
 
+## [Logitech G535 (046d:0ac4)](logitech-g535.md)
+
+Packets were written from HeadsetControl's G535 device class. usb-rea recovered sidetone as the
+whole part of `level * 100 / 128`, the replies that repeat each command, and the charging bit in
+the battery reply. The inactive time, which the headset moves up to the next of 0, 1, 2, 5, 10,
+15 or 30 minutes, was a lookup of the captured times and is now taken that way, so the driver
+matches HeadsetControl for every time. The battery percentage stays unnamed: the app's
+calibration points are not among the captured voltages.
+
 ## [ASUS TUF Gaming LC III LCD (0b05:1c7b)](asus-tuf-lc3.md)
 
 A real Windows USBPcap capture, shared by the owner in liquidctl#936 and kept as a trimmed

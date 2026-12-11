@@ -1,0 +1,70 @@
+# Case study: Logitech G535 (046d:0ac4)
+
+**Honesty note.** This is not a capture from my own hardware. The packets were written from the
+G535 device class in [HeadsetControl](https://github.com/Sapd/HeadsetControl) (GPL-3.0, by Denis
+Arnst and contributors) at commit
+[`4303f57`](https://github.com/Sapd/HeadsetControl/tree/4303f5744de9cbeaee87c5ba85e8f37968865b5a),
+in [`lib/devices/logitech_g535.hpp`](https://github.com/Sapd/HeadsetControl/blob/4303f5744de9cbeaee87c5ba85e8f37968865b5a/lib/devices/logitech_g535.hpp),
+with the shared HID++ code in
+[`lib/devices/protocols/hidpp_protocol.hpp`](https://github.com/Sapd/HeadsetControl/blob/4303f5744de9cbeaee87c5ba85e8f37968865b5a/lib/devices/protocols/hidpp_protocol.hpp),
+the battery calibration in
+[`lib/devices/protocols/logitech_calibrations.hpp`](https://github.com/Sapd/HeadsetControl/blob/4303f5744de9cbeaee87c5ba85e8f37968865b5a/lib/devices/protocols/logitech_calibrations.hpp)
+and `map()` in
+[`lib/devices/device_utils.hpp`](https://github.com/Sapd/HeadsetControl/blob/4303f5744de9cbeaee87c5ba85e8f37968865b5a/lib/devices/device_utils.hpp).
+No code was copied; the test builds the same bytes from the description below. Here each message
+goes out as interrupt OUT on endpoint 0x04 and the replies come on interrupt IN endpoint 0x84.
+That transport, and replies that repeat the message, are my assumption, not part of the
+reference.
+
+The whole run is a test in CI: [`tests/test_case_g535.py`](../../tests/test_case_g535.py).
+
+## The protocol, per the reference
+
+Every message is a 20-byte HID++ long message: `11 ff`, the feature bytes, zero padded.
+
+* Sidetone: `11 ff 04 1d <byte>`. The app level 0 to 128 goes through `map()` to 0 to 100, which
+  scales with whole numbers and drops the fraction: `level * 100 // 128`. HeadsetControl checks
+  that byte 4 of the reply is the same.
+* Inactive time: `11 ff 05 2d <minutes>`. The headset only knows 0, 1, 2, 5, 10, 15 and 30
+  minutes; any other time is first moved up to the next of them (16 and more is 30).
+* Battery: the query `11 ff 05 0d`. Reply bytes 4 and 5 are the voltage in millivolts, big-endian,
+  and byte 6 is the state: `01` discharging, `03` charging. The percentage comes from the voltage
+  through six points (100 at 4175 mV, 50 at 3817, 30 at 3766, 20 at 3730, 5 at 3664, 0 at 3310),
+  straight between two of them with the fraction dropped.
+
+## The "capture"
+
+Sidetone at thirteen levels from 0 to 128 and inactive time at twelve values (3, 7, 12, 20 and 45
+among them, which the headset does not know), each answered with the same bytes, while the app
+asks for the battery once a second. Over a slow discharge from 4200 to 3310 mV, markers note the
+battery percentage the app showed (every 10 mV) and whether it said charging.
+
+## What usb-rea recovered
+
+| Command | Result |
+|---|---|
+| `sidetone` | `11 ff 04 1d` and `round(value * 0.78125 + -0.5)`, the whole part of `level * 100 / 128` |
+| `inactive time` | `11 ff 05 2d` and the value moved up to the next of 0, 1, 2, 5, 10, 15, 30 |
+| replies | both commands answered with the same bytes (byte 4 the sidetone value, the time as query byte 4) |
+| battery | a background poll, reply bytes 4 and 5 a `u16be` reading (3310 to 4200), byte 6 bit 1 `charging` |
+
+The generated driver sends exactly the bytes HeadsetControl builds for every sidetone level and
+every inactive time from 0 to 255, and reads the charging flag from the battery reply.
+
+## What it fixed
+
+* **A time moved up to the next one the headset knows.** The byte was a lookup of the twelve
+  captured times, so the driver refused 4 or 8 minutes. A byte that is the value itself for two or
+  more captured values, and for every other one the next of the bytes seen (up, or down), is now
+  taken that way: the bytes seen are the times the headset knows, and anything above the top one
+  is the top one. The report no longer says the table only covers the captured values.
+
+## Limits
+
+* The battery percentage is not named. usb-rea finds a curve only through captured points, and
+  the app's own points (4175, 3817, 3766, 3730 and 3664 mV) are not among the voltages captured
+  every 10 mV, so no set of captured points gives every percentage shown. The voltage is listed
+  as an unnamed `u16be` reading.
+* The times the headset knows are the bytes the capture saw. A time it knows but the capture
+  never sent (as itself or moved) is missing from the list, and the driver moves past it.
+* Byte 2 of a reply is `ff` while the headset is off; the capture only has the headset on.

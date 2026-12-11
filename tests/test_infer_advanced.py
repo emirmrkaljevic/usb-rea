@@ -216,3 +216,16 @@ def test_two_channels_bit_is_linear():
     f = {x.offset: x for x in c.fields}
     assert not f[2].pow2 and f[3].select == 0
     assert c.encode(2, 33) == _fan_hub(2, 33)
+
+
+def test_snap_to_the_times_the_device_knows():
+    from usb_rea.infer import _snap
+    # moved up: 3 -> 5, 7 -> 10, 45 -> 30 (the top one)
+    assert _snap({0.0: 0, 1.0: 1, 3.0: 5, 5.0: 5, 7.0: 10, 10.0: 10, 45.0: 30}) == "up"
+    # moved down: 4 -> 2, 12 -> 10
+    assert _snap({1.0: 1, 2.0: 2, 4.0: 2, 10.0: 10, 12.0: 10}) == "down"
+    # every value sent as it is is a line, and one value sent as it is says nothing about the units
+    assert _snap({1.0: 1, 2.0: 2, 5.0: 5}) is None
+    assert _snap({0.0: 0, 3.0: 5, 7.0: 10, 12.0: 15}) is None
+    # a byte that is not the next known value either way
+    assert _snap({0.0: 0, 1.0: 1, 3.0: 10, 5.0: 5, 7.0: 10}) is None

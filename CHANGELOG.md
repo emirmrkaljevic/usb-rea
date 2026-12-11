@@ -25,6 +25,15 @@
   When no formula and no bit group fits, usb-rea now takes the fewest captured points that give
   every value shown, each stretch between two points holding a captured value it gets right. The
   report lists the points, JSON/MCP fields get `curve`, and the driver returns the same percentage.
+- Inference: a value the device moves up (or down) to the next one it knows is now taken that
+  way. The G535 only knows 0, 1, 2, 5, 10, 15 and 30 minutes of inactive time and sends 7 as 10
+  and 45 as 30; the byte was a lookup of the captured times and the driver refused any other
+  time. A byte that is the value itself for two or more captured values, and the next of the
+  bytes seen for every other one, now sends the next known value for any value, and the report
+  lists the values the device knows.
+- Case study: [Logitech G535 (046d:0ac4)](docs/case-studies/logitech-g535.md), written from
+  HeadsetControl's `logitech_g535.hpp`. The generated driver matches HeadsetControl for every
+  sidetone level and every inactive time. Lookup: 321 known IDs.
 - Case study: [Logitech G933 (046d:0a5b)](docs/case-studies/logitech-g933.md), written from
   HeadsetControl's `logitech_g633_g933_935.hpp`. The generated driver matches HeadsetControl for
   every sidetone level and both light states, and the battery reply names the battery (read

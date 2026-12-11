@@ -27,6 +27,7 @@ class Field:
     table: dict | None = None      # lookup: value -> byte; named mode reading: raw -> label shown by the app
     other: int | None = None       # lookup: the byte for every value not in the table (an on flag for value != 0)
     stepwise: bool = False         # lookup: a value not in the table sends the byte of the nearest captured one (steps)
+    snap: str | None = None        # lookup: the byte is the value moved "up" (or "down") to the next one the device knows
     step: int | None = None
     algo: str | None = None
     covers: tuple[int, int] | None = None
@@ -82,6 +83,9 @@ class Field:
             if self.other is not None:
                 v = "value" if self.index == 0 else f"value[{self.index}]"
                 return f"0x{self.other:02x} if {v} != 0, else 0x{self.table[0.0]:02x} (on flag)"
+            if self.snap:
+                known = ", ".join(f"{b}" for b in sorted(set(self.table.values())))
+                return f"value moved {self.snap} to the next of {known}"
             if self.stepwise:
                 return "steps " + ", ".join(f"{a:g}..{b:g}→0x{v:02x}" for a, b, v in _step_runs(self.table))
             return "lookup " + ", ".join(f"{k:g}→0x{v:02x}" for k, v in sorted(self.table.items()))
@@ -149,6 +153,29 @@ def _step_runs(table: dict) -> list[tuple[float, float, int]]:
 def _nearest(table: dict, v: float) -> int:
     """The byte of the captured value nearest to v (the lower one on a tie)."""
     return table[min(table, key=lambda k: (abs(k - v), k))]
+
+
+def _snap(table: dict) -> str | None:
+    """The value itself, moved up (or down) to the next one the device knows: an inactive time of 7
+    minutes sent as 10 when the headset only has 0, 1, 2, 5, 10, 15 and 30, and anything above the
+    top one sent as the top one. The bytes seen are the times the device knows; at least two
+    captured values have to be sent as they are and one moved, and three or more bytes."""
+    known = sorted(set(table.values()))
+    if len(known) < 3 or any(k != int(k) or k < 0 for k in table):
+        return None
+    if sum(table[k] == k for k in table) < 2 or all(table[k] == k for k in table):
+        return None
+    for way in ("up", "down"):
+        if all(table[k] == snap_value(k, known, way) for k in table):
+            return way
+    return None
+
+
+def snap_value(v: float, known: list[int], way: str) -> int:
+    """v moved up (or down) to the next of the known bytes; past the last one, the last one."""
+    if way == "up":
+        return next((b for b in known if b >= v), known[-1])
+    return next((b for b in reversed(known) if b <= v), known[0])
 
 
 def _steps(table: dict) -> bool:
@@ -245,6 +272,8 @@ class Command:
                 _put_bits(b, f, int(round(values[f.index] * f.scale + f.bias + 1e-9)))
             elif f.kind == "lookup" and f.stepwise:
                 _put(b, f, _nearest(f.table, float(values[f.index])))
+            elif f.kind == "lookup" and f.snap:
+                _put(b, f, snap_value(float(values[f.index]), sorted(set(f.table.values())), f.snap))
             elif f.kind == "lookup":
                 _put(b, f, f.table.get(float(values[f.index]), f.other) if f.other is not None
                      else f.table[float(values[f.index])])
@@ -772,7 +801,15 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                 and table[0.0] != next(b for x, b in table.items() if x)
             # with one number in the label, a byte that is the same every time a value is sent is that
             # value's byte even when two values share it: presets 0 and 3 may both send 0x18 in one band
-            if same and not flag and (len(set(table.values())) == len(table) or _curve(table) or arity == 1):
+            way = _snap(table) if same and not flag else None
+            if way:
+                known = sorted(set(table.values()))
+                claim(Field(off, "lookup", index=j, table=table, snap=way, frames=frames))
+                moved = sorted(k for k, b in table.items() if b != k)
+                notes.append(f"byte {off}: the device only knows {', '.join(map(str, known))}; any other value is "
+                             f"moved {way} to the next of them ({', '.join(f'{k:g} sent as {table[k]}' for k in moved[:4])})"
+                             "; a value the capture never sent as it is may be missing from that list")
+            elif same and not flag and (len(set(table.values())) == len(table) or _curve(table) or arity == 1):
                 claim(Field(off, "lookup", index=j, table=table, frames=frames))
             elif flag:
                 # one byte for 0 and the same other byte for every other value (three or more): an on
@@ -844,7 +881,7 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
     if len(items) < 3:
         conf *= 0.6
         notes.append("fewer than 3 samples: record more values of this action to raise confidence")
-    if any(f.kind == "lookup" and f.other is None and not f.stepwise for f in fields):
+    if any(f.kind == "lookup" and f.other is None and not f.stepwise and not f.snap for f in fields):
         notes.append("lookup tables only cover the values that were captured")
     if unknown:
         notes.append(f"{unknown} byte(s) vary but could not be explained")
