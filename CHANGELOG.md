@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+- Inference: a level the device caps at its top step is now capped above the highest captured
+  level too. The Arctis Nova 7 mic volume is `level // 16` and stops at 7 from 128 up; 128 was
+  captured and sent as 7, but the driver sent 8 for 144 and 15 for 255. The field now has a `cap`
+  (in the JSON and the driver), the report shows `min(..., 7)`, and the note no longer says that
+  values above the capture are not capped.
+
 ## v0.7.22 (2026-12-10)
 Readings the app floors, threshold steps, shared preset bytes, and Arctis 9 and Arctis 7+ case studies.
 - Replies: a flag byte is no longer read as the high byte of a 16-bit reading. A battery level

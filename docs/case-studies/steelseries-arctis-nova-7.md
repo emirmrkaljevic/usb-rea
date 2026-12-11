@@ -63,7 +63,9 @@ volume levels, for any equalizer setting in range, and for the other settings.
   through all the captured levels, so usb-rea kept `round(value * 0.028 - 0.1)`, which fits them
   but is off by one for 19 of the 129 levels. Mic volume came out as `round(value * 0.06)`, off by
   one for 40. A division by a power of two is now tried with the values at the top step allowed to
-  stop there; those are sent as captured, and the report says where the device stops.
+  stop there; those are sent as captured, and the report says where the device stops. The cap
+  also holds above the highest captured level: mic volume 200 (which the app never sends) is 7,
+  not 12.
 * **Equalizer bands read as bits.** A band whose captured gains were -2 to 4 is `0x12` to `0x18`.
   Only the low four bits changed, so usb-rea read the byte as `0x10 | (gain + 4)`, which is wrong
   for any gain below -4. When the whole byte fits with whole numbers, a bitfield with an offset
@@ -74,8 +76,6 @@ volume levels, for any equalizer setting in range, and for the other settings.
 
 ## Limits
 
-* The cap is only known for the values captured. The driver sends 7 for mic volume 128 because
-  128 was captured; a value above it (which the app never sends) would not be capped.
 * The connection byte was 1, 2 or 3 in this capture with no marker for it, so it stays an unnamed
   reading. An on/off `seen` marker would not name it either: charging is two values (1 and 2),
   not one bit.

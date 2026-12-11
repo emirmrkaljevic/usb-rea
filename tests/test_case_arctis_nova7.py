@@ -171,6 +171,10 @@ def test_nova7_steps_divide_by_a_power_of_two(tmp_path):
         assert c["sidetone"].encode_all(level) == [sidetone(level), SAVE]
         assert c["mic volume"].encode_all(level) == [mic_volume(level)]
     assert "the device stops at 3" in render(p)
+    # the cap also holds above 128, which the app never sends: 160 and 255 are 3 and 7, not 5 and 15
+    assert (s.cap, m.cap) == (3, 7)
+    for level in (129, 160, 200, 255):
+        assert c["sidetone"].encode(level)[2] == 3 and c["mic volume"].encode(level)[2] == 7
 
 
 def test_nova7_other_settings_and_equalizer(tmp_path):
@@ -208,10 +212,11 @@ def test_nova7_driver(tmp_path):
     dev, usb = _driver(p, tmp_path)
     dev.set_sidetone(95)
     dev.set_mic_volume(127)
+    dev.set_mic_volume(200)
     dev.set_auto_bluetooth(1)
     dev.set_equalizer(-10, -5, 0, 2, 4, 6, 8, 10, -7, 1)
     writes = [(x.args[0], bytes(x.args[1])) for x in usb.write.call_args_list]
-    want = [sidetone(95), SAVE, mic_volume(127), auto_bluetooth(1), SAVE_BT,
+    want = [sidetone(95), SAVE, mic_volume(127), mic_volume(128), auto_bluetooth(1), SAVE_BT,
             equalizer([-10, -5, 0, 2, 4, 6, 8, 10, -7, 1])]
     assert writes == [(OUT, x) for x in want]
     assert sidetone(95)[2] == 2 and mic_volume(127)[2] == 7

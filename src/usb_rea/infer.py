@@ -43,6 +43,7 @@ class Field:
     select: int | None = None       # value: the byte moves with value[select] (one byte per channel)
     stride: int | None = None       #   byte = offset + stride * (value[select] - origin)
     origin: float | None = None
+    cap: int | None = None          # value: the device stops at this byte; the formula never sends more
     observed: list = field(default_factory=list)
     frames: list[int] = field(default_factory=list)
 
@@ -65,6 +66,8 @@ class Field:
                 at = sel if self.origin == 0 else f"({sel} - {self.origin:g})"
                 at = at if self.stride == 1 else f"{self.stride} * {at}"
                 return f"{w}{expr} at byte {self.offset} + {at}, the other bytes 0"
+            if self.cap is not None:
+                expr = f"min({expr}, {self.cap})"
             if self.table:
                 seen = ", ".join(f"{k:g}→0x{v:0{2 * self.width}x}" for k, v in sorted(self.table.items()))
                 return f"{w}{expr}, sent as captured for {seen}"
@@ -219,7 +222,8 @@ class Command:
             elif f.kind == "value" and f.table and float(values[f.index]) in f.table:
                 _put(b, f, f.table[float(values[f.index])])
             elif f.kind == "value":
-                _put(b, f, int(round(values[f.index] * f.scale + f.bias + 1e-9)))
+                raw = int(round(values[f.index] * f.scale + f.bias + 1e-9))
+                _put(b, f, raw if f.cap is None else min(raw, f.cap))
             elif f.kind == "bitfield":
                 _put_bits(b, f, int(round(values[f.index] * f.scale + f.bias + 1e-9)))
             elif f.kind == "lookup" and f.stepwise:
@@ -784,9 +788,12 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                              "capture values there to pin it down" if gaps else ""))
                 continue
             if capped:
+                # every captured value where the formula gives more than the top byte sends the top byte, so
+                # a value above the highest one captured does too (mic volume 200 on a 0..128 slider is 7)
+                f.cap = top
                 notes.append(f"byte {f.offset}: the device stops at {top} (captured from {min(misses):g} up, where the "
-                             "formula gives more); the driver sends those values as captured and uses the formula "
-                             "below them. A value above the highest one captured is not capped")
+                             f"formula gives more); the driver sends {top} for those values and any higher one, and "
+                             "uses the formula below them")
             else:
                 notes.append(f"byte {f.offset}: the formula is off by one for {len(misses)} of {n} captured values; "
                              "the driver sends those as captured and uses the formula for values in between")

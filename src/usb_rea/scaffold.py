@@ -37,7 +37,8 @@ def encode(spec, values, seq=0, prev=(), session=()):
         elif kind == "value" and f.get("table") and float(values[f["index"]]) in f["table"]:
             _put(b, off, w, end, f["table"][float(values[f["index"]])])   # captured value the formula misses
         elif kind == "value":
-            _put(b, off, w, end, int(round(values[f["index"]] * f["scale"] + f["bias"] + 1e-9)))
+            raw = int(round(values[f["index"]] * f["scale"] + f["bias"] + 1e-9))
+            _put(b, off, w, end, raw if f.get("cap") is None else min(raw, f["cap"]))   # the device stops at cap
         elif kind == "bitfield":
             bo, bw = f["bit_offset"], f["bit_width"]
             v = int(round(values[f["index"]] * f["scale"] + f["bias"] + 1e-9)) & ((1 << bw) - 1)
@@ -427,6 +428,7 @@ def generate(proto: Protocol) -> str:
                        **({"pow2": True} if f.pow2 else {}),
                        **({"other": f.other} if f.other is not None else {}),
                        **({"stepwise": True} if f.stepwise else {}),
+                       **({"cap": f.cap} if f.cap is not None else {}),
                        **({"select": f.select, "stride": f.stride, "origin": f.origin} if f.select is not None else {}))
                   for f in c.fields if f.kind in ("value", "bitfield", "lookup", "counter", "checksum")]
         return dict(template=c.template().hex(), endpoint=c.endpoint, setup=setup, fields=fields,
