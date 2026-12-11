@@ -114,7 +114,7 @@ def formula(scale: float, bias: float, ratio: tuple[int, int] | None = None) -> 
     s = "raw" if not bias else f"(raw {'-' if bias > 0 else '+'} {abs(bias):g})"
     if ratio:
         n, d = ratio
-        return f"{s.strip('()') if n == 1 else s}" + (f" * {n}" if n != 1 else "") + f" // {d}"
+        return s + (f" * {n}" if n != 1 else "") + f" // {d}"
     return s.strip("()") if scale == 1 else f"{s} / {scale:g}"
 
 

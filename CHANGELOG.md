@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- Replies: a byte is no longer named after what the app showed when the app showed values far
+  apart while that byte stayed the same. The high byte of a big-endian voltage moves once per 256
+  mV, and a line of one raw step per 20 or 30 percent fitted it within one, so a battery reading
+  was taken by the high byte, or left unnamed because it fitted both the high byte and the whole
+  16-bit number. The report also writes a whole-number division with an offset as
+  `(raw - 3000) // 12` instead of `raw - 3000 // 12`.
 - Inference: a level the device caps at its top step is now capped above the highest captured
   level too. The Arctis Nova 7 mic volume is `level // 16` and stops at 7 from 128 up; 128 was
   captured and sent as 7, but the driver sent 8 for 144 and 15 for 255. The field now has a `cap`

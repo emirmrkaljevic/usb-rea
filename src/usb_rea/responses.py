@@ -399,8 +399,12 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
             # a line through raw values of only two kinds is a threshold, not a reading: a 0/1 charging
             # flag splits the battery levels shown at some point, and a rounded line can always put
             # the split there. A fitted reading needs three or more different raw values
+            # nor can a byte be the reading when the app showed values far apart while it held one raw
+            # value: the high byte of a 16-bit voltage stays 0x0e while the battery shown goes from
+            # 60 to 20, and a line of one raw step per 33 percent fitted it
             fits = [(*fit, pts) for xs, ys, pts in xy
-                    if len(pts) >= 3 and len(set(ys)) >= 3 and (fit := _fit_linear(xs, ys)) not in (None, (1.0, 0.0))]
+                    if len(pts) >= 3 and len(set(ys)) >= 3 and _one_value_each(xs, ys)
+                    and (fit := _fit_linear(xs, ys)) not in (None, (1.0, 0.0))]
             # the app may drop the fraction instead of rounding (map() in C: raw * 100 // 19). When a
             # rounded line is only within one of what the app showed, a whole-number division that
             # gives every shown value exactly is the better answer
@@ -446,6 +450,14 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
         if rest:
             notes.append(f"byte {off}: bits other than the named ones also change (mask 0x{rest:02x}); not described")
     return fields
+
+
+def _one_value_each(shown: list, raws: list) -> bool:
+    """Every raw value goes with one shown value, give or take what the app rounds (see _tol)."""
+    by = defaultdict(list)
+    for x, y in zip(shown, raws):
+        by[y].append(x)
+    return all(max(v) - min(v) <= 2 * _tol(max(abs(x) for x in v)) for v in by.values())
 
 
 def _fit_floor(raws: list, shown: list[int], nums=(1, 10, 100, 1000)) -> tuple[int, int, int] | None:

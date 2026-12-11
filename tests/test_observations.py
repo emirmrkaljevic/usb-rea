@@ -376,3 +376,28 @@ def test_named_reading_keeps_its_row_in_a_block_of_readings(tmp_path):
     assert "| 1 | reading | `u8 battery = raw, seen 51..90` |" in rows
     assert "| 2 | reading | `u8 reading, seen 1..3` |" in rows
     assert "| 3 | reading | `u8 game = raw, seen 40..100` |" in rows and "u8 readings" not in rows
+
+
+def test_high_byte_of_a_16_bit_reading_is_not_the_reading(tmp_path):
+    # a battery the app shows as (voltage - 3000) // 12 from a big-endian voltage in bytes 1-2. The
+    # high byte alone (0x0b..0x10) stays put while the battery shown moves by 20 or more, so it is
+    # not the reading, even though a line of one raw step per 21 percent fits it within one
+    w = UsbmonWriter()
+    w.control_in(T0, bytes([0x80, 6, 0, 1, 0, 0, 18, 0]), device_descriptor())
+    marks, t = [], T0 + 1.0
+    volts = [4200]
+    while volts[-1] > 3040:
+        volts.append(volts[-1] - (23, 31, 37, 29)[len(volts) % 4])  # uneven, so not a counter
+    for mv in volts:
+        w.out(t, 0x01, bytes([0x42]) + bytes(7), xtype=1)
+        w.in_(t + 0.01, 0x81, bytes([0x42, mv >> 8, mv & 0xFF, 0x01]) + bytes(4))
+        marks.append({"label": f"seen battery {(mv - 3000) // 12}", "start": t + 0.1, "end": t + 0.1})
+        t += 1.0
+    path = tmp_path / "volts.pcap"
+    w.save(path)
+    (tmp_path / "volts.pcap.actions.json").write_text(json.dumps(marks))
+    r = _poll(analyze(path))
+    b = _named(r)["battery"]
+    assert (b.offset, b.width, b.endian, b.ratio, b.bias) == (1, 2, "be", (1, 12), 3000.0)
+    # the subtraction comes first: (raw - 3000) // 12, not raw - (3000 // 12)
+    assert "battery = (raw - 3000) // 12" in b.describe()
