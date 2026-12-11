@@ -550,7 +550,7 @@ _dev(0x046D, 0x0AC4, "Logitech G535", [
     _hsc("logitech_g535.hpp", "sidetone, battery, inactive time; 20-byte HID++ long messages 11 ff <feature>"),
     _p("usb-rea case study", DOCS + "case-studies/logitech-g535.md",
        "ground truth: sidetone as level * 100 // 128, inactive time moved up to the next of 0, 1, 2, 5, 10, "
-       "15 or 30 minutes, battery voltage as u16be and a charging bit in the reply")])
+       "15 or 30 minutes, battery read off the u16be voltage through calibration points and a charging bit in the reply")])
 
 # usb-rea case studies only
 _dev(0x33C3, 0x7788, "Jungle Leopard HD 9.16\" panel", [

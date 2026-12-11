@@ -31,9 +31,16 @@
   time. A byte that is the value itself for two or more captured values, and the next of the
   bytes seen for every other one, now sends the next known value for any value, and the report
   lists the values the device knows.
+- Replies: calibration points may now lie between two captured values. The G535 app's points are
+  4175, 3817, 3766, 3730 and 3664 mV, none of them among voltages captured every 10 mV, so no
+  curve through captured points fitted and the battery was left unnamed. Points are now whole
+  numbers anywhere in a gap; of the fewest that fit, round percentages and captured points come
+  first, and the report notes the points that are a guess. The G535 driver now reads the battery
+  right for every captured voltage and for 983 of the 990 voltages from 3310 to 4299 mV, one off
+  for the rest.
 - Case study: [Logitech G535 (046d:0ac4)](docs/case-studies/logitech-g535.md), written from
   HeadsetControl's `logitech_g535.hpp`. The generated driver matches HeadsetControl for every
-  sidetone level and every inactive time. Lookup: 321 known IDs.
+  sidetone level and every inactive time, and the battery within one. Lookup: 321 known IDs.
 - Case study: [Logitech G933 (046d:0a5b)](docs/case-studies/logitech-g933.md), written from
   HeadsetControl's `logitech_g633_g933_935.hpp`. The generated driver matches HeadsetControl for
   every sidetone level and both light states, and the battery reply names the battery (read

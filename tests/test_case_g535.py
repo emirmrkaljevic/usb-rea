@@ -138,10 +138,13 @@ def test_g535_replies(proto):
     assert by["inactive time"].fields[4].describe() == "= query byte 4"
     f = {x.offset: x for x in by["poll 1"].fields}
     assert f[6].name == "charging" and (f[6].bit_offset, f[6].bit_width) == (1, 1)
-    # the voltage in bytes 4-5 is found, but the battery shown is not named: the app's points
-    # (4175, 3817, 3766, 3730, 3664 mV) are not among the voltages captured every 10 mV
-    assert (f[4].width, f[4].endian, f[4].name) == (2, "be", None)
-    assert f[4].limits == (3310, 4200)
+    # the battery is read off the voltage in bytes 4-5. The app's points (4175, 3817, 3766, 3730 and
+    # 3664 mV) are not among the voltages captured every 10 mV; the curve puts its points between
+    # captured voltages. Before, only captured voltages could be points, and the battery was left
+    # unnamed
+    assert (f[4].width, f[4].endian, f[4].name) == (2, "be", "battery")
+    assert f[4].curve == [(3310, 0), (3665, 5), (3730, 20), (3766, 30), (3817, 50), (4175, 100), (4200, 100)]
+    assert "between two captured values" in render(proto)
 
 
 def test_g535_driver(proto, tmp_path):
@@ -163,6 +166,15 @@ def test_g535_driver(proto, tmp_path):
     writes = [(x.args[0], bytes(x.args[1])) for x in dev.write.call_args_list]
     assert writes == [(OUT, x) for x in [sidetone(127), inactive(4), inactive(8), inactive(16), inactive(200)]]
     assert [w[1][4] for w in writes[1:]] == [5, 10, 30, 30]
+    # the battery: what the app showed for every captured voltage, and within one of HeadsetControl
+    # for every voltage from 3310 to 4300 mV (one off for 7 of them, next to 3664 mV)
+    volts = range(3310, 4300)
+    replies = [battery(mv, 1) for mv in volts]
+    dev.read.side_effect = lambda ep, n, timeout: replies.pop(0)
+    got = {mv: d.query_poll_1()["battery"] for mv in volts}
+    assert all(got[mv] == percent(mv) for mv in VOLTS)
+    off = [mv for mv in volts if got[mv] != percent(mv)]
+    assert len(off) == 7 and all(abs(got[mv] - percent(mv)) == 1 for mv in off)
 
 
 def test_g535_lookup():

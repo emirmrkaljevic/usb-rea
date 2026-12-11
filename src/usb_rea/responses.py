@@ -25,6 +25,7 @@ from __future__ import annotations
 from bisect import bisect_left, bisect_right
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from fractions import Fraction
 from statistics import median
 
 from .infer import Command, Field, _fit_linear, _infer_command, _get, curve_value
@@ -466,10 +467,15 @@ def _one_value_each(shown: list, raws: list) -> bool:
 def _fit_curve(raws: list, shown: list[int], most: int = 400) -> list[tuple[int, int]] | None:
     """Calibration points (raw, shown) that give every shown value: a battery percentage the app reads
     off the voltage through a table, straight between two points and the fraction dropped (see
-    infer.curve_value). The points are captured ones, as few as can be, and every stretch between two
-    of them must hold a captured value it got right, so the curve is never just the capture joined
-    up. Needs 5+ different raw values and 3+ shown ones that only rise (or only fall) with the raw
-    value, and one shown value per raw value."""
+    infer.curve_value). The points are whole numbers, captured ones or ones between two captured
+    values (the app's own points are rarely among the voltages captured), as few as can be. Among
+    those, round values (multiples of 10, then 5) and captured points are taken first, and a point
+    between two captured values sits in the middle of the places that work. Every stretch must hold
+    a captured value it gets right (two when neither end was captured), and there must be four or
+    more captured values per stretch, so the curve is never just the capture joined up. Needs 5+
+    different raw values and 3+ shown ones that only rise (or only fall), one shown value per raw
+    value. Between captured values the curve can be one off where the app's point lies between two
+    of them."""
     got = {}
     for x, y in zip(raws, shown):
         if x != int(x) or got.setdefault(int(x), y) != y:
@@ -477,26 +483,79 @@ def _fit_curve(raws: list, shown: list[int], most: int = 400) -> list[tuple[int,
     pts = sorted(got.items())
     n = len(pts)
     ys = [y for _, y in pts]
-    if n < 5 or n > most or len(set(ys)) < 3 or not (ys == sorted(ys) or ys == sorted(ys, reverse=True)):
+    if n < 5 or n > most or len(set(ys)) < 3:
         return None
-
-    def fits(i, j):
-        return all(curve_value(pts[k][0], [pts[i], pts[j]]) == pts[k][1] for k in range(i + 1, j))
-
-    # fewest stretches from the first point to the last; the longest first stretch wins a tie
-    best = [None] * n
-    best[n - 1] = (0, None)
-    for i in range(n - 3, -1, -1):
-        for j in range(n - 1, i + 1, -1):
-            if best[j] is not None and (best[i] is None or best[j][0] + 1 < best[i][0]) and fits(i, j):
-                best[i] = (best[j][0] + 1, j)
-    if best[0] is None:
+    sign = 1 if ys == sorted(ys) else -1 if ys == sorted(ys, reverse=True) else 0
+    if not sign:
         return None
-    out, i = [pts[0]], 0
-    while best[i][1] is not None:
-        i = best[i][1]
-        out.append(pts[i])
-    return out
+    # a falling curve is a rising one upside down: the fraction dropped towards zero is then
+    # rounding up, which is rounding down of the negated values
+    P = [(x, sign * y) for x, y in pts]
+    step = median(b[0] - a[0] for a, b in zip(P, P[1:]))
+    # knots: (x, y, index of the captured point at or before x, captured?). Past either end the
+    # curve stays at the end value, so a knot out there has that value
+    point = {i: (x, y, i, True) for i, (x, y) in enumerate(P)}
+    between = defaultdict(list)
+    for i in range(-1, n):
+        xa, ya = P[i] if i >= 0 else (P[0][0] - int(step), P[0][1])
+        xb, yb = P[i + 1] if i + 1 < n else (P[-1][0] + int(step), P[-1][1])
+        if (xb - xa - 1) * (yb - ya + 1) <= 400:
+            between[i] = [(x, y, i, False) for x in range(xa + 1, xb) for y in range(ya, yb + 1)]
+
+    def reach(a):
+        """Knots that a straight stretch from knot a reaches with every captured value on it right."""
+        xa, ya, i, cap = a
+        lo, hi, inside, out = Fraction(-1 << 32), Fraction(1 << 32), 0, []
+
+        def take(b):
+            if b[0] > xa and inside >= (1 if cap or b[3] else 2) and lo <= Fraction(b[1] - ya, b[0] - xa) < hi:
+                out.append(b)
+        for j in range(i + 1, n + 1):
+            for b in between.get(j - 1, ()):
+                take(b)
+            if j == n:
+                break
+            take(point[j])
+            x, y = P[j]
+            if x > xa:
+                lo, hi = max(lo, Fraction(y - ya, x - xa)), min(hi, Fraction(y + 1 - ya, x - xa))
+                if lo >= hi:
+                    break
+                inside += 1
+        return out
+
+    def score(k):
+        return 2 * (2 if k[1] % 10 == 0 else 1 if k[1] % 5 == 0 else 0) + k[3]
+
+    starts = [point[0]] + between.get(-1, [])
+    best = {a: (score(a), None) for a in starts}
+    frontier, depth = starts, 0
+    while frontier and 4 * depth < n - 1:
+        depth += 1
+        nxt = {}
+        for a in frontier:
+            for b in reach(a):
+                if b not in best and (b not in nxt or best[a][0] + score(b) > nxt[b][0]):
+                    nxt[b] = (best[a][0] + score(b), a)
+        best.update(nxt)
+        done = [b for b in nxt if b[2] == n - 1]
+        if done:
+            if 4 * depth > n - 1:
+                return None
+            k = max(done, key=lambda b: nxt[b][0])
+            path = []
+            while k is not None:
+                path.append(k)
+                k = best[k][1]
+            path.reverse()
+            for j in range(1, len(path) - 1):
+                if not path[j][3]:
+                    same = [b for b in between[path[j][2]] if b[1] == path[j][1]
+                            and b in reach(path[j - 1]) and path[j + 1] in reach(b)]
+                    path[j] = same[len(same) // 2]
+            return [(x, sign * y) for x, y, _, _ in path]
+        frontier = list(nxt)
+    return None
 
 
 def name_curve(name: str, fields: list[Field], cands: list, tries: list, replies: list[Transfer],
@@ -525,9 +584,16 @@ def name_curve(name: str, fields: list[Field], cands: list, tries: list, replies
     f = Field(off, "reading", w, end, scale=1.0, bias=0.0, limits=(min(vals), max(vals)), name=name,
               curve=curve, frames=[r.frame for r in replies][:20],
               observed=[(o["value"], _reading(r.data, c), r.frame, o["time"]) for o, r in pts])
-    notes.append(f"'{name}' is read through {len(curve)} points taken from the captured values; between "
-                 "them the driver draws straight lines, which match the app everywhere only when the "
-                 "app's own calibration points were captured")
+    raws = {_reading(r.data, c) for _, r in pts}
+    loose = [f"{x}" for x, _ in curve if x not in raws]
+    if loose:
+        notes.append(f"'{name}' is read through {len(curve)} points; {len(loose)} of them ({', '.join(loose)}) lie "
+                     "between two captured values and their exact place there is a guess, so between captured "
+                     "values the driver can be one off; capture values near them to pin them down")
+    else:
+        notes.append(f"'{name}' is read through {len(curve)} points taken from the captured values; between "
+                     "them the driver draws straight lines, which match the app everywhere only when the "
+                     "app's own calibration points were captured")
     return _take(fields, f, replies)
 
 

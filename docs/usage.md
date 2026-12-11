@@ -155,11 +155,15 @@ gives every value the app showed (5+ different raw values). The report then show
 driver returns the same whole number the app shows.
 Some apps read a battery percentage off the voltage through a table of calibration points, straight
 between two points with the fraction dropped. When no formula and no bit group fits, usb-rea looks
-for the fewest captured (raw, shown) points that give every value the app showed, with a captured
-value inside every stretch between two of them (5+ different raw values, shown values that only rise
+for the fewest whole-number (raw, shown) points that give every value the app showed: captured ones,
+or ones between two captured values, since the app's own points are rarely among the voltages you
+happen to capture. Round values (multiples of 10, then 5) and captured points are taken first. Every
+stretch between two points must hold a captured value (two when neither end was captured), with four
+or more captured values per stretch on average (5+ different raw values, shown values that only rise
 or only fall). The report lists the points, JSON/MCP fields get `curve` ([[raw, shown], ...]), and
-the driver returns the end value outside them. Between captured values this is only exact when the
-app's own points were captured, so note values across the whole range.
+the driver returns the end value outside them. It is right for every captured value; near a point
+between two captured values it can be one off, so note values across the whole range, closer
+together where the percentage changes pace.
 
 Limits: only replies (not commands) are named, a name that fits two places is left out, modes are
 one byte (or one contiguous bit group in it) and only the words you saw get a label, 32-bit readings

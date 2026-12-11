@@ -46,10 +46,12 @@ battery percentage the app showed (every 10 mV) and whether it said charging.
 | `sidetone` | `11 ff 04 1d` and `round(value * 0.78125 + -0.5)`, the whole part of `level * 100 / 128` |
 | `inactive time` | `11 ff 05 2d` and the value moved up to the next of 0, 1, 2, 5, 10, 15, 30 |
 | replies | both commands answered with the same bytes (byte 4 the sidetone value, the time as query byte 4) |
-| battery | a background poll, reply bytes 4 and 5 a `u16be` reading (3310 to 4200), byte 6 bit 1 `charging` |
+| battery | a background poll, reply bytes 4 and 5 `u16be battery` through the points `3310 → 0, 3665 → 5, 3730 → 20, 3766 → 30, 3817 → 50, 4175 → 100, 4200 → 100`, byte 6 bit 1 `charging` |
 
 The generated driver sends exactly the bytes HeadsetControl builds for every sidetone level and
-every inactive time from 0 to 255, and reads the charging flag from the battery reply.
+every inactive time from 0 to 255. From the battery reply it reads the charging flag and the
+percentage the app showed for every captured voltage; for the 990 voltages from 3310 to 4299 mV it
+matches HeadsetControl for all but 7 (next to 3664 mV), which are one off.
 
 ## What it fixed
 
@@ -58,13 +60,19 @@ every inactive time from 0 to 255, and reads the charging flag from the battery 
   more captured values, and for every other one the next of the bytes seen (up, or down), is now
   taken that way: the bytes seen are the times the headset knows, and anything above the top one
   is the top one. The report no longer says the table only covers the captured values.
+* **Calibration points between captured voltages.** The battery was left unnamed because usb-rea
+  only took captured voltages as points, and four of the app's points fall between them. Points
+  can now sit between two captured values, as whole numbers. Of the fewest that give every
+  percentage shown, round percentages (multiples of 10, then 5) and captured voltages are taken
+  first, and a point sits in the middle of the places in its gap that work. Five of the seven
+  points are the reference's own; 3665 is one off from 3664.
 
 ## Limits
 
-* The battery percentage is not named. usb-rea finds a curve only through captured points, and
-  the app's own points (4175, 3817, 3766, 3730 and 3664 mV) are not among the voltages captured
-  every 10 mV, so no set of captured points gives every percentage shown. The voltage is listed
-  as an unnamed `u16be` reading.
+* Where a point lies between two captured voltages, its exact place is a guess (3665 for 3664),
+  so the battery can be one off near it. Voltages captured closer together around the steps pin
+  the points down. Below 3310 mV the driver says 0; HeadsetControl says the battery is unavailable
+  there.
 * The times the headset knows are the bytes the capture saw. A time it knows but the capture
   never sent (as itself or moved) is missing from the list, and the driver moves past it.
 * Byte 2 of a reply is `ff` while the headset is off; the capture only has the headset on.
