@@ -6,6 +6,13 @@
   captured and sent as 7, but the driver sent 8 for 144 and 15 for 255. The field now has a `cap`
   (in the JSON and the driver), the report shows `min(..., 7)`, and the note no longer says that
   values above the capture are not capped.
+- Background polls: a message repeated in several actions of one command is no longer taken for a
+  poll when the other actions of that command send it with other bytes. A sidetone the headset
+  caps at 100 sends the same message for 100, 110, 120 and 128; clicked about once a second, those
+  four copies looked like a poll every few seconds and the four actions lost their data.
+- Inference: a level sent as it is up to a cap (`min(level, 100)`) is now fitted as `level` with
+  a cap, like a power-of-two step. No line fitted the captured levels above 100, so the byte was a
+  lookup of the captured levels and the driver refused any other level.
 
 ## v0.7.22 (2026-12-10)
 Readings the app floors, threshold steps, shared preset bytes, and Arctis 9 and Arctis 7+ case studies.

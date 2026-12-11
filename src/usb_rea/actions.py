@@ -115,7 +115,26 @@ def _counter_candidates(outs: list[Transfer], skip: set, min_count: int) -> list
     return cands
 
 
-def find_background(transfers: list[Transfer], min_count: int = 4) -> list[dict]:
+def _command_value(ts: list[Transfer], outs: list[Transfer], acts: list[Action]) -> bool:
+    """The copies are one value of a command, not a poll: each sits in its own labelled action, all
+    of one name, and another action of that name sends the same kind of message with other bytes. A
+    level the device caps (sidetone 100 to 128 all send 100) repeats one message in several actions,
+    and the clicks can happen to fall at a steady pace."""
+    mine = []
+    for t in ts:
+        a = next((a for a in acts if a.start <= t.ts <= a.end), None)
+        if a is None or a.value is None or any(a is b for b in mine):
+            return False
+        mine.append(a)
+    if len({a.name for a in mine}) != 1:
+        return False
+    data, key = ts[0].data, ts[0].key()
+    rest = [a for a in acts if a.name == mine[0].name and not any(a is b for b in mine)]
+    return any(a.start <= t.ts <= a.end and t.key() == key and len(t.data) == len(data) and t.data != data
+               for a in rest for t in outs)
+
+
+def find_background(transfers: list[Transfer], min_count: int = 4, marks: list[dict] | None = None) -> list[dict]:
     """Host->device messages the vendor app sends on its own (status polls, keep-alives).
 
     A payload counts as background when the identical message (same channel, same bytes) is sent
@@ -125,9 +144,12 @@ def find_background(transfers: list[Transfer], min_count: int = 4) -> list[dict]
     Polls that carry a sequence number are found too: same-shape messages that differ only in a
     byte counting up by one (plus, optionally, a trailing checksum byte). Because a user could step
     a value by one at a steady pace, these need at least 2 * min_count (and 8) copies.
+    With `marks`, a message repeated in several actions of one command whose other actions send it
+    with other bytes is that command (a capped level), not background.
     Returns one dict per payload: key, data, mask (positions that vary), count, period (s), frames.
     """
     outs = sorted((t for t in transfers if t.is_out and t.data), key=lambda t: t.ts)
+    acts = [Action(m["label"], m["start"], m["end"]) for m in marks or () if not is_observation(m["label"])]
     groups: dict[tuple, list[Transfer]] = {}
     for t in outs:
         groups.setdefault((t.key(), t.data), []).append(t)
@@ -144,7 +166,7 @@ def find_background(transfers: list[Transfer], min_count: int = 4) -> list[dict]
             continue
         period = rhythms[(key, data)]
         period = period and _periodic(ts, outs, cycle((key, data), period))
-        if period is None:
+        if period is None or (acts and _command_value(ts, outs, acts)):
             continue
         claimed |= {id(t) for t in ts}
         found.append({"key": key, "data": data, "mask": [], "count": len(ts), "period": round(period, 3),

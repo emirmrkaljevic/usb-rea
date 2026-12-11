@@ -274,10 +274,13 @@ def _fit_linear(xs, ys):
     if fit is None or len(distinct) < 3:
         return fit
     tol = 1 if len(distinct) >= 5 else 0
+    # a level capped at the top step: a left-out value at the cap fits when the formula gives more
+    top = max(ys) if fit == _shifted(xs, ys) else None
     for v in distinct:
         keep = [i for i, x in enumerate(xs) if x != v]
         sub = _fit_linear_raw([xs[i] for i in keep], [ys[i] for i in keep])
         if sub is None or any(abs(round(x * sub[0] + sub[1] + 1e-9) - y) > tol
+                              and not (y == top and round(x * sub[0] + sub[1] + 1e-9) > y)
                               for x, y in zip(xs, ys) if x == v):
             return None
     return fit
@@ -350,10 +353,10 @@ def _shifted(xs, ys):
     capped = [x for x, y in zip(xs, ys) if y == top]
     if len({y for _, y in below}) < 3 or max(x for x, _ in below) >= min(capped):
         return None
-    for n in range(1, 16):
-        k = 1 << n
+    for n in range(16):
         if all(int(x) >> n == y for x, y in below) and all(int(x) >> n >= top for x in capped):
-            return 1 / k, -0.5
+            # level >> 0 is the level itself: sent as is up to the cap (sidetone 0..128 capped at 100)
+            return (1 / (1 << n), -0.5) if n else (1, 0)
     return None
 
 

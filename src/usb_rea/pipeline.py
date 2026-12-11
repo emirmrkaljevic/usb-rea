@@ -34,15 +34,14 @@ def analyze(capture: str | Path, markers: str | Path | None = None, device: int 
     ts = drop_streams(ts, streams)
     # status polls / keep-alives would otherwise split --labels captures at the wrong place
     # and land in random actions, so they are set aside before anything else
-    background = find_background(ts)
+    marks = None if labels else load_markers(markers or default_markers(capture))
+    background = find_background(ts, marks=marks)
     everything = ts
     ts = drop_background(ts, background)
     if labels:
         from .actions import segment_by_gaps
         # 'seen ...' labels carry no timestamp here, so there is nothing to pair them with
         marks = segment_by_gaps(ts, [lb for lb in labels if not is_observation(lb)])
-    else:
-        marks = load_markers(markers or default_markers(capture))
     seen = observations(marks, t0)
     from .handshake import find_reopens, reopen_ids
     # the app may send its whole handshake again mid-capture (device woke up, app reconnected):

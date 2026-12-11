@@ -81,7 +81,9 @@ with their period and frame numbers. A constant "apply" packet that always follo
 not treated as background. Polls that carry a sequence number are caught too: same-shape messages
 that differ only in a byte counting up by one (plus a trailing checksum that changes with it) show up
 as e.g. `aa 10 ?? 00 ??`. Those need at least 8 copies, so a user stepping a value by one is not
-mistaken for a poll.
+mistaken for a poll. With action markers, a message that only shows up once each in several actions
+of one command, whose other actions send it with other bytes, is that command and not a poll: a
+volume the device caps at 100 sends the same bytes for 100, 110 and 128.
 
 ### Device responses
 Devices answer too: an ACK after each command, a status reply to every poll (RPM, temperature,

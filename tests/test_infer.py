@@ -165,6 +165,10 @@ def test_power_of_two_division_capped_at_the_top():
     # the cap holds above the highest captured level too; before, 144 sent 8 and 255 sent 15
     assert f.cap == 7 and [c.encode(x)[2] for x in (129, 144, 200, 255)] == [7, 7, 7, 7]
     assert f.describe() == "min(round(value * 0.0625 + -0.5), 7), sent as captured for 128→0x07"
+    # a level sent as is and capped (sidetone 0..128 sent as min(level, 100)): level >> 0. Before, no
+    # line fitted the captured levels above 100, and the byte became a lookup of the captured ones
+    xs = [128, 96, 64, 32, 16, 100, 0, 50, 8, 120, 110, 75]
+    assert _fit_linear(xs, [min(x, 100) for x in xs]) == (1, 0)
     # too few steps below the cap to claim it
     assert _fit_linear([0, 40, 100, 120, 128], [0, 1, 3, 3, 3]) != (1 / 32, -0.5)
 

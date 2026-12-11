@@ -114,3 +114,17 @@ def test_poll_cycle_of_several_queries(tmp_path):
     assert [x.source for x in p.responses] == ["background"] * 3
     bat = next(x for x in p.responses if x.query_payload.startswith("21 bb 0b"))
     assert [f.name for f in bat.fields if f.offset == 3] == ["battery"]
+
+
+def test_capped_level_repeated_at_a_steady_pace_is_not_background(tmp_path):
+    # a volume the device caps at 100: 100, 110, 120 and 128 all send the same message, one click
+    # apart. Before, those four copies were a "poll every 1.5 s" and the four actions lost their data
+    levels = (0, 20, 100, 110, 120, 128, 40, 60, 80, 90)
+    msgs = [(f"volume {v}", bytes([0x07, 0x1A, min(v, 100), 0]), ("interrupt", 4)) for v in levels]
+    cap, m = capture_from_messages(tmp_path / "cap.pcap", msgs, 0x1234, 0x5678)
+    assert len(find_background(read_transfers(cap))) == 1   # without markers it still looks like one
+    p = analyze(cap)
+    assert p.background == []
+    c = p.commands[0]
+    assert c.name == "volume" and c.fields[2].cap == 100
+    assert all(c.encode(v)[2] == min(v, 100) for v in range(256))
