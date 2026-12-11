@@ -1,6 +1,7 @@
 # Changelog
 
-## Unreleased
+## v0.7.23 (2026-12-11)
+Calibration curves for a battery read off the voltage, values moved to the next one the device knows, caps above the capture, and Logitech G933 and G535 case studies.
 - Replies: a byte is no longer named after what the app showed when the app showed values far
   apart while that byte stayed the same. The high byte of a big-endian voltage moves once per 256
   mV, and a line of one raw step per 20 or 30 percent fitted it within one, so a battery reading
