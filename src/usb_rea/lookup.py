@@ -535,6 +535,18 @@ _dev(0x1038, 0x2212, "SteelSeries Arctis 7+ PS5", ARCTIS7P)
 _dev(0x1038, 0x2216, "SteelSeries Arctis 7+ Xbox", ARCTIS7P)
 _dev(0x1038, 0x2236, "SteelSeries Arctis 7+ Destiny", ARCTIS7P)
 
+G933 = [_hsc("logitech_g633_g933_935.hpp", "sidetone, battery, lights; 20-byte HID++ long messages 11 ff <feature>"),
+        _p("usb-rea case study", DOCS + "case-studies/logitech-g933.md",
+           "ground truth: sidetone sent as the level and capped at 100, lights as two messages (strips, logo), "
+           "battery voltage as u16be and a charging bit in the reply")]
+_dev(0x046D, 0x0A5C, "Logitech G633", G933)
+_dev(0x046D, 0x0A89, "Logitech G635", G933)
+_dev(0x046D, 0x0A5B, "Logitech G933", G933)
+_dev(0x046D, 0x0A87, "Logitech G935", G933)
+_dev(0x046D, 0x0AB5, "Logitech G733", G933)
+_dev(0x046D, 0x0AFE, "Logitech G733 (variant 2)", G933)
+_dev(0x046D, 0x0B1F, "Logitech G733 (variant 3)", G933)
+
 # usb-rea case studies only
 _dev(0x33C3, 0x7788, "Jungle Leopard HD 9.16\" panel", [
     _p("usb-rea case study", DOCS + "case-studies/jungle-leopard-9.16.md",
