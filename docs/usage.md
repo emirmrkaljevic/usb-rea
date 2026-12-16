@@ -145,6 +145,12 @@ one it showed a number for, and one other value in all the rest is taken as the 
 are left out before the bytes are read, the report says so above the reply table, JSON/MCP replies
 get `absent` (offset, value, name, word), and the driver returns `None` for every named reading,
 with `"absent": "battery unavailable"`.
+Without such a byte, the word may stand for raw values past one end: HeadsetControl calls a voltage
+below the lowest calibration point unavailable. The number is then named from the other markers,
+and when every raw value seen with the word is below (or above) every one seen with a number, the
+reading gets `blank` ([lo, hi, word], the cut at the last raw value seen with a number). The report
+says where, and the driver returns `None` past it. A word among the numbers is left unexplained,
+with a note.
 A small number that no whole byte matches (`seen battery 3` for battery bars) is also looked for in
 part of a byte: the free bits beside named flags or modes (trimmed to the bits that change, so fixed
 reserved bits are skipped) or either nibble, e.g. `bits[1:4] battery`; the driver returns the number.

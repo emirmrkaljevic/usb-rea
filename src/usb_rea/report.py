@@ -387,6 +387,12 @@ def _responses(proto: Protocol) -> list[str]:
                 what = f"({span}, {kind}) = `{formula(f.scale, f.bias, f.ratio)}`"
                 if f.ratio:
                     what += " (whole numbers, the fraction dropped)"
+            if f.blank and not f.bit_width:
+                lo, hi, word = f.blank
+                what += (f"; the app showed `{word}` instead below {lo:g}, the lowest raw it showed a number for, and "
+                         "the driver returns None there" if lo is not None else
+                         f"; the app showed `{word}` instead above {hi:g}, the highest raw it showed a number for, "
+                         "and the driver returns None there")
             L += ["", f"`{f.name}` {what}, "
                   f"from {len(f.observed)} observation(s) of the vendor app's display:", "",
                   "| App showed | Marker at | Raw | Reply frame |", "|---|---|---|---|"]

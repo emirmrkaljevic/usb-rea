@@ -258,6 +258,10 @@ def parse(spec, data, sent=b""):
         raw = _get(data, off, w, end)
         if f.get("signed") and raw >= 1 << (8 * w - 1):  # two's complement (i8/i16)
             raw -= 1 << (8 * w)
+        if "blank" in f and (f["blank"][0] is not None and raw < f["blank"][0]
+                             or f["blank"][1] is not None and raw > f["blank"][1]):
+            out[f["name"]] = None  # the app shows a word here, not a number ('unavailable')
+            continue
         if kind == "const":
             out["ok"] &= raw == f["const"]
         elif kind == "echo":
@@ -488,7 +492,8 @@ def generate(proto: Protocol) -> str:
                      covers=f.covers, bit_offset=f.bit_offset, bit_width=f.bit_width,
                      signed=f.signed or None, table=f.table if f.kind == "reading" else None, frac=f.frac,
                      ratio=list(f.ratio) if f.ratio else None,
-                     curve=[list(p) for p in f.curve] if f.curve else None)
+                     curve=[list(p) for p in f.curve] if f.curve else None,
+                     blank=list(f.blank) if f.blank else None)
             fields.append({k: v for k, v in d.items() if v is not None})
         spec = dict(length=r.length, endpoint=r.endpoint, setup=setup, after=r.packet, fields=fields)
         if r.absent:  # another message when there is nothing to read (the app showed it as unavailable)

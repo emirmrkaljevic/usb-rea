@@ -41,6 +41,7 @@ class Field:
     frac: int | None = None         # named reading: byte offset + byte offset+1 / frac (tenths: 10, hundredths: 100)
     ratio: tuple[int, int] | None = None  # named reading: value = (raw - bias) * ratio[0] // ratio[1] (the app drops the fraction)
     curve: list | None = None       # named reading: (raw, shown) points; straight between them, the fraction dropped
+    blank: tuple | None = None      # named reading: (lo, hi, word) the app shows word, not a number, for raw < lo or raw > hi
     pow2: bool = False              # value: raw = 1 << round(value * scale + bias) (one bit per channel)
     select: int | None = None       # value: the byte moves with value[select] (one byte per channel)
     stride: int | None = None       #   byte = offset + stride * (value[select] - origin)
@@ -100,6 +101,10 @@ class Field:
             return f"bit {self.bit_offset}: {self.name} (1 = on)"
         if self.kind == "reading" and self.name and self.bit_width:
             return f"bits[{self.bit_offset}:{self.bit_offset + self.bit_width}] {self.name}, seen {self.limits[0]}..{self.limits[1]}"
+        if self.kind == "reading" and self.name and self.blank and not self.bit_width:
+            lo, hi, word = self.blank
+            out = replace(self, blank=None).describe()
+            return out + (f"; {word} below {lo}" if lo is not None else "") + (f"; {word} above {hi}" if hi is not None else "")
         if self.kind == "reading" and self.name and self.frac:
             return (f"{self.name} = byte {self.offset} + byte {self.offset + 1} / {self.frac}, "
                     f"seen {self.limits[0]:g}..{self.limits[1]:g}")

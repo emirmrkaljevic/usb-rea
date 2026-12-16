@@ -13,7 +13,8 @@ Every message is a 20-byte HID++ long message, 11 ff and the feature bytes, zero
 * battery: query 11 ff 05 0d. Reply bytes 4 and 5 are the voltage in millivolts (big-endian),
   byte 6 the state, 01 discharging and 03 charging. The percentage comes from the voltage through
   six points (100 at 4175 mV, 50 at 3817, 30 at 3766, 20 at 3730, 5 at 3664, 0 at 3310), straight
-  between two of them with the fraction dropped
+  between two of them with the fraction dropped. Below the lowest point (3310 mV) HeadsetControl
+  says the battery is unavailable
 The transport is not part of the reference: here each message goes out as interrupt OUT on
 endpoint 0x04, and the replies (20 bytes) come on interrupt IN endpoint 0x84.
 See docs/case-studies/logitech-g535.md.
@@ -39,6 +40,8 @@ MINUTES = (10, 3, 30, 0, 7, 1, 20, 5, 12, 2, 15, 45)
 TIMES = (0, 1, 2, 5, 10, 15, 30)
 VOLTS = tuple(range(4200, 3309, -10))
 STATE = (1, 1, 3, 1, 1, 3, 1, 1, 3, 1)
+# the discharge goes on below the lowest calibration point, where the app shows no percentage
+LOW = tuple(range(3300, 3249, -10))
 CAL = ((4175, 100), (3817, 50), (3766, 30), (3730, 20), (3664, 5), (3310, 0))
 
 
@@ -73,7 +76,8 @@ def battery(mv, state):
 def capture(path):
     """Sidetone and inactive time as labelled actions, each answered with the same bytes, while
     the app asks for the battery once a second over a slow discharge. Markers note the battery
-    percentage and whether the app said charging."""
+    percentage and whether the app said charging, and below 3310 mV that it showed the battery as
+    unavailable."""
     w = UsbmonWriter()
     t = 1_760_000_000.0
     desc = bytearray(device_descriptor())
@@ -98,6 +102,11 @@ def capture(path):
             marks.append({"label": f"seen battery {percent(mv)}%", **at})
         else:
             marks.append({"label": f"seen charging {'on' if state == 3 else 'off'}", **at})
+        t += 1.0
+    for mv in LOW:
+        w.out(t, OUT, BATTERY, xtype=1)
+        w.in_(t + 0.01, IN, battery(mv, 1))
+        marks.append({"label": "seen battery unavailable", "start": t + 0.1, "end": t + 0.1})
         t += 1.0
     w.save(path)
     Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
@@ -147,6 +156,19 @@ def test_g535_replies(proto):
     assert "between two captured values" in render(proto)
 
 
+def test_g535_battery_unavailable_below_the_curve(proto):
+    f = {x.offset: x for x in {r.query: r for r in proto.responses}["poll 1"].fields}[4]
+    # below 3310 mV the app shows no percentage. Before, those markers made 'battery' a name seen
+    # both as a number and as a word, and the battery was left unnamed
+    assert f.blank == (3310, None, "unavailable")
+    assert f.describe().endswith("; unavailable below 3310")
+    text = render(proto)
+    assert "the app showed `unavailable` instead below 3310" in text
+    assert "the highest raw seen as unavailable: 3300" in text
+    low = [o for o in proto.observations if o["value"] == "unavailable"]
+    assert len(low) == len(LOW) and all(o["matched"] == ["poll 1 bytes 4-5"] for o in low)
+
+
 def test_g535_driver(proto, tmp_path):
     path = tmp_path / "g535_driver.py"
     path.write_text(generate(proto))
@@ -175,6 +197,9 @@ def test_g535_driver(proto, tmp_path):
     assert all(got[mv] == percent(mv) for mv in VOLTS)
     off = [mv for mv in volts if got[mv] != percent(mv)]
     assert len(off) == 7 and all(abs(got[mv] - percent(mv)) == 1 for mv in off)
+    # below the lowest point the driver says None, as HeadsetControl says unavailable. Before, 0
+    replies = [battery(mv, 1) for mv in (3309, 3200, 3000, 3310)]
+    assert [d.query_poll_1()["battery"] for _ in range(4)] == [None, None, None, 0]
 
 
 def test_g535_lookup():

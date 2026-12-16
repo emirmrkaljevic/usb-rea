@@ -30,14 +30,16 @@ Every message is a 20-byte HID++ long message: `11 ff`, the feature bytes, zero 
 * Battery: the query `11 ff 05 0d`. Reply bytes 4 and 5 are the voltage in millivolts, big-endian,
   and byte 6 is the state: `01` discharging, `03` charging. The percentage comes from the voltage
   through six points (100 at 4175 mV, 50 at 3817, 30 at 3766, 20 at 3730, 5 at 3664, 0 at 3310),
-  straight between two of them with the fraction dropped.
+  straight between two of them with the fraction dropped. Below 3310 mV the battery is
+  unavailable.
 
 ## The "capture"
 
 Sidetone at thirteen levels from 0 to 128 and inactive time at twelve values (3, 7, 12, 20 and 45
 among them, which the headset does not know), each answered with the same bytes, while the app
 asks for the battery once a second. Over a slow discharge from 4200 to 3310 mV, markers note the
-battery percentage the app showed (every 10 mV) and whether it said charging.
+battery percentage the app showed (every 10 mV) and whether it said charging. The discharge goes
+on to 3250 mV, where the markers say `seen battery unavailable`.
 
 ## What usb-rea recovered
 
@@ -46,12 +48,13 @@ battery percentage the app showed (every 10 mV) and whether it said charging.
 | `sidetone` | `11 ff 04 1d` and `round(value * 0.78125 + -0.5)`, the whole part of `level * 100 / 128` |
 | `inactive time` | `11 ff 05 2d` and the value moved up to the next of 0, 1, 2, 5, 10, 15, 30 |
 | replies | both commands answered with the same bytes (byte 4 the sidetone value, the time as query byte 4) |
-| battery | a background poll, reply bytes 4 and 5 `u16be battery` through the points `3310 → 0, 3665 → 5, 3730 → 20, 3766 → 30, 3817 → 50, 4175 → 100, 4200 → 100`, byte 6 bit 1 `charging` |
+| battery | a background poll, reply bytes 4 and 5 `u16be battery` through the points `3310 → 0, 3665 → 5, 3730 → 20, 3766 → 30, 3817 → 50, 4175 → 100, 4200 → 100` and unavailable below 3310, byte 6 bit 1 `charging` |
 
 The generated driver sends exactly the bytes HeadsetControl builds for every sidetone level and
 every inactive time from 0 to 255. From the battery reply it reads the charging flag and the
 percentage the app showed for every captured voltage; for the 990 voltages from 3310 to 4299 mV it
-matches HeadsetControl for all but 7 (next to 3664 mV), which are one off.
+matches HeadsetControl for all but 7 (next to 3664 mV), which are one off. Below 3310 mV it
+returns None, as HeadsetControl says unavailable.
 
 ## What it fixed
 
@@ -66,13 +69,19 @@ matches HeadsetControl for all but 7 (next to 3664 mV), which are one off.
   percentage shown, round percentages (multiples of 10, then 5) and captured voltages are taken
   first, and a point sits in the middle of the places in its gap that work. Five of the seven
   points are the reference's own; 3665 is one off from 3664.
+* **Unavailable below the lowest point.** The `seen battery unavailable` markers made the battery a
+  name seen both as a number and as a word, and it was left unnamed; without them the driver said
+  0 for any voltage below the curve. One word where the app usually shows a number is now set
+  apart: the number is named from the other markers, and since every voltage seen as unavailable
+  (3250 to 3300) is below every voltage seen with a percentage, the reading gets that cut. The
+  driver returns None below 3310.
 
 ## Limits
 
 * Where a point lies between two captured voltages, its exact place is a guess (3665 for 3664),
   so the battery can be one off near it. Voltages captured closer together around the steps pin
-  the points down. Below 3310 mV the driver says 0; HeadsetControl says the battery is unavailable
-  there.
+  the points down. The cut for unavailable is the lowest voltage the app showed a percentage for;
+  with the capture's 10 mV steps the real one could be anywhere from 3301 to 3310.
 * The times the headset knows are the bytes the capture saw. A time it knows but the capture
   never sent (as itself or moved) is missing from the list, and the driver moves past it.
 * Byte 2 of a reply is `ff` while the headset is off; the capture only has the headset on.

@@ -84,6 +84,7 @@ when the headset is off. The points 3750 and 3850 are not needed: 3650 to 3950 i
 * The battery is only right between captured values because the capture covers the whole range
   every 25 mV, which takes in all of HeadsetControl's points. A short capture gives points that
   are exact where it was taken and straight lines elsewhere. Below 3150 mV the driver says 0;
-  HeadsetControl says the battery is unavailable there.
+  HeadsetControl says the battery is unavailable there. This capture stops at 3150 mV; markers
+  below it (`seen battery unavailable`, as in the [G535](logitech-g535.md)) would give the cut.
 * The lights label is read as 1 and 0; the breathing timing bytes (`b6 ff 0f a0 00 64`) stay
   constant because the reference never changes them.

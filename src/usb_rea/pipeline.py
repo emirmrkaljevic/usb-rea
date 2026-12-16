@@ -75,7 +75,9 @@ def analyze(capture: str | Path, markers: str | Path | None = None, device: int 
         f"{r.query} {_span(f)}" for r in proto.responses for f in r.fields
         if f.name == o["name"] and any(x[3] == o["time"] for x in f.observed)] + [
         f"{r.query} byte {r.absent['offset']} = 0x{r.absent['value']:02x}" for r in proto.responses
-        if r.absent and (r.absent["name"], r.absent["shown"]) == (o["name"], o["value"])]} for o in seen]
+        if r.absent and (r.absent["name"], r.absent["shown"]) == (o["name"], o["value"])] + [
+        f"{r.query} {_span(f)}" for r in proto.responses for f in r.fields
+        if f.name == o["name"] and f.blank and f.blank[2] == o["value"]]} for o in seen]
     return proto
 
 

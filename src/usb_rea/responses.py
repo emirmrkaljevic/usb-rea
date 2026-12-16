@@ -406,6 +406,15 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
     def order(kv):
         vals = [o["value"] for o in kv[1]]
         return 2 if any(isinstance(v, str) for v in vals) else int(set(vals) != {0.0, 1.0})
+    blanks = {}
+    for name, obs in list(by_name.items()):
+        # one word where the app usually shows a number ('seen battery unavailable'): the number is
+        # named from the other observations, and the word may mark raw values past one end
+        words = {o["value"] for o in obs if isinstance(o["value"], str)}
+        if len(words) == 1 and len(words) < len(obs) and any(not isinstance(o["value"], str) for o in obs) \
+                and len({o["value"] for o in obs} - words) > 2:
+            blanks[name] = [o for o in obs if isinstance(o["value"], str)]
+            by_name[name] = [o for o in obs if not isinstance(o["value"], str)]
     for name, obs in sorted(by_name.items(), key=order):
         tries = [[(o, r) for o in obs if (r := near(o["ts"], after))] for after in (False, True)]
         words = {isinstance(o["value"], str) for o in obs}
@@ -499,6 +508,8 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                   observed=[(o["value"], f"{r.data[off]}, {r.data[off + 1]}" if frac else _reading(r.data, c),
                              r.frame, o["time"]) for o, r in pts])
         fields = _take(fields, f, replies)
+    for name, obs in blanks.items():
+        fields = name_blank(name, obs, fields, near, notes)
     for off in sorted({f.offset for f in fields if f.bit_width and f.name}):
         rest = 0
         for a, b in zip(replies, replies[1:]):
@@ -506,6 +517,37 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
         rest &= ~_named_bits(fields, off) & 0xFF
         if rest:
             notes.append(f"byte {off}: bits other than the named ones also change (mask 0x{rest:02x}); not described")
+    return fields
+
+
+def name_blank(name: str, obs: list[dict], fields: list[Field], near, notes: list[str]) -> list[Field]:
+    """The app showed a word instead of the number (obs: 'seen battery unavailable') for raw values
+    past one end of those it showed numbers for: HeadsetControl calls a voltage below its lowest
+    calibration point unavailable. The reading gets `blank` (lo, hi, word), the cut at the last raw
+    value the app showed a number for, and the driver returns None past it. Words among the numbers
+    are left unexplained, with a note."""
+    word = obs[0]["value"]
+    f = next((x for x in fields if x.name == name and x.kind == "reading" and not x.bit_width), None)
+    if f is None or not f.observed:
+        return fields
+    c = (f.offset, f.width, f.endian, f.signed, f.frac or 0)
+    raws = [_reading(r.data, c) for o in obs if (r := near(o["ts"], False))]
+    shown = [x[1] for x in f.observed]
+    if not raws or isinstance(shown[0], str):
+        return fields
+    lo, hi = min(shown), max(shown)
+    if max(raws) < lo:
+        f.blank = (lo, None, word)
+    elif min(raws) > hi:
+        f.blank = (None, hi, word)
+    else:
+        notes.append(f"'{name}' was seen as {word} at raw values among those it was seen as a number for "
+                     f"({min(raws):g}..{max(raws):g}); not explained")
+        return fields
+    cut = f"below {lo:g} (the highest raw seen as {word}: {max(raws):g})" if f.blank[0] is not None else \
+        f"above {hi:g} (the lowest raw seen as {word}: {min(raws):g})"
+    notes.append(f"'{name}' was seen as {word} {len(raws)} times, always {cut}; the driver returns None there. "
+                 "The exact cut lies between those two values")
     return fields
 
 

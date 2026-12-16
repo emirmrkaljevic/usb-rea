@@ -11,6 +11,12 @@
   Air) before each one; the driver wrote them back to back. When the shortest pause before a later
   packet is 50 ms or more, the step gets a `wait` (in the JSON and the driver), the report notes
   it, and the driver sleeps that long before the packet.
+- Replies: a reading the app shows as a word past one end is now named, with that cut. Below its
+  lowest calibration point the G535 app calls the battery unavailable; `seen battery unavailable`
+  markers made the name one seen both as a number and as a word, and the battery was left unnamed,
+  while without them the driver said 0 there. The number is now named from the other markers, and
+  when every raw value seen with the word lies past one end of those seen with a number, the
+  reading gets `blank`, the report says where, and the driver returns None past it.
 - Replies: a reply that is another message while there is nothing to read is now set aside. A
   HID++ headset that is off answers the battery query with an error, byte 2 = `ff`, and the app
   shows the battery as unavailable. Those replies were decoded with the others, so byte 2 became a
