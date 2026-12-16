@@ -578,11 +578,13 @@ def _stream_endpoints(how: str | None, n: int, data: tuple[int, int], command: b
     return head + [data[k * 2 // m] for k in range(m)]
 
 
-def capture_from_messages(path, messages, vid: int, pid: int, noise: bool = True, seed: int = 0):
+def capture_from_messages(path, messages, vid: int, pid: int, noise: bool = True, seed: int = 0,
+                          gap: float = 0.02):
     """Write a usbmon capture from explicit host->device messages.
 
     messages: list of (label, data, how) where data is bytes or a list of bytes (multi-packet) and how is ("bulk"|"interrupt", endpoint) or
     ("control", 8-byte setup). Used to replay protocols documented by other projects.
+    gap: seconds between the packets of one multi-packet message.
     """
     rnd = random.Random(seed)
     w = UsbmonWriter()
@@ -599,9 +601,9 @@ def capture_from_messages(path, messages, vid: int, pid: int, noise: bool = True
                 w.in_(t + rnd.random() * 0.2, 0x81, bytes(8))
         for i, pkt in enumerate(data if isinstance(data, list) else [data]):  # list = multi-packet
             if how[0] == "control":
-                w.control_out(t + 0.3 + 0.02 * i, how[1], pkt)
+                w.control_out(t + 0.3 + gap * i, how[1], pkt)
             else:
-                w.out(t + 0.3 + 0.02 * i, how[1], pkt, xtype=1 if how[0] == "interrupt" else 3)
+                w.out(t + 0.3 + gap * i, how[1], pkt, xtype=1 if how[0] == "interrupt" else 3)
         t += 1.0
         marks.append({"label": label, "start": start, "end": t - 0.01})
         t += 0.5

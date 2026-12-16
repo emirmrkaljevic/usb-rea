@@ -128,3 +128,20 @@ def test_capped_level_repeated_at_a_steady_pace_is_not_background(tmp_path):
     c = p.commands[0]
     assert c.name == "volume" and c.fields[2].cap == 100
     assert all(c.encode(v)[2] == min(v, 100) for v in range(256))
+
+
+def test_fixed_first_packet_at_a_steady_pace_is_not_background(tmp_path):
+    # every lights change opens with the same packet and the app waits 200 ms before the next one.
+    # Clicked once every 1.5 s, the opening and closing packets were lone "polls" and every action
+    # lost them
+    def lights(v):
+        return [bytes([0xFF, 0x02, 0, 0]), bytes([0xFF, 0x04, v, v]), bytes([0xFF, 0x01, 0, 0])]
+    msgs = [(f"lights {v}", lights(v), ("interrupt", 4)) for v in (0, 255, 0, 255, 128)]
+    msgs += [(f"volume {v}", bytes([0x07, 0x1A, v, 0]), ("interrupt", 4)) for v in (0, 30, 60, 90)]
+    cap, m = capture_from_messages(tmp_path / "step.pcap", msgs, 0x1234, 0x5678, gap=0.2)
+    assert len(find_background(read_transfers(cap))) == 2   # without markers, first and last look like polls
+    p = analyze(cap)
+    assert p.background == []
+    c = {x.name: x for x in p.commands}
+    assert len(c["lights"].steps) == 2
+    assert all(c["lights"].encode_all(v) == lights(v) for v in (0, 7, 200, 255))

@@ -134,6 +134,29 @@ def _command_value(ts: list[Transfer], outs: list[Transfer], acts: list[Action])
                for a in rest for t in outs)
 
 
+def _command_step(ts: list[Transfer], outs: list[Transfer], acts: list[Action]) -> bool:
+    """The copies are one fixed step of a command that sends several messages, not a poll: every
+    action of one name has exactly one copy, at the same place among the messages it sends, and
+    sends other messages too; no copy falls outside those actions. An app that sends a fixed
+    message before each lighting change looks like a lone poll when the clicks fall at a steady
+    pace and it waits a while before the next message."""
+    mine = []
+    for t in ts:
+        a = next((a for a in acts if a.start <= t.ts <= a.end), None)
+        if a is None or any(a is b for b in mine):
+            return False
+        mine.append(a)
+    if len({a.name for a in mine}) != 1 or len(mine) != sum(a.name == mine[0].name for a in acts):
+        return False
+    places = set()
+    for a, t in zip(mine, ts):
+        sent = [o for o in outs if a.start <= o.ts <= a.end]
+        if len(sent) < 2:
+            return False
+        places.add(next(i for i, o in enumerate(sent) if o is t))
+    return len(places) == 1
+
+
 def find_background(transfers: list[Transfer], min_count: int = 4, marks: list[dict] | None = None) -> list[dict]:
     """Host->device messages the vendor app sends on its own (status polls, keep-alives).
 
@@ -145,7 +168,8 @@ def find_background(transfers: list[Transfer], min_count: int = 4, marks: list[d
     byte counting up by one (plus, optionally, a trailing checksum byte). Because a user could step
     a value by one at a steady pace, these need at least 2 * min_count (and 8) copies.
     With `marks`, a message repeated in several actions of one command whose other actions send it
-    with other bytes is that command (a capped level), not background.
+    with other bytes is that command (a capped level), not background, and so is a message sent
+    once, at the same step, in every action of one name that sends several messages.
     Returns one dict per payload: key, data, mask (positions that vary), count, period (s), frames.
     """
     outs = sorted((t for t in transfers if t.is_out and t.data), key=lambda t: t.ts)
@@ -166,7 +190,7 @@ def find_background(transfers: list[Transfer], min_count: int = 4, marks: list[d
             continue
         period = rhythms[(key, data)]
         period = period and _periodic(ts, outs, cycle((key, data), period))
-        if period is None or (acts and _command_value(ts, outs, acts)):
+        if period is None or (acts and (_command_value(ts, outs, acts) or _command_step(ts, outs, acts))):
             continue
         claimed |= {id(t) for t in ts}
         found.append({"key": key, "data": data, "mask": [], "count": len(ts), "period": round(period, 3),
