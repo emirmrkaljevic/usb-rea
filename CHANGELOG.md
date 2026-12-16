@@ -11,6 +11,9 @@
   Air) before each one; the driver wrote them back to back. When the shortest pause before a later
   packet is 50 ms or more, the step gets a `wait` (in the JSON and the driver), the report notes
   it, and the driver sleeps that long before the packet.
+- Case study: ROCCAT Elo 7.1 Air (1e7d:3a37), written from HeadsetControl. Inactive time as
+  big-endian seconds and lights as four reports 75 ms apart; both fixes above came from it. Lookup:
+  322 known IDs.
 
 ## v0.7.23 (2026-12-11)
 Calibration curves for a battery read off the voltage, values moved to the next one the device knows, caps above the capture, and Logitech G933 and G535 case studies.

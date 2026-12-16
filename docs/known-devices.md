@@ -27,7 +27,7 @@ usb-rea lookup capture.pcapng    # every device whose descriptor is in the captu
 The MCP tool is `lookup_device`.
 
 
-The table currently has **321** USB IDs.
+The table currently has **322** USB IDs.
 
 ## liquidctl
 
@@ -363,7 +363,7 @@ A curated set of Razer mice and keyboards from the [OpenRazer](https://github.co
 
 ## HeadsetControl (curated)
 
-The headset IDs from [HeadsetControl](https://github.com/Sapd/HeadsetControl) that have a usb-rea case study (Logitech G535, G633, G635, G733, G933 and G935, SteelSeries Arctis 7 and Pro, SteelSeries Arctis 7+, SteelSeries Arctis 9, SteelSeries Arctis Nova 7, Corsair Void Wireless, HyperX Cloud Alpha Wireless). HeadsetControl supports many more headsets (SteelSeries, Logitech, Corsair, HyperX and others); its README lists them.
+The headset IDs from [HeadsetControl](https://github.com/Sapd/HeadsetControl) that have a usb-rea case study (Logitech G535, G633, G635, G733, G933 and G935, SteelSeries Arctis 7 and Pro, SteelSeries Arctis 7+, SteelSeries Arctis 9, SteelSeries Arctis Nova 7, Corsair Void Wireless, HyperX Cloud Alpha Wireless, ROCCAT Elo 7.1 Air). HeadsetControl supports many more headsets (SteelSeries, Logitech, Corsair, HyperX and others); its README lists them.
 
 | VID:PID | Device | Projects | Limits |
 | --- | --- | --- | --- |
@@ -388,6 +388,7 @@ The headset IDs from [HeadsetControl](https://github.com/Sapd/HeadsetControl) th
 | `1038:2236` | SteelSeries Arctis 7+ Destiny | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/steelseries_arctis_7_plus.hpp) (sidetone, battery, chatmix, inactive time, equalizer, equalizer presets; 64-byte HID reports 00 <command>, each setting followed by the save packet 00 09), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/steelseries-arctis-7-plus.md) (ground truth: sidetone as four threshold steps, equalizer in half steps as 0x18 + 2 * gain, presets as lookups, battery in steps of 25 %, charging flag and chatmix in the status reply) |  |
 | `1038:227e` | SteelSeries Arctis Nova 7 Wireless Gen 2 | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/steelseries_arctis_nova_7.hpp) (sidetone, battery, chatmix, inactive time, equalizer, mic volume, mic LED, volume limiter, Bluetooth settings; 64-byte HID reports 00 <command>), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/steelseries-arctis-nova-7.md) (ground truth: sidetone and mic volume as level // 32 and level // 16 capped at the top step, ten-band equalizer as 20 + gain, battery, game and chat volume in the status reply) |  |
 | `1b1c:1b27` | Corsair Void Wireless | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/corsair_void_rich.hpp) (sidetone, battery, lights, notification sound; 64-byte HID feature report for sidetone), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/corsair-void.md) (ground truth: sidetone 0-128 to 200-255 integer map, inverted lights, battery in bits 0-6 with a microphone-up flag in bit 7) |  |
+| `1e7d:3a37` | ROCCAT Elo 7.1 Air | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/roccat_elo_7_1_air.hpp) (lights, inactive time; 64-byte HID reports, 75 ms apart), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/roccat-elo-7.1-air.md) (ground truth: inactive time as u16be seconds (minutes * 60), lights as four reports in a row with a 75 ms pause before each later one) |  |
 
 ## usb-rea case studies only
 

@@ -39,6 +39,7 @@ VENDORS = {
     0x1B1C: "Corsair",
     0x1D6B: "Linux Foundation",
     0x1E71: "NZXT",
+    0x1E7D: "ROCCAT",
     0x1532: "Razer USA, Ltd",
     0x2433: "Asetek",
     0x2516: "Cooler Master",
@@ -551,6 +552,12 @@ _dev(0x046D, 0x0AC4, "Logitech G535", [
     _p("usb-rea case study", DOCS + "case-studies/logitech-g535.md",
        "ground truth: sidetone as level * 100 // 128, inactive time moved up to the next of 0, 1, 2, 5, 10, "
        "15 or 30 minutes, battery read off the u16be voltage through calibration points and a charging bit in the reply")])
+
+_dev(0x1E7D, 0x3A37, "ROCCAT Elo 7.1 Air", [
+    _hsc("roccat_elo_7_1_air.hpp", "lights, inactive time; 64-byte HID reports, 75 ms apart"),
+    _p("usb-rea case study", DOCS + "case-studies/roccat-elo-7.1-air.md",
+       "ground truth: inactive time as u16be seconds (minutes * 60), lights as four reports in a row "
+       "with a 75 ms pause before each later one")])
 
 # usb-rea case studies only
 _dev(0x33C3, 0x7788, "Jungle Leopard HD 9.16\" panel", [

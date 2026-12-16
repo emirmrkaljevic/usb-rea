@@ -122,6 +122,14 @@ matches HeadsetControl for every time. The battery is read off the voltage throu
 points that now may lie between captured voltages, as four of the app's points do; the driver is
 one off for 7 of 990 voltages and right for the rest.
 
+## [ROCCAT Elo 7.1 Air (1e7d:3a37)](roccat-elo-7.1-air.md)
+
+Packets were written from HeadsetControl's Elo 7.1 Air device class. usb-rea recovered the
+inactive time as seconds (`minutes * 60`, big-endian) and the lights as four reports in a row.
+The first lights report, the same every time and followed by a 75 ms pause, was taken for a
+background poll and is now kept as a step of the command; the driver, which wrote the reports
+back to back, now waits as long as the app did before each later one.
+
 ## [ASUS TUF Gaming LC III LCD (0b05:1c7b)](asus-tuf-lc3.md)
 
 A real Windows USBPcap capture, shared by the owner in liquidctl#936 and kept as a trimmed
