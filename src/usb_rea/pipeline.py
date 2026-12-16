@@ -73,7 +73,9 @@ def analyze(capture: str | Path, markers: str | Path | None = None, device: int 
     proto.handshake = find_handshake(everything, background, marks, proto.commands, t0, reopens)
     proto.observations = [{k: o[k] for k in ("label", "time", "name", "value")} | {"matched": [
         f"{r.query} {_span(f)}" for r in proto.responses for f in r.fields
-        if f.name == o["name"] and any(x[3] == o["time"] for x in f.observed)]} for o in seen]
+        if f.name == o["name"] and any(x[3] == o["time"] for x in f.observed)] + [
+        f"{r.query} byte {r.absent['offset']} = 0x{r.absent['value']:02x}" for r in proto.responses
+        if r.absent and (r.absent["name"], r.absent["shown"]) == (o["name"], o["value"])]} for o in seen]
     return proto
 
 

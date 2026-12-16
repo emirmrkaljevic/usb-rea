@@ -319,11 +319,17 @@ def _reply_head(r) -> list[str]:
                  + (f" (packet {r.packet + 1} of the transaction)" if r.packet else ""))
     else:
         L.append(f"- Query: {_chan(r.query_endpoint, r.query_xfer_type, r.query_setup)}")
-    return L + [f"- Reply: {_chan(r.endpoint, r.xfer_type)}, {r.length} bytes, typically {r.latency_ms:g} ms after the query",
-                f"- Answered: {r.answered} of {r.queries} queries",
-                f"- Explained: {r.explained} of {r.length} bytes"
-                + ("" if r.explained == r.length else " (the rest are readings)"),
-                "", "| Byte | Role | Encoding |", "|---|---|---|"]
+    L += [f"- Reply: {_chan(r.endpoint, r.xfer_type)}, {r.length} bytes, typically {r.latency_ms:g} ms after the query",
+          f"- Answered: {r.answered} of {r.queries} queries",
+          f"- Explained: {r.explained} of {r.length} bytes"
+          + ("" if r.explained == r.length else " (the rest are readings)")]
+    if r.absent:
+        a = r.absent
+        L.append(f"- Byte {a['offset']} = `0x{a['value']:02x}`: another message ({a['count']} replies, frames "
+                 f"{', '.join(map(str, a['frames']))}), sent while the app showed `{a['name']} {a['shown']}`. "
+                 "The table below is read from the other replies; for this one the driver returns None for "
+                 "every named reading")
+    return L + ["", "| Byte | Role | Encoding |", "|---|---|---|"]
 
 
 def _responses(proto: Protocol) -> list[str]:

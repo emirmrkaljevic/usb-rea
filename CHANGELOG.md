@@ -11,6 +11,13 @@
   Air) before each one; the driver wrote them back to back. When the shortest pause before a later
   packet is 50 ms or more, the step gets a `wait` (in the JSON and the driver), the report notes
   it, and the driver sleeps that long before the packet.
+- Replies: a reply that is another message while there is nothing to read is now set aside. A
+  HID++ headset that is off answers the battery query with an error, byte 2 = `ff`, and the app
+  shows the battery as unavailable. Those replies were decoded with the others, so byte 2 became a
+  reading and the G933 battery was left unnamed. A word the app showed where it usually shows a
+  number (`seen battery unavailable`) now points to the byte that marks such replies; they are left
+  out before the bytes are read, the reply gets `absent`, the report notes it, and the driver
+  returns None for the named readings.
 - Case study: ROCCAT Elo 7.1 Air (1e7d:3a37), written from HeadsetControl. Inactive time as
   big-endian seconds and lights as four reports 75 ms apart; both fixes above came from it. Lookup:
   322 known IDs.

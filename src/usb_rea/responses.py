@@ -56,6 +56,8 @@ class Response:
     request: Command | None = None  # how to send the query again (background polls)
     notes: list[str] = field(default_factory=list)
     period_ms: float | None = None  # status reports: typical time between two reports
+    absent: dict | None = None    # replies with byte `offset` = `value` are another message: the app
+                                  # showed `name` as `shown` (headset off), set aside before decoding
 
     @property
     def explained(self) -> int:
@@ -214,6 +216,50 @@ def _pattern(datas: list[bytes]) -> str:
     return " ".join(f"{datas[0][i]:02x}" if len({d[i] for d in datas}) == 1 else "??" for i in range(n))
 
 
+def _near(replies: list[Transfer], ts: float, after: bool, rts: list[float] | None = None) -> Transfer | None:
+    """The reply the app was showing at ts: the last one before it (or the first one after it, when
+    `after`), falling back to the other side, within SEEN_WINDOW. rts: the replies' times."""
+    rts = rts if rts is not None else [r.ts for r in replies]
+    i = bisect_left(rts, ts)
+    a = replies[i] if i < len(replies) and rts[i] - ts <= SEEN_WINDOW else None
+    b = replies[i - 1] if i and ts - rts[i - 1] <= SEEN_WINDOW else None
+    return (a or b) if after else (b or a)
+
+
+def find_absent(replies: list[Transfer], seen: list[dict]) -> dict | None:
+    """A reply that is another message, sent when there is nothing to read: a headset that is off
+    answers a battery query with an error ('11 ff ff ...', byte 2 = ff) and the app shows the battery
+    as unavailable. Found from a name seen both as numbers and as one word ('seen battery 40',
+    'seen battery unavailable'): a byte that holds one value in every reply the app showed the word
+    for (2+ of them), never in a reply it showed a number for, and only one other value in all the
+    other replies. The first such byte is taken."""
+    by_name = defaultdict(list)
+    for o in seen:
+        by_name[o["name"]].append(o)
+    rts = [r.ts for r in replies]
+    for name, obs in by_name.items():
+        words = {o["value"] for o in obs if isinstance(o["value"], str)}
+        nums = [o for o in obs if not isinstance(o["value"], str)]
+        if len(words) != 1 or not nums:
+            continue
+        word = words.pop()
+        for after in (False, True):
+            gone = [r for o in obs if o["value"] == word and (r := _near(replies, o["ts"], after, rts))]
+            shown = [r for o in nums if (r := _near(replies, o["ts"], after, rts))]
+            if len({r.frame for r in gone}) < 2 or not shown:
+                continue
+            n = min(len(r.data) for r in replies)
+            for off in range(n):
+                v = gone[0].data[off]
+                rest = {r.data[off] for r in replies if r.data[off] != v}
+                if all(r.data[off] == v for r in gone) and len(rest) == 1 \
+                        and all(r.data[off] != v for r in shown):
+                    hit = [r for r in replies if r.data[off] == v]
+                    return dict(offset=off, value=v, name=name, shown=word, count=len(hit),
+                                frames=[r.frame for r in hit][:8])
+    return None
+
+
 def decode(name: str, source: str, pairs: list, shape: tuple, latency: float,
            labels: dict[int, str] | None = None, packet: int = 0, driven: set[int] = frozenset(),
            seen: list[dict] = ()) -> Response:
@@ -222,6 +268,11 @@ def decode(name: str, source: str, pairs: list, shape: tuple, latency: float,
     seen: observations ('seen rpm 1180' markers, see actions.observations) used to name readings."""
     labels = labels or {}
     got = sorted([(q, r) for q, r in pairs if r is not None], key=lambda p: p[1].frame)
+    absent = find_absent([r for _, r in got], seen) if seen else None
+    if absent:
+        # decode the replies that carry the readings; the other message only says there are none
+        got = [(q, r) for q, r in got if r.data[absent["offset"]] != absent["value"]]
+        seen = [o for o in seen if not (o["name"] == absent["name"] and o["value"] == absent["shown"])]
     q0 = got[0][0]
     length = shape[2]
     notes: list[str] = []
@@ -309,13 +360,18 @@ def decode(name: str, source: str, pairs: list, shape: tuple, latency: float,
                          "and the other jumps")
     if len(got) < 3:
         notes.append("fewer than 3 replies: record more to raise confidence")
-    missing = len(pairs) - len(got)
+    missing = len(pairs) - len(got) - (absent["count"] if absent else 0)
     if missing:
         notes.append(f"{missing} of {len(pairs)} queries got no reply of this shape within {WINDOW:g} s")
     samples = [(labels.get(q.frame, ""), q.frame, r.data.hex(" "), r.frame) for q, r in got[:20]]
     payload = _pattern(qdatas) if qdatas and qlen else ""
+    if absent:
+        notes.append(f"{absent['count']} replies with byte {absent['offset']} = 0x{absent['value']:02x} are another "
+                     f"message, sent while the app showed {absent['name']} {absent['shown']}; they are left out of "
+                     "the table, and the driver returns None for every named reading when it gets one")
     return Response(name, source, q0.endpoint, q0.xfer_type, q0.setup, payload, shape[0], shape[1], length,
-                    fields, len(got), len(pairs), round(latency * 1000, 1), samples, packet, None, notes)
+                    fields, len(got) + (absent["count"] if absent else 0), len(pairs), round(latency * 1000, 1),
+                    samples, packet, None, notes, absent=absent)
 
 
 def _tol(v: float) -> float:
@@ -341,10 +397,7 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
     rts = [r.ts for r in replies]
 
     def near(ts, after):
-        i = bisect_left(rts, ts)
-        a = replies[i] if i < len(replies) and rts[i] - ts <= SEEN_WINDOW else None
-        b = replies[i - 1] if i and ts - rts[i - 1] <= SEEN_WINDOW else None
-        return (a or b) if after else (b or a)
+        return _near(replies, ts, after, rts)
 
     by_name = defaultdict(list)
     for o in seen:

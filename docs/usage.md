@@ -138,6 +138,13 @@ The report lists the map (`mode: 0x00 = silent, 0x02 = turbo`) with its evidence
 it as `table`, and the driver returns the word, or the raw number for a value never seen:
 `{"mode": "turbo", …}`. When the app shows a negative number (`seen temp -5`), 8- and 16-bit readings
 whose top bit gets set are also tried as signed (`i8`, `i16le`/`i16be`).
+When the app shows a word where it usually shows a number (`seen battery unavailable` while the
+headset is off), the reply may be another message: a HID++ headset answers with an error, byte 2 =
+`ff`. A byte that holds one value in every reply the app showed the word for (2+ of them), never in
+one it showed a number for, and one other value in all the rest is taken as the sign: those replies
+are left out before the bytes are read, the report says so above the reply table, JSON/MCP replies
+get `absent` (offset, value, name, word), and the driver returns `None` for every named reading,
+with `"absent": "battery unavailable"`.
 A small number that no whole byte matches (`seen battery 3` for battery bars) is also looked for in
 part of a byte: the free bits beside named flags or modes (trimmed to the bits that change, so fixed
 reserved bits are skipped) or either nibble, e.g. `bits[1:4] battery`; the driver returns the number.

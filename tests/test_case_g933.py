@@ -10,6 +10,9 @@ zero padded:
   strips (zone 1), then for the logo (zone 0); mode 2 is breathing (on), 0 is off
 * battery: query 11 ff 08 0a. Reply bytes 4 and 5 are the battery voltage in millivolts
   (big-endian), byte 6 the state, 01 discharging and 03 charging
+* a reply with byte 2 = ff is the HID++ error message: the headset is off and the app shows the
+  battery as unavailable. The other bytes of that message are not in the reference; here they are
+  11 ff ff 08 0a and zeros (the feature and function of the query after the ff)
 The app's battery percentage comes from the voltage through HeadsetControl's G633 calibration points.
 The transport is not part of the reference: here each message goes out as interrupt OUT on
 endpoint 0x04, and the battery reply (20 bytes) comes on interrupt IN endpoint 0x84.
@@ -69,9 +72,15 @@ def battery(mv, state):
     return hidpp(0x08, 0x0A, mv >> 8, mv & 0xFF, state)
 
 
+OFFLINE = hidpp(0xFF, 0x08, 0x0A)
+# the headset is switched off for a while: polls 30 to 37 get the error message
+OFF = range(30, 38)
+
+
 def capture(path):
     """Sidetone and lights as labelled actions while the app asks for the battery once a second.
-    Markers note the voltage and whether the app said charging."""
+    Markers note the voltage and whether the app said charging, and while the headset is off that
+    the app showed the battery as unavailable."""
     w = UsbmonWriter()
     t = 1_760_000_000.0
     desc = bytearray(device_descriptor())
@@ -87,11 +96,17 @@ def capture(path):
             w.out(t + 0.1 + 0.002 * i, OUT, pkt, xtype=1)
         t += 1.0
     t = 1_760_000_000.0 + 0.5 + 0.6
-    for k in range(2 * len(VOLTS)):
-        mv, state = VOLTS[k // 2], STATE[(k // 2) % len(STATE)]
+    for k in range(2 * len(VOLTS) + len(OFF)):
         w.out(t, OUT, BATTERY, xtype=1)
-        w.in_(t + 0.01, IN, battery(mv, state))
         at = {"start": t + 0.1, "end": t + 0.1}
+        if k in OFF:
+            w.in_(t + 0.01, IN, OFFLINE)
+            marks.append({"label": "seen battery unavailable", **at})
+            t += 1.0
+            continue
+        k -= len(OFF) * (k > OFF[-1])
+        mv, state = VOLTS[k // 2], STATE[(k // 2) % len(STATE)]
+        w.in_(t + 0.01, IN, battery(mv, state))
         if k % 2 == 0:
             marks.append({"label": f"seen battery {percent(mv)}%", **at})
         else:
@@ -149,6 +164,19 @@ def test_g933_battery_reply(proto):
     assert all(o["matched"] for o in proto.observations)
 
 
+def test_g933_headset_off(proto):
+    r = proto.responses[0]
+    # while the headset is off the battery query gets the HID++ error message (byte 2 = ff). Before,
+    # those eight replies were decoded with the others: byte 2 became a reading, the voltage bytes
+    # jumped, and the battery was left unnamed
+    assert r.absent and (r.absent["offset"], r.absent["value"], r.absent["count"]) == (2, 0xFF, len(OFF))
+    assert r.absent["shown"] == "unavailable" and r.answered == r.queries
+    assert {x.offset: x for x in r.fields}[2].kind == "const"
+    off = [o for o in proto.observations if o["value"] == "unavailable"]
+    assert len(off) == len(OFF) and all(o["matched"] == ["poll 1 byte 2 = 0xff"] for o in off)
+    assert "Byte 2 = `0xff`: another message (8 replies" in render(proto)
+
+
 def test_g933_driver(proto, tmp_path):
     path = tmp_path / "g933_driver.py"
     path.write_text(generate(proto))
@@ -173,6 +201,11 @@ def test_g933_driver(proto, tmp_path):
     volts = range(3150, 4300)
     replies = [battery(mv, 1) for mv in volts]
     assert [d.query_poll_1()["battery"] for _ in volts] == [percent(mv) for mv in volts]
+    # the headset is off: no battery, no charging flag
+    replies = [OFFLINE, battery(4100, 3)]
+    off, back = d.query_poll_1(), d.query_poll_1()
+    assert off["ok"] and (off["battery"], off["charging"], off["absent"]) == (None, None, "battery unavailable")
+    assert (back["battery"], back["charging"]) == (100, True) and "absent" not in back
 
 
 def test_g933_lookup():

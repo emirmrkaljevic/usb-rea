@@ -248,6 +248,11 @@ def parse(spec, data, sent=b""):
     if len(data) < spec["length"]:
         out.update(ok=False, error=f"expected {spec['length']} bytes, got {len(data)}")
         return out
+    gone = spec.get("absent")
+    if gone and data[gone["offset"]] == gone["value"]:  # nothing to read: the app showed it as unavailable
+        out["absent"] = gone["shown"]
+        out.update(dict.fromkeys(gone["names"]))
+        return out
     for f in spec["fields"]:
         kind, off, w, end = f["kind"], f["offset"], f["width"], f["endian"]
         raw = _get(data, off, w, end)
@@ -423,7 +428,7 @@ QUERY = '''
 
 def _field(name: str) -> str:
     """Key of a named reading in parse() output."""
-    return _ident(name) + ("_value" if _ident(name) in ("raw", "ok", "error", "checksum_ok") else "")
+    return _ident(name) + ("_value" if _ident(name) in ("raw", "ok", "error", "checksum_ok", "absent") else "")
 
 
 def _ident(name: str) -> str:
@@ -486,6 +491,10 @@ def generate(proto: Protocol) -> str:
                      curve=[list(p) for p in f.curve] if f.curve else None)
             fields.append({k: v for k, v in d.items() if v is not None})
         spec = dict(length=r.length, endpoint=r.endpoint, setup=setup, after=r.packet, fields=fields)
+        if r.absent:  # another message when there is nothing to read (the app showed it as unavailable)
+            spec["absent"] = dict(offset=r.absent["offset"], value=r.absent["value"],
+                                  shown=f"{r.absent['name']} {r.absent['shown']}",
+                                  names=[_field(f.name) for f in r.fields if f.name])
         if r.source == "report":
             spec["report"] = True
         return spec
