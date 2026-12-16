@@ -229,6 +229,7 @@ class Command:
     requires: list | None = None   # states this command was only sent in (states.py)
     switch: dict | None = None     # a state the app switched to inside this action and back (states.py)
     skip_zero: bool = False        # follow-up packet the app did not send when the value was 0
+    wait: float | None = None      # follow-up packet: the app always paused this long (s) before it
 
     @property
     def arity(self) -> int:
@@ -512,6 +513,7 @@ def infer(actions: list[Action], vid: int | None = None, pid: int | None = None)
             steps.append(_infer_command(name if j == 0 else f"{name} [packet {j + 1}]", sub, length,
                                         notes if j == 0 else [], counters.get(key, {})))
         _cross_packet_checksums(steps, [[t.data for t in ms] for _, ms in ok])
+        _waits(steps, ok + short)
         cut = min((len(ms) for _, ms in short), default=len(shape))
         for c in steps[cut:]:
             c.skip_zero = True
@@ -522,11 +524,28 @@ def infer(actions: list[Action], vid: int | None = None, pid: int | None = None)
             head.notes.append(f"for 0 the app sent only {sent} of {len(shape)}; the driver does the same")
         if head.steps:
             head.notes.append(f"multi-packet transaction: {len(shape)} packets per action, sent in this order")
+            waits = sorted({c.wait for c in head.steps if c.wait})
+            if waits:
+                head.notes.append("the app always paused at least " + " / ".join(f"{w * 1000:g} ms" for w in waits)
+                                  + " before a later packet; the driver waits as long")
             head.confidence = round(min(c.confidence for c in steps), 2)
         commands.append(head)
 
     mark_command_ids(commands)
     return Protocol(vid, pid, commands, unmatched)
+
+
+MIN_WAIT = 0.05   # a shorter pause is just how fast the app writes (a few USB polling intervals)
+
+
+def _waits(steps: list[Command], items: list) -> None:
+    """A device that needs time between the packets of one action (it drops a packet sent right after
+    another): the app always pauses before a packet. The shortest pause seen before each later packet,
+    when it is at least MIN_WAIT, is kept so the driver waits as long."""
+    for j, c in enumerate(steps[1:], 1):
+        gaps = [ms[j].ts - ms[j - 1].ts for _, ms in items if len(ms) > j]
+        if len(gaps) >= 2 and min(gaps) >= MIN_WAIT:
+            c.wait = round(min(gaps), 3)
 
 
 def _trailers(actions: list[Action], bg: set) -> set:

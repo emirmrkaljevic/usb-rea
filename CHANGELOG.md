@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+- Background polls: a fixed packet that opens (or closes) every action of one command is no
+  longer taken for a poll. A lights change that sends the same first packet each time and then
+  waits before the next one looked like a lone poll when the clicks fell at a steady pace, and
+  every action lost it. A message sent once in every action of one name, at the same place among
+  several, and never outside those actions, is now a step of that command.
+- Drivers: a pause the app always leaves between the packets of one action is now kept. Some
+  devices drop a packet sent right after another, and the app waits (75 ms for the ROCCAT Elo 7.1
+  Air) before each one; the driver wrote them back to back. When the shortest pause before a later
+  packet is 50 ms or more, the step gets a `wait` (in the JSON and the driver), the report notes
+  it, and the driver sleeps that long before the packet.
+
 ## v0.7.23 (2026-12-11)
 Calibration curves for a battery read off the voltage, values moved to the next one the device knows, caps above the capture, and Logitech G933 and G535 case studies.
 - Replies: a byte is no longer named after what the app showed when the app showed values far

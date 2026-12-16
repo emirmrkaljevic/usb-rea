@@ -99,3 +99,33 @@ def test_zero_sends_only_the_first_packet(tmp_path):
     d.set_volume(0)
     d.set_volume(42)
     assert sent == volume(0) + volume(42)
+
+
+def test_pause_between_packets_is_kept(tmp_path):
+    # a device that drops a packet sent right after another: the app always waits 100 ms in between.
+    # Before, the driver wrote the packets back to back
+    msgs = [(" ".join([a[0], *map(str, a[1:])]), lcd(*a), EP) for a in ACTIONS]
+    cap, _ = capture_from_messages(tmp_path / "slow.pcap", msgs, 0x1234, 0x5678, gap=0.1)
+    p = analyze(cap)
+    c = {c.name: c for c in p.commands}
+    assert [x.wait for x in c["color"].steps] == [0.1, 0.1] and c["color"].wait is None
+    assert "the app always paused at least 100 ms before a later packet" in render(p, str(cap))
+    path = tmp_path / "slow_drv.py"
+    path.write_text(generate(p))
+    spec = importlib.util.spec_from_file_location("slow_drv", path)
+    drv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(drv)
+    sent = []
+    fake = mock.MagicMock()
+    fake.__iter__.return_value = []
+    fake.write.side_effect = lambda ep, data: sent.append(("write", bytes(data))) or len(data)
+    with mock.patch.object(drv.time, "sleep", side_effect=lambda s: sent.append(("sleep", s))):
+        drv.Device(fake).set_color(10, 20, 30)
+    a, b, c3 = lcd("color", 10, 20, 30)
+    assert sent == [("write", a), ("sleep", 0.1), ("write", b), ("sleep", 0.1), ("write", c3)]
+
+
+def test_packets_written_back_to_back_get_no_pause(tmp_path):
+    p, cap = capture(tmp_path)   # 20 ms apart: just how fast the app writes
+    assert all(x.wait is None for c in p.commands for x in c.steps)
+    assert "paused" not in render(p, str(cap)) and "'wait'" not in generate(p)
