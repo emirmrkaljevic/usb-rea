@@ -11,6 +11,12 @@
   Air) before each one; the driver wrote them back to back. When the shortest pause before a later
   packet is 50 ms or more, the step gets a `wait` (in the JSON and the driver), the report notes
   it, and the driver sleeps that long before the packet.
+- Replies: a reading the app holds at its ends is now named, with the clamp. The Arctis 9 app maps
+  battery bytes `0x64` to `0x9a` to 0 to 100 and shows 100 above and 0 below; no line went through
+  those, so the battery was left unnamed, and without them the driver read `0xa0` as 111. When
+  nothing fits, the observations at an end value are set apart where the app may have held it, a
+  fit on the rest is taken when it explains them, and the reading gets `clamp`; the report says
+  `held within 0..100` and the driver holds the value the same way.
 - Replies: a reading the app shows as a word past one end is now named, with that cut. Below its
   lowest calibration point the G535 app calls the battery unavailable; `seen battery unavailable`
   markers made the name one seen both as a number and as a word, and the battery was left unnamed,

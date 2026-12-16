@@ -446,47 +446,63 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                       if all(r.data[o + 1] < k for r in replies) and len({r.data[o + 1] for r in replies}) > 1]
         # a value shown with decimals ('seen temp 41.5') is often sent as tenths, hundredths or thousandths
         scales = (1.0,) + ((10.0, 100.0, 1000.0) if decimals else ())
-        exact, fitted, split = [], [], []
-        for c in cands:
-            off, w, end, sg, frac = c
-            xy = [([o["value"] for o, _ in pts], [_reading(r.data, c) for _, r in pts], pts) for pts in tries]
-            if frac:
-                # must match what the app showed to its last digit
-                ok = [pts for xs, ys, pts in xy if len(pts) >= 2 and all(abs(y - x) <= 0.5 / frac + 1e-9 for x, y in zip(xs, ys))]
-                if ok:
-                    split.append((off, w, end, sg, 1.0, 0.0, ok[0], frac, None))
-                continue
-            same = sorted((sum(abs(y - x * k) for x, y in zip(xs, ys)) / k, k, i, pts)
-                          for k in scales for i, (xs, ys, pts) in enumerate(xy)
-                          if len(pts) >= 2 and all(abs(y - x * k) <= _tol(x * k) for x, y in zip(xs, ys)))
-            # a line through raw values of only two kinds is a threshold, not a reading: a 0/1 charging
-            # flag splits the battery levels shown at some point, and a rounded line can always put
-            # the split there. A fitted reading needs three or more different raw values
-            # nor can a byte be the reading when the app showed values far apart while it held one raw
-            # value: the high byte of a 16-bit voltage stays 0x0e while the battery shown goes from
-            # 20 to 55, and a line of one raw step per 33 percent fitted it
-            fits = [(*fit, pts) for xs, ys, pts in xy
-                    if len(pts) >= 3 and len(set(ys)) >= 3 and _one_value_each(xs, ys)
-                    and (fit := _fit_linear(xs, ys)) not in (None, (1.0, 0.0))]
-            # the app may drop the fraction instead of rounding (map() in C: raw * 100 // 19). When a
-            # rounded line is only within one of what the app showed, a whole-number division that
-            # gives every shown value exactly is the better answer
-            floors = [(fl, pts) for xs, ys, pts in xy
-                      if not sg and len(pts) >= 5 and all(x == int(x) for x in xs)
-                      and (fl := _fit_floor(ys, [int(x) for x in xs]))]
-            rounds = [f for f in fits if floors and f[0] and all(round((y - f[1]) / f[0]) == x
-                                             for x, y in zip([o["value"] for o, _ in f[2]],
-                                                             [_reading(r.data, c) for _, r in f[2]]))]
-            if same:
-                exact.append((off, w, end, sg, same[0][1], 0.0, same[0][3], 0, None))  # the closer pairing and scale
-            elif floors and not rounds:
-                (x0, n, d), pts = floors[0]
-                fitted.append((off, w, end, sg, d / n, float(x0), pts, 0, (n, d)))
-            elif fits:
-                fitted.append((off, w, end, sg, *fits[0], 0, None))
-        # a split decimal that matches every digit beats a whole byte that is only within one unit
-        hits = split[:1] if len(split) == 1 or len({h[7] for h in split}) == len(split) else split
-        hits = hits or exact or fitted
+
+        def find(tries, trim=None):
+            """Readings that fit the observations; with trim, each byte is also tried with the app
+            holding its top (or bottom) value: see _clamped."""
+            exact, fitted, split = [], [], []
+            for c in cands:
+                off, w, end, sg, frac = c
+                xy = [([o["value"] for o, _ in pts], [_reading(r.data, c) for _, r in pts], pts) for pts in tries]
+                if trim:
+                    xy = [t for xs, ys, pts in xy if (t := _clamped(xs, ys, pts, c, held, trim))]
+                if frac:
+                    # must match what the app showed to its last digit
+                    ok = [pts for xs, ys, pts in xy if len(pts) >= 2 and all(abs(y - x) <= 0.5 / frac + 1e-9 for x, y in zip(xs, ys))]
+                    if ok:
+                        split.append((off, w, end, sg, 1.0, 0.0, ok[0], frac, None))
+                    continue
+                same = sorted((sum(abs(y - x * k) for x, y in zip(xs, ys)) / k, k, i, pts)
+                              for k in scales for i, (xs, ys, pts) in enumerate(xy)
+                              if len(pts) >= 2 and all(abs(y - x * k) <= _tol(x * k) for x, y in zip(xs, ys)))
+                # a line through raw values of only two kinds is a threshold, not a reading: a 0/1 charging
+                # flag splits the battery levels shown at some point, and a rounded line can always put
+                # the split there. A fitted reading needs three or more different raw values
+                # nor can a byte be the reading when the app showed values far apart while it held one raw
+                # value: the high byte of a 16-bit voltage stays 0x0e while the battery shown goes from
+                # 20 to 55, and a line of one raw step per 33 percent fitted it
+                fits = [(*fit, pts) for xs, ys, pts in xy
+                        if len(pts) >= 3 and len(set(ys)) >= 3 and _one_value_each(xs, ys)
+                        and (fit := _fit_linear(xs, ys)) not in (None, (1.0, 0.0))]
+                # the app may drop the fraction instead of rounding (map() in C: raw * 100 // 19). When a
+                # rounded line is only within one of what the app showed, a whole-number division that
+                # gives every shown value exactly is the better answer
+                floors = [(fl, pts) for xs, ys, pts in xy
+                          if not sg and len(pts) >= 5 and all(x == int(x) for x in xs)
+                          and (fl := _fit_floor(ys, [int(x) for x in xs]))]
+                rounds = [f for f in fits if floors and f[0] and all(round((y - f[1]) / f[0]) == x
+                                                 for x, y in zip([o["value"] for o, _ in f[2]],
+                                                                 [_reading(r.data, c) for _, r in f[2]]))]
+                if same:
+                    exact.append((off, w, end, sg, same[0][1], 0.0, same[0][3], 0, None))  # the closer pairing and scale
+                elif floors and not rounds:
+                    (x0, n, d), pts = floors[0]
+                    fitted.append((off, w, end, sg, d / n, float(x0), pts, 0, (n, d)))
+                elif fits:
+                    fitted.append((off, w, end, sg, *fits[0], 0, None))
+            # a split decimal that matches every digit beats a whole byte that is only within one unit
+            hits = split[:1] if len(split) == 1 or len({h[7] for h in split}) == len(split) else split
+            return hits or exact or fitted
+
+        held = {}
+        hits = find(tries)
+        if not hits and not decimals:
+            # the app may hold its end value past a raw value (map() clamps first: a battery byte above
+            # 0x9a still shows 100), and no line goes through those
+            for every in ((False, False), (True, False), (False, True), (True, True)):
+                hits = [h for h in find(tries, every) if _clamp_holds(h, held)]
+                if hits:
+                    break
         if not hits and all(o["value"] >= 0 and o["value"] == int(o["value"]) for o in obs):
             fields = name_level(name, fields, replies, tries, notes)
             if any(f.name == name for f in fields):
@@ -502,9 +518,12 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
             continue
         off, w, end, sg, scale, bias, pts, frac, ratio = hits[0]
         c = (off, w, end, sg, frac)
+        clamp = None
+        if c in held:  # the observations the app held at an end value count as evidence too
+            clamp, pts = held[c][id(pts)][1:3]
         vals = [_reading(r.data, c) for r in replies]
         f = Field(off, "reading", w, end, scale=scale, bias=bias, limits=(min(vals), max(vals)), name=name,
-                  signed=sg, frac=frac or None, ratio=ratio, frames=[r.frame for r in replies][:20],
+                  signed=sg, frac=frac or None, ratio=ratio, clamp=clamp, frames=[r.frame for r in replies][:20],
                   observed=[(o["value"], f"{r.data[off]}, {r.data[off + 1]}" if frac else _reading(r.data, c),
                              r.frame, o["time"]) for o, r in pts])
         fields = _take(fields, f, replies)
@@ -518,6 +537,53 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
         if rest:
             notes.append(f"byte {off}: bits other than the named ones also change (mask 0x{rest:02x}); not described")
     return fields
+
+
+def _clamped(xs: list, ys: list, pts: list, c: tuple, held: dict, every: tuple = (False, False)):
+    """xs (shown) and ys (raw) without the observations where the app held its top or bottom value
+    past a raw value: at the top shown value only the raw nearest the others is kept (the lowest one
+    for a rising reading), at the bottom likewise. every: (bottom, top) drop every observation at
+    that end instead, for an end value seen once. Returns None when nothing was dropped or the
+    direction is unclear; held[c][id(trimmed pts)] keeps (dropped, clamp, all pts, trimmed pts)."""
+    if len(xs) < 4 or any(isinstance(x, str) for x in xs):
+        return None
+    lo, hi = min(xs), max(xs)
+    mid = sorted((x, y) for x, y in zip(xs, ys) if lo < x < hi)
+    if len({y for _, y in mid}) < 2:
+        return None
+    my = [y for _, y in mid]
+    sign = 1 if my == sorted(my) else -1 if my == sorted(my, reverse=True) else 0
+    if not sign:
+        return None
+    top = [y for x, y in zip(xs, ys) if x == hi]
+    bot = [y for x, y in zip(xs, ys) if x == lo]
+    keep_top = min(top) if sign > 0 else max(top)
+    keep_bot = max(bot) if sign > 0 else min(bot)
+    drop = [i for i, (x, y) in enumerate(zip(xs, ys))
+            if x == hi and (every[1] or y != keep_top) or x == lo and (every[0] or y != keep_bot)]
+    if not drop:
+        return None
+    dropped = [(xs[i], ys[i]) for i in drop]
+    clamp = (lo if any(x == lo for x, _ in dropped) else None, hi if any(x == hi for x, _ in dropped) else None)
+    kept = [i for i in range(len(xs)) if i not in drop]
+    sub = [pts[i] for i in kept]
+    held.setdefault(c, {})[id(sub)] = (dropped, clamp, pts, sub)
+    return [xs[i] for i in kept], [ys[i] for i in kept], sub
+
+
+def _clamp_holds(h: tuple, held: dict) -> bool:
+    """The fit h, made without the held observations, gives the held end value or more past it
+    for each of them, so the app holding that value explains them."""
+    off, w, end, sg, scale, bias, pts, frac, ratio = h
+    c = (off, w, end, sg, frac)
+    if frac or c not in held or id(pts) not in held[c]:
+        return False
+    dropped, (lo, hi), _, _ = held[c][id(pts)]
+    for x, raw in dropped:
+        v = (raw - bias) * ratio[0] // ratio[1] if ratio else (raw - bias) / scale
+        if not (hi is not None and x == hi and v >= hi or lo is not None and x == lo and v <= lo):
+            return False
+    return True
 
 
 def name_blank(name: str, obs: list[dict], fields: list[Field], near, notes: list[str]) -> list[Field]:

@@ -10,7 +10,7 @@ Arctis 9 save packet 90 00:
   scales with whole numbers and drops the fraction
 * inactive time: 04 00 <seconds as u16be>, seconds = minutes * 60
 * status: the 2-byte query 00 20, 12-byte reply. Byte 3 is the battery, 0x64..0x9a mapped to
-  0..100 %, byte 4 is 01 while charging, bytes 9 and 10 the chatmix dial (game and chat, 0..19,
+  0..100 % (map() clamps first, so a byte above 0x9a shows 100 and one below 0x64 shows 0), byte 4 is 01 while charging, bytes 9 and 10 the chatmix dial (game and chat, 0..19,
   shown as raw * 100 // 19 %)
 The transport is not part of the reference: here each buffer goes out as interrupt OUT on endpoint
 0x04, and the reply comes on interrupt IN endpoint 0x84.
@@ -35,7 +35,8 @@ VID, PID = 0x1038, 0x12C2
 OUT, IN = 0x04, 0x84
 LEVELS = (128, 96, 64, 32, 16, 100, 0, 50, 8, 120, 2, 4, 110, 80)
 MINUTES = (10, 30, 0, 90, 5, 60, 255)
-RAWS = (154, 150, 147, 140, 133, 126, 120, 113, 108, 101)
+# 0x9e and 0x60 lie outside the range the app maps (0x64..0x9a): it shows 100 and 0 for them
+RAWS = (154, 158, 150, 147, 140, 96, 133, 126, 120, 113, 108, 101)
 GAME = (19, 15, 11, 18, 14, 10, 17, 13, 16, 12)
 CHAT = (19, 10, 14, 18, 13, 17, 12, 16, 11, 15)
 
@@ -96,7 +97,7 @@ def capture(path):
         for i, pkt in enumerate(pkts):
             w.out(t + 0.1 + 0.02 * i, OUT, pkt, xtype=1)
         t += 1.0
-    end = t
+    end = t + 24  # the app keeps asking for a while after the last change
     t = 1_760_000_000.0 + 0.5 + 0.6
     k = 0
     while t < end:
@@ -165,6 +166,12 @@ def test_arctis9_status_reply(proto):
     assert (f[3].ratio, f[3].bias) == ((100, 54), 100)
     assert (f[9].ratio, f[9].bias) == (f[10].ratio, f[10].bias) == ((100, 19), 0)
     assert all((raw - 100) * 100 // 54 == percent(raw) for raw in range(0x64, 0x9B))
+    # the app holds the battery within 0..100: 0x9e shows 100 and 0x60 shows 0. Before, no line
+    # went through those two and the battery was left unnamed
+    assert f[3].clamp == (0, 100)
+    assert "held within 0..100" in f[3].describe()
+    assert "the app holds it within 0..100" in render(proto)
+    assert all(o["matched"] for o in proto.observations)
 
 
 def test_arctis9_driver(proto, tmp_path):
@@ -182,11 +189,12 @@ def test_arctis9_driver(proto, tmp_path):
     d.set_inactive_time(15)
     writes = [(x.args[0], bytes(x.args[1])) for x in dev.write.call_args_list]
     assert writes == [(OUT, x) for x in (sidetone(96), SAVE, inactive_time(15), SAVE)]
-    replies = [status(raw, 0, raw % 20, 19 - raw % 20) for raw in range(0x64, 0x9B)]
+    replies = [status(raw, 0, raw % 20, 19 - raw % 20) for raw in range(256)]
     dev.read.side_effect = lambda ep, n, timeout: replies.pop(0)
     got = [d.query_poll_1() for _ in range(len(replies))]
+    # every byte, the ones outside 0x64..0x9a too: before, 0xa0 read as 111 and 0x50 as -38
     assert [(x["battery"], x["game"], x["chat"]) for x in got] == [
-        (percent(raw), raw % 20 * 100 // 19, (19 - raw % 20) * 100 // 19) for raw in range(0x64, 0x9B)]
+        (percent(raw), raw % 20 * 100 // 19, (19 - raw % 20) * 100 // 19) for raw in range(256)]
 
 
 def test_arctis9_lookup():

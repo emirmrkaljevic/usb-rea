@@ -387,6 +387,12 @@ def _responses(proto: Protocol) -> list[str]:
                 what = f"({span}, {kind}) = `{formula(f.scale, f.bias, f.ratio)}`"
                 if f.ratio:
                     what += " (whole numbers, the fraction dropped)"
+                if f.clamp:
+                    lo, hi = f.clamp
+                    what += (f", and the app holds it within {lo:g}..{hi:g}" if lo is not None and hi is not None else
+                             f", and the app never shows less than {lo:g}" if lo is not None else
+                             f", and the app never shows more than {hi:g}")
+                    what += " (it showed that value for raw values past it)"
             if f.blank and not f.bit_width:
                 lo, hi, word = f.blank
                 what += (f"; the app showed `{word}` instead below {lo:g}, the lowest raw it showed a number for, and "

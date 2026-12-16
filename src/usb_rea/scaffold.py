@@ -295,10 +295,16 @@ def parse(spec, data, sent=b""):
             if "bit_width" in f:  # a small level packed into part of the byte
                 raw = (data[off] >> f["bit_offset"]) & ((1 << f["bit_width"]) - 1)
             if "ratio" in f:  # whole numbers, the fraction dropped as the vendor app does
-                out[f["name"]] = (raw - int(f["bias"])) * f["ratio"][0] // f["ratio"][1]
-                continue
-            v = (raw - f["bias"]) / f["scale"]
-            out[f["name"]] = int(v) if v == int(v) else v
+                v = (raw - int(f["bias"])) * f["ratio"][0] // f["ratio"][1]
+            else:
+                v = (raw - f["bias"]) / f["scale"]
+                v = int(v) if v == int(v) else v
+            lo, hi = f.get("clamp", (None, None))  # the app holds the value within these
+            if lo is not None and v < lo:
+                v = lo
+            if hi is not None and v > hi:
+                v = hi
+            out[f["name"]] = v
         elif kind in ("counter", "reading"):
             out[f["name"]] = raw
         elif kind == "checksum":
@@ -493,7 +499,8 @@ def generate(proto: Protocol) -> str:
                      signed=f.signed or None, table=f.table if f.kind == "reading" else None, frac=f.frac,
                      ratio=list(f.ratio) if f.ratio else None,
                      curve=[list(p) for p in f.curve] if f.curve else None,
-                     blank=list(f.blank) if f.blank else None)
+                     blank=list(f.blank) if f.blank else None,
+                     clamp=list(f.clamp) if f.clamp else None)
             fields.append({k: v for k, v in d.items() if v is not None})
         spec = dict(length=r.length, endpoint=r.endpoint, setup=setup, after=r.packet, fields=fields)
         if r.absent:  # another message when there is nothing to read (the app showed it as unavailable)

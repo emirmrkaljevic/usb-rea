@@ -166,6 +166,12 @@ dial with 20 steps). When a rounded line is only within one of what the app show
 gives every value the app showed (5+ different raw values). The report then shows
 `battery = (raw - 100) * 100 // 54`, JSON/MCP fields get `ratio` ([n, d], with `bias` as x0), and the
 driver returns the same whole number the app shows.
+Apps often hold a reading at its ends (`map()` in C clamps first, so a battery byte above the mapped
+range still shows 100). When nothing fits, the observations at the top and bottom value shown are
+set apart where the app may have held that value (all but the raw value nearest the others, or all
+of them for an end value seen once), and a fit on the rest is taken when it gives the held value or
+more past it for each one set apart. The report says `held within 0..100`, JSON/MCP fields get
+`clamp` ([lo, hi], either may be null), and the driver holds the value the same way.
 Some apps read a battery percentage off the voltage through a table of calibration points, straight
 between two points with the fraction dropped. When no formula and no bit group fits, usb-rea looks
 for the fewest whole-number (raw, shown) points that give every value the app showed: captured ones,

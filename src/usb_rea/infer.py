@@ -41,6 +41,7 @@ class Field:
     frac: int | None = None         # named reading: byte offset + byte offset+1 / frac (tenths: 10, hundredths: 100)
     ratio: tuple[int, int] | None = None  # named reading: value = (raw - bias) * ratio[0] // ratio[1] (the app drops the fraction)
     curve: list | None = None       # named reading: (raw, shown) points; straight between them, the fraction dropped
+    clamp: tuple | None = None      # named reading: (lo, hi) the app holds the value within (either may be None)
     blank: tuple | None = None      # named reading: (lo, hi, word) the app shows word, not a number, for raw < lo or raw > hi
     pow2: bool = False              # value: raw = 1 << round(value * scale + bias) (one bit per channel)
     select: int | None = None       # value: the byte moves with value[select] (one byte per channel)
@@ -112,7 +113,12 @@ class Field:
             pts = ", ".join(f"{x}→{y}" for x, y in self.curve)
             return f"{w or 'u8 '}{self.name} = straight lines through {pts}, seen {self.limits[0]}..{self.limits[1]}"
         if self.kind == "reading" and self.name:
-            return f"{w or 'u8 '}{self.name} = {formula(self.scale, self.bias, self.ratio)}, seen {self.limits[0]}..{self.limits[1]}"
+            held = ""
+            if self.clamp:
+                lo, hi = self.clamp
+                held = (f", held within {lo:g}..{hi:g}" if lo is not None and hi is not None else
+                        f", never below {lo:g}" if lo is not None else f", never above {hi:g}")
+            return f"{w or 'u8 '}{self.name} = {formula(self.scale, self.bias, self.ratio)}{held}, seen {self.limits[0]}..{self.limits[1]}"
         if self.kind == "reading":
             return f"{w or 'u8 '}reading, seen {self.limits[0]}..{self.limits[1]}"
         if self.kind == "checksum":
