@@ -554,6 +554,12 @@ _dev(0x046D, 0x0A89, "Logitech G635", G933)
 _dev(0x046D, 0x0A5B, "Logitech G933", G933)
 _dev(0x046D, 0x0A87, "Logitech G935", G933)
 _dev(0x046D, 0x0AB5, "Logitech G733", G933)
+
+G930 = [_hsc("logitech_g930.hpp", "sidetone, battery; 64-byte HID feature reports with report id 0xff (older than HID++)"),
+        _p("usb-rea case study", DOCS + "case-studies/logitech-g930.md",
+           "ground truth: sidetone level in byte 11, battery poll written as a feature report and read back "
+           "with GET_REPORT, raw byte 44..91 mapped to 0..100 % with the fraction dropped and held at the ends")]
+_dev(0x046D, 0x0A1F, "Logitech G930", G930)
 _dev(0x046D, 0x0AFE, "Logitech G733 (variant 2)", G933)
 _dev(0x046D, 0x0B1F, "Logitech G733 (variant 3)", G933)
 _dev(0x046D, 0x0AC4, "Logitech G535", [

@@ -18,6 +18,9 @@
   without sending the poll first, so a device that only fills the report after the request got
   stale data. The driver now sends the poll and then reads the report; the report shows the read
   setup on the reply line.
+- Case study: Logitech G930 (046d:0a1f), written from HeadsetControl. Sidetone and the battery poll
+  read back with GET_REPORT, raw byte 44..91 named with the floor and the clamp; it is the case that
+  showed the read-back fix above. Lookup: 327 known IDs.
 
 ## v0.7.24 (2026-12-17)
 Readings the app holds at its ends or shows as unavailable, replies set aside when there is nothing to read, pauses kept between packets, fixed opening packets kept out of polls, and a ROCCAT Elo 7.1 Air case study.

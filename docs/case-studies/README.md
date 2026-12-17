@@ -131,6 +131,15 @@ reply, with the offline reply (status byte `01`) set aside, so the driver return
 headset is off. Nothing had to be fixed: it checks the Arctis 7, G933 and offline fixes on a device
 they were not written for.
 
+## [Logitech G930 (046d:0a1f)](logitech-g930.md)
+
+Packets were written from HeadsetControl's G930 device class: 64-byte feature reports, older than
+HID++. usb-rea recovered the sidetone level and the battery, `(raw - 44) * 100 // 47` held within
+0..100. Fixed on the way: the battery poll is a feature report write whose reply only comes when
+the app reads the report back with GET_REPORT. That read was decoded on its own, so the driver read
+the report without sending the request; now the read is the poll's reply and the driver sends the
+poll first.
+
 ## [ROCCAT Elo 7.1 Air (1e7d:3a37)](roccat-elo-7.1-air.md)
 
 Packets were written from HeadsetControl's Elo 7.1 Air device class. usb-rea recovered the

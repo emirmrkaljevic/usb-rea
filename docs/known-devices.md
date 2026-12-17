@@ -27,7 +27,7 @@ usb-rea lookup capture.pcapng    # every device whose descriptor is in the captu
 The MCP tool is `lookup_device`.
 
 
-The table currently has **326** USB IDs.
+The table currently has **327** USB IDs.
 
 ## liquidctl
 
@@ -363,11 +363,12 @@ A curated set of Razer mice and keyboards from the [OpenRazer](https://github.co
 
 ## HeadsetControl (curated)
 
-The headset IDs from [HeadsetControl](https://github.com/Sapd/HeadsetControl) that have a usb-rea case study (Logitech G535, G633, G635, G733, G933 and G935, SteelSeries Arctis 7 and Pro, SteelSeries Arctis 1, 7P and 7X, SteelSeries Arctis 7+, SteelSeries Arctis 9, SteelSeries Arctis Nova 7, Corsair Void Wireless, HyperX Cloud Alpha Wireless, ROCCAT Elo 7.1 Air). HeadsetControl supports many more headsets (SteelSeries, Logitech, Corsair, HyperX and others); its README lists them.
+The headset IDs from [HeadsetControl](https://github.com/Sapd/HeadsetControl) that have a usb-rea case study (Logitech G535, G633, G635, G733, G930, G933 and G935, SteelSeries Arctis 7 and Pro, SteelSeries Arctis 1, 7P and 7X, SteelSeries Arctis 7+, SteelSeries Arctis 9, SteelSeries Arctis Nova 7, Corsair Void Wireless, HyperX Cloud Alpha Wireless, ROCCAT Elo 7.1 Air). HeadsetControl supports many more headsets (SteelSeries, Logitech, Corsair, HyperX and others); its README lists them.
 
 | VID:PID | Device | Projects | Limits |
 | --- | --- | --- | --- |
 | `03f0:098d` | HyperX Cloud Alpha Wireless | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/hyperx_cloud_alpha_wireless.hpp) (sidetone, battery, inactive time, voice prompts; 31-byte HID reports 21 bb <command>), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/hyperx-cloud-alpha-wireless.md) (ground truth: sidetone 0 sends only the off packet, battery read in a cycle of three back-to-back queries) |  |
+| `046d:0a1f` | Logitech G930 | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/logitech_g930.hpp) (sidetone, battery; 64-byte HID feature reports with report id 0xff (older than HID++)), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/logitech-g930.md) (ground truth: sidetone level in byte 11, battery poll written as a feature report and read back with GET_REPORT, raw byte 44..91 mapped to 0..100 % with the fraction dropped and held at the ends) |  |
 | `046d:0a5b` | Logitech G933 | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/logitech_g633_g933_935.hpp) (sidetone, battery, lights; 20-byte HID++ long messages 11 ff <feature>), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/logitech-g933.md) (ground truth: sidetone sent as the level and capped at 100, lights as two messages (strips, logo), battery read off the u16be voltage through calibration points and a charging bit in the reply) |  |
 | `046d:0a5c` | Logitech G633 | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/logitech_g633_g933_935.hpp) (sidetone, battery, lights; 20-byte HID++ long messages 11 ff <feature>), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/logitech-g933.md) (ground truth: sidetone sent as the level and capped at 100, lights as two messages (strips, logo), battery read off the u16be voltage through calibration points and a charging bit in the reply) |  |
 | `046d:0a87` | Logitech G935 | [HeadsetControl](https://github.com/Sapd/HeadsetControl/blob/master/lib/devices/logitech_g633_g933_935.hpp) (sidetone, battery, lights; 20-byte HID++ long messages 11 ff <feature>), [usb-rea case study](https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/case-studies/logitech-g933.md) (ground truth: sidetone sent as the level and capped at 100, lights as two messages (strips, logo), battery read off the u16be voltage through calibration points and a charging bit in the reply) |  |
