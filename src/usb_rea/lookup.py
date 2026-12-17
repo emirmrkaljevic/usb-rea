@@ -500,6 +500,15 @@ _dev(0x1038, 0x1260, "SteelSeries Arctis 7", ARCTIS7)
 _dev(0x1038, 0x12AD, "SteelSeries Arctis 7 (2019)", ARCTIS7)
 _dev(0x1038, 0x1252, "SteelSeries Arctis Pro (2019)", ARCTIS7)
 _dev(0x1038, 0x1280, "SteelSeries Arctis Pro GameDAC", ARCTIS7)
+ARCTIS1 = [_hsc("steelseries_arctis_1.hpp", "sidetone, battery, inactive time; 31-byte HID reports "
+                "with report id 0x06, each setting followed by the save report 06 09"),
+           _p("usb-rea case study", DOCS + "case-studies/steelseries-arctis-1.md",
+              "ground truth: inactive time capped at 90, sidetone on flag and 0-128 to 0-18 integer map, "
+              "battery poll with the offline reply set aside")]
+_dev(0x1038, 0x12B3, "SteelSeries Arctis 1 Wireless", ARCTIS1)
+_dev(0x1038, 0x12B6, "SteelSeries Arctis 1 Wireless (Xbox)", ARCTIS1)
+_dev(0x1038, 0x12D5, "SteelSeries Arctis 7P", ARCTIS1)
+_dev(0x1038, 0x12D7, "SteelSeries Arctis 7X", ARCTIS1)
 
 VOID = [_hsc("corsair_void_rich.hpp", "sidetone, battery, lights, notification sound; 64-byte HID feature report for sidetone"),
         _p("usb-rea case study", DOCS + "case-studies/corsair-void.md",

@@ -9,6 +9,9 @@
   and never a reply shown with a number, is now taken; the other replies keep the word and give the
   battery its cut, and each observation points to the reason found for it (`absent.seen` lists the
   times the message explains).
+- Case study: SteelSeries Arctis 1 Wireless (1038:12b3), Arctis 7P and 7X, written from
+  HeadsetControl. Sidetone, inactive time capped at 90 and the battery poll with the offline reply
+  set aside; nothing had to be fixed. Lookup: 326 known IDs.
 
 ## v0.7.24 (2026-12-17)
 Readings the app holds at its ends or shows as unavailable, replies set aside when there is nothing to read, pauses kept between packets, fixed opening packets kept out of polls, and a ROCCAT Elo 7.1 Air case study.

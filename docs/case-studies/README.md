@@ -123,6 +123,14 @@ matches HeadsetControl for every time. The battery is read off the voltage throu
 points that now may lie between captured voltages, as four of the app's points do; the driver is
 one off for 7 of 990 voltages and right for the rest.
 
+## [SteelSeries Arctis 1 Wireless (1038:12b3), Arctis 7P and 7X](steelseries-arctis-1.md)
+
+Packets were written from HeadsetControl's Arctis 1/7X/7P device class. usb-rea recovered sidetone
+(on flag and `level * 18 // 128`), the inactive time capped at 90 and the battery in the poll
+reply, with the offline reply (status byte `01`) set aside, so the driver returns None while the
+headset is off. Nothing had to be fixed: it checks the Arctis 7, G933 and offline fixes on a device
+they were not written for.
+
 ## [ROCCAT Elo 7.1 Air (1e7d:3a37)](roccat-elo-7.1-air.md)
 
 Packets were written from HeadsetControl's Elo 7.1 Air device class. usb-rea recovered the
