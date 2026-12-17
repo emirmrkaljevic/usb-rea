@@ -118,6 +118,59 @@ def test_get_report_and_unexplained_reply_bytes(tmp_path):
     assert f"| level 10 | {r['level'].samples[1][1]} |" in md
 
 
+def _read_back_capture(path):
+    """Commands 'level N' (bulk OUT), plus a feature report 03 01 written every 0.4 s that the app
+    then reads back twice with GET_REPORT(Feature, id 3), 5 and 55 ms later: 03 <temp> 00."""
+    w = UsbmonWriter()
+    t = 1_760_000_000.0
+    w.control_in(t, bytes([0x80, 6, 0, 1, 0, 0, 18, 0]), device_descriptor())
+    t += 0.5
+    marks = []
+    for v in (0, 10, 20, 30, 40, 50):
+        w.out(t + 0.3, 0x02, bytes([0x40, v, 0x00]))
+        marks.append({"label": f"level {v}", "start": t, "end": t + 1.0})
+        t += 1.5
+    tp, k = 1_760_000_000.2, 0
+    while tp < t:
+        temp, k = 25 + k * 7 % 16, k + 1
+        w.control_out(tp, bytes([0x21, 0x09, 0x03, 0x03, 0, 0, 2, 0]), bytes([0x03, 0x01]))
+        for dt in (0.005, 0.055):
+            w.control_in(tp + dt, bytes([0xA1, 0x01, 0x03, 0x03, 0, 0, 3, 0]), bytes([0x03, temp, 0x00]))
+        tp += 0.4
+    w.save(path)
+    path.with_suffix(".pcap.actions.json").write_text(json.dumps(marks))
+    return path
+
+
+def test_control_read_after_a_poll_is_its_reply(tmp_path):
+    # the feature report poll gets no IN transfer of its own; the app reads the report back after
+    # it. Before, the read was a reply on its own, and the driver read the report without sending
+    # the poll first
+    p = analyze(_read_back_capture(tmp_path / "rb.pcap"))
+    (r,) = p.responses
+    assert r.query == "poll 1" and r.source == "background" and r.request is not None
+    assert r.reply_setup == bytes([0xA1, 0x01, 0x03, 0x03, 0, 0, 3, 0]) and r.answered == r.queries > 10
+    f = _roles(r)
+    assert f[0].const == 3 and f[1].kind == "reading" and f[2].const == 0
+    md = render(p)
+    assert "Reply to `poll 1` (background poll)" in md and "setup `a1 01 03 03 00 00 03 00`" in md
+    assert json.loads(json.dumps(p.to_dict()))["responses"][0]["reply_setup"] == "a101030300000300"
+    path = tmp_path / "rb_driver.py"
+    path.write_text(generate(p))
+    usb = mock.MagicMock()
+    with mock.patch.dict("sys.modules", {"usb": usb, "usb.core": usb.core}):
+        spec = importlib.util.spec_from_file_location("rb_driver", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    dev = mock.MagicMock()
+    dev.__iter__ = lambda self: iter([])
+    dev.ctrl_transfer.side_effect = lambda bm, *a: bytes([0x03, 33, 0x00]) if bm & 0x80 else 2
+    out = mod.Device(dev, handshake=False).query_poll_1()
+    assert out["ok"]
+    calls = [c.args[:4] for c in dev.ctrl_transfer.call_args_list]
+    assert calls == [(0x21, 0x09, 0x0303, 0), (0xA1, 0x01, 0x0303, 0)]
+
+
 def test_no_replies_no_section(tmp_path):
     msgs = [(f"level {v}", bytes([0x12, v]), ("bulk", 2)) for v in (0, 10, 20, 30)]
     cap, _ = capture_from_messages(tmp_path / "quiet.pcap", msgs, 0x1234, 0x5678)

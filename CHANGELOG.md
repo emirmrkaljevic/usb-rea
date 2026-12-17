@@ -12,6 +12,12 @@
 - Case study: SteelSeries Arctis 1 Wireless (1038:12b3), Arctis 7P and 7X, written from
   HeadsetControl. Sidetone, inactive time capped at 90 and the battery poll with the offline reply
   set aside; nothing had to be fixed. Lookup: 326 known IDs.
+- Replies: a poll that gets no IN transfer of its own, but is followed every time by the same
+  control read (a feature report the app writes and then reads back with GET_REPORT), now has that
+  read as its reply. Before, the read was decoded on its own, and the driver read the report
+  without sending the poll first, so a device that only fills the report after the request got
+  stale data. The driver now sends the poll and then reads the report; the report shows the read
+  setup on the reply line.
 
 ## v0.7.24 (2026-12-17)
 Readings the app holds at its ends or shows as unavailable, replies set aside when there is nothing to read, pauses kept between packets, fixed opening packets kept out of polls, and a ROCCAT Elo 7.1 Air case study.

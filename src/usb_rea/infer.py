@@ -320,6 +320,7 @@ class Protocol:
                 x["setup"] = x["setup"].hex() if x["setup"] else None
         for r in d["responses"]:
             r["query_setup"] = r["query_setup"].hex() if r["query_setup"] else None
+            r["reply_setup"] = r["reply_setup"].hex() if r["reply_setup"] else None
         return d
 
 

@@ -319,7 +319,7 @@ def _reply_head(r) -> list[str]:
                  + (f" (packet {r.packet + 1} of the transaction)" if r.packet else ""))
     else:
         L.append(f"- Query: {_chan(r.query_endpoint, r.query_xfer_type, r.query_setup)}")
-    L += [f"- Reply: {_chan(r.endpoint, r.xfer_type)}, {r.length} bytes, typically {r.latency_ms:g} ms after the query",
+    L += [f"- Reply: {_chan(r.endpoint, r.xfer_type, r.reply_setup)}, {r.length} bytes, typically {r.latency_ms:g} ms after the query",
           f"- Answered: {r.answered} of {r.queries} queries",
           f"- Explained: {r.explained} of {r.length} bytes"
           + ("" if r.explained == r.length else " (the rest are readings)")]

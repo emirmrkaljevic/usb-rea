@@ -485,6 +485,9 @@ def generate(proto: Protocol) -> str:
         if r.source == "control read" and r.query_setup:
             q = r.query_setup
             setup = (q[0], q[1], q[2] | q[3] << 8, q[4] | q[5] << 8, q[6] | q[7] << 8)
+        elif r.reply_setup:  # the poll is sent, then its reply is read back with this control read
+            q = r.reply_setup
+            setup = (q[0], q[1], q[2] | q[3] << 8, q[4] | q[5] << 8, q[6] | q[7] << 8)
         fields = []
         for f in r.fields:
             if f.kind in ("value", "bitfield"):

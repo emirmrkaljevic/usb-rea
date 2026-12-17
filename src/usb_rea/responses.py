@@ -59,6 +59,8 @@ class Response:
     absent: dict | None = None    # replies with byte `offset` = `value` are another message: the app
                                   # showed `name` as `shown` (headset off), set aside before decoding;
                                   # `seen`: the times of the observations they explain
+    reply_setup: bytes | None = None  # the control read that fetches the reply after the query (a poll
+                                      # written as a feature report and then read back with GET_REPORT)
 
     @property
     def explained(self) -> int:
@@ -210,6 +212,26 @@ def pair(groups: dict, transfers: list[Transfer], window: float = WINDOW) -> dic
         if len(done) >= 2:
             out[name] = (shape, pairs, median(r.ts - q.ts for q, r in done))
     return out
+
+
+def read_back(polls: list[Transfer], reads: list[Transfer], window: float = WINDOW) -> int:
+    """How many copies of a poll are followed by one of these control reads, when every read comes
+    shortly after a copy of the poll (0 otherwise). A device that answers a feature report write only
+    when the host reads the report back: the read fetches the poll's reply."""
+    pts = sorted(p.ts for p in polls)
+    rts = sorted(r.ts for r in reads)
+    if len(pts) < 2 or not rts:
+        return 0
+    for t in rts:
+        i = bisect_left(pts, t) - 1
+        if i < 0 or t - pts[i] > window:
+            return 0
+    n = 0
+    for k, p in enumerate(pts):
+        end = min(p + window, pts[k + 1] if k + 1 < len(pts) else p + window)
+        j = bisect_right(rts, p)
+        n += j < len(rts) and rts[j] <= end
+    return n
 
 
 def _pattern(datas: list[bytes]) -> str:
@@ -1090,6 +1112,28 @@ def analyze_responses(transfers: list[Transfer], commands: list[Command], backgr
         if source == "background":
             r.request = query_command(name, groups[key])
         out.append(r)
+    # a poll that gets no IN transfer of its own, but is followed every time by the same control read
+    # (the app writes a feature report, then reads it back): the read fetches the poll's reply. Before,
+    # the read was decoded on its own and the driver read the report without sending the poll first
+    for r in out:
+        if r.source != "control read":
+            continue
+        for i in range(1, len(background) + 1):
+            key = f"poll {i}"
+            if key not in groups or key in paired or key in used:
+                continue
+            ps = groups[key]
+            n = read_back(ps, groups[r.query])
+            if n >= 0.9 * len(ps):
+                r.notes.append(f"the reply is read back with `{r.query}` (setup {r.query_setup.hex(' ')}) after "
+                               "the poll: every such read in the capture follows a copy of the poll")
+                r.query, r.source, r.reply_setup = key, "background", r.query_setup
+                r.query_endpoint, r.query_xfer_type, r.query_setup = ps[0].endpoint, ps[0].xfer_type, ps[0].setup
+                r.query_payload = _pattern([q.data for q in ps])
+                r.answered, r.queries = n, len(ps)
+                r.request = query_command(key, ps)
+                used[key] = key
+                break
     qconsts = {}
     for name, key in used.items():
         qs = groups[key]
