@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+
+## v0.7.24 (2026-12-17)
+Readings the app holds at its ends or shows as unavailable, replies set aside when there is nothing to read, pauses kept between packets, fixed opening packets kept out of polls, and a ROCCAT Elo 7.1 Air case study.
 - Background polls: a fixed packet that opens (or closes) every action of one command is no
   longer taken for a poll. A lights change that sends the same first packet each time and then
   waits before the next one looked like a lone poll when the clicks fell at a steady pace, and
