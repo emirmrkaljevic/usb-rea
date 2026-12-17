@@ -37,7 +37,9 @@ Sidetone at twelve levels from 0 to 128 (100, 110, 120 and 128 among them, which
 lights on, off and on again, while the app asks for the battery once a second. Over a slow
 discharge from 4150 to 3150 mV, markers note the battery percentage the app showed (every 25 mV)
 and whether it said charging. For eight polls in the middle the headset is off: the replies are
-the error message and the markers say `seen battery unavailable`.
+the error message and the markers say `seen battery unavailable`. The discharge then goes on down
+to 3000 mV, where the replies are normal ones but the app shows the battery as unavailable too
+(six more `seen battery unavailable` markers).
 
 ## What usb-rea recovered
 
@@ -45,12 +47,13 @@ the error message and the markers say `seen battery unavailable`.
 |---|---|
 | `sidetone` | `11 ff 07 1a` and `min(round(value * 1 + 0), 100)` |
 | `lights` | two messages, `11 ff 04 3c 01` then `11 ff 04 3c 00`, each with mode `round(value * 2 + 0)` |
-| battery | a background poll; replies with byte 2 = `ff` are another message (battery unavailable); reply bytes 4 and 5 `u16be battery` through the points `3150 → 0, 3300 → 5, 3500 → 10, 3650 → 20, 3950 → 80, 4100 → 100`, byte 6 bit 1 `charging` |
+| battery | a background poll; replies with byte 2 = `ff` are another message (battery unavailable); reply bytes 4 and 5 `u16be battery` through the points `3150 → 0, 3300 → 5, 3500 → 10, 3650 → 20, 3950 → 80, 4100 → 100`, unavailable below 3150; byte 6 bit 1 `charging` |
 
 The generated driver sends exactly the bytes HeadsetControl builds for every sidetone level (and
 sends 100 for anything above), both light states, and reads the same battery percentage as
-HeadsetControl for every voltage from 3150 to 4300 mV, plus the charging flag, and None for both
-when the headset is off. The points 3750 and 3850 are not needed: 3650 to 3950 is one straight stretch of 20 percent per 100 mV.
+HeadsetControl for every voltage from 3150 to 4300 mV, plus the charging flag, None for the
+battery below 3150 mV (HeadsetControl says unavailable there), and None for both when the headset
+is off. The points 3750 and 3850 are not needed: 3650 to 3950 is one straight stretch of 20 percent per 100 mV.
 
 ## What it fixed
 
@@ -76,6 +79,13 @@ when the headset is off. The points 3750 and 3850 are not needed: 3650 to 3950 i
   battery was left unnamed. A word the app showed where it usually shows a number now points to
   the byte that marks those replies (byte 2 is `ff` in all eight, `08` in every other reply); they
   are set aside before the bytes are read, and the driver returns None for them.
+* **Two reasons for one word.** With the capture going on below 3150 mV, `unavailable` was shown
+  for the error replies and for normal replies with a voltage too low to read. The error message
+  was only looked for in a byte that marks every reply shown with the word, so it was missed, and
+  the driver read the eight error replies as battery replies. When no byte marks all of them, a
+  byte that marks two or more of them (and never a reply shown with a number) is now taken; the
+  rest keep the word, and the battery gets the cut below 3150 from them, as in the
+  [G535](logitech-g535.md). Each `unavailable` marker now points to the reason found for it.
 
 ## Limits
 
@@ -83,8 +93,9 @@ when the headset is off. The points 3750 and 3850 are not needed: 3650 to 3950 i
   the level as it is up to 255.
 * The battery is only right between captured values because the capture covers the whole range
   every 25 mV, which takes in all of HeadsetControl's points. A short capture gives points that
-  are exact where it was taken and straight lines elsewhere. Below 3150 mV the driver says 0;
-  HeadsetControl says the battery is unavailable there. This capture stops at 3150 mV; markers
-  below it (`seen battery unavailable`, as in the [G535](logitech-g535.md)) would give the cut.
+  are exact where it was taken and straight lines elsewhere.
+* The cut is placed at the lowest voltage the app showed a number for (3150), which is where
+  HeadsetControl puts it. A capture with a gap there only places it between the highest voltage
+  seen as unavailable and the lowest seen with a number.
 * The lights label is read as 1 and 0; the breathing timing bytes (`b6 ff 0f a0 00 64`) stay
   constant because the reference never changes them.

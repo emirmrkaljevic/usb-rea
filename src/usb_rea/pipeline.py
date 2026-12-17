@@ -71,14 +71,22 @@ def analyze(capture: str | Path, markers: str | Path | None = None, device: int 
     from .handshake import find_handshake
     # messages sent once before the first action; a reused session token also adds a note to the command
     proto.handshake = find_handshake(everything, background, marks, proto.commands, t0, reopens)
-    proto.observations = [{k: o[k] for k in ("label", "time", "name", "value")} | {"matched": [
-        f"{r.query} {_span(f)}" for r in proto.responses for f in r.fields
-        if f.name == o["name"] and any(x[3] == o["time"] for x in f.observed)] + [
-        f"{r.query} byte {r.absent['offset']} = 0x{r.absent['value']:02x}" for r in proto.responses
-        if r.absent and (r.absent["name"], r.absent["shown"]) == (o["name"], o["value"])] + [
-        f"{r.query} {_span(f)}" for r in proto.responses for f in r.fields
-        if f.name == o["name"] and f.blank and f.blank[2] == o["value"]]} for o in seen]
+    proto.observations = [{k: o[k] for k in ("label", "time", "name", "value")} | {"matched": _matched(o, proto.responses)}
+                          for o in seen]
     return proto
+
+
+def _matched(o: dict, responses) -> list[str]:
+    """Where an observation was found: the fields it was compared with, else the other message it was
+    shown for (headset off), else the cut past which the app showed it as a word."""
+    got = [f"{r.query} {_span(f)}" for r in responses for f in r.fields
+           if f.name == o["name"] and any(x[3] == o["time"] for x in f.observed)]
+    got += [f"{r.query} byte {r.absent['offset']} = 0x{r.absent['value']:02x}" for r in responses
+            if r.absent and r.absent["name"] == o["name"] and o["time"] in r.absent["seen"]]
+    if len(got) == 0:
+        got = [f"{r.query} {_span(f)}" for r in responses for f in r.fields
+               if f.name == o["name"] and f.blank and f.blank[2] == o["value"]]
+    return got
 
 
 def _span(f) -> str:

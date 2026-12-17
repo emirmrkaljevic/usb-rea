@@ -57,7 +57,8 @@ class Response:
     notes: list[str] = field(default_factory=list)
     period_ms: float | None = None  # status reports: typical time between two reports
     absent: dict | None = None    # replies with byte `offset` = `value` are another message: the app
-                                  # showed `name` as `shown` (headset off), set aside before decoding
+                                  # showed `name` as `shown` (headset off), set aside before decoding;
+                                  # `seen`: the times of the observations they explain
 
     @property
     def explained(self) -> int:
@@ -232,31 +233,39 @@ def find_absent(replies: list[Transfer], seen: list[dict]) -> dict | None:
     as unavailable. Found from a name seen both as numbers and as one word ('seen battery 40',
     'seen battery unavailable'): a byte that holds one value in every reply the app showed the word
     for (2+ of them), never in a reply it showed a number for, and only one other value in all the
-    other replies. The first such byte is taken."""
+    other replies. The first such byte is taken. When no byte marks every one of them, a byte that
+    marks 2+ of them the same way is taken: the app shows the same word for another reason too (a
+    battery too low to read), and those replies stay with the others. `seen` lists the times of the
+    observations the message explains (seconds into the capture)."""
     by_name = defaultdict(list)
     for o in seen:
         by_name[o["name"]].append(o)
     rts = [r.ts for r in replies]
-    for name, obs in by_name.items():
-        words = {o["value"] for o in obs if isinstance(o["value"], str)}
-        nums = [o for o in obs if not isinstance(o["value"], str)]
-        if len(words) != 1 or not nums:
-            continue
-        word = words.pop()
-        for after in (False, True):
-            gone = [r for o in obs if o["value"] == word and (r := _near(replies, o["ts"], after, rts))]
-            shown = [r for o in nums if (r := _near(replies, o["ts"], after, rts))]
-            if len({r.frame for r in gone}) < 2 or not shown:
+    n = min(len(r.data) for r in replies)
+    for every in (True, False):
+        for name, obs in by_name.items():
+            words = {o["value"] for o in obs if isinstance(o["value"], str)}
+            nums = [o for o in obs if not isinstance(o["value"], str)]
+            if len(words) != 1 or not nums:
                 continue
-            n = min(len(r.data) for r in replies)
-            for off in range(n):
-                v = gone[0].data[off]
-                rest = {r.data[off] for r in replies if r.data[off] != v}
-                if all(r.data[off] == v for r in gone) and len(rest) == 1 \
-                        and all(r.data[off] != v for r in shown):
-                    hit = [r for r in replies if r.data[off] == v]
-                    return dict(offset=off, value=v, name=name, shown=word, count=len(hit),
-                                frames=[r.frame for r in hit][:8])
+            word = words.pop()
+            for after in (False, True):
+                said = [(o, r) for o in obs if o["value"] == word and (r := _near(replies, o["ts"], after, rts))]
+                gone = [r for _, r in said]
+                shown = [r for o in nums if (r := _near(replies, o["ts"], after, rts))]
+                if len({r.frame for r in gone}) < 2 or not shown:
+                    continue
+                for off in range(n):
+                    for v in ([gone[0].data[off]] if every else sorted({r.data[off] for r in gone})):
+                        mine = [r for r in gone if r.data[off] == v]
+                        if every and len(mine) < len(gone) or len({r.frame for r in mine}) < 2:
+                            continue
+                        rest = {r.data[off] for r in replies if r.data[off] != v}
+                        if len(rest) == 1 and all(r.data[off] != v for r in shown):
+                            hit = [r for r in replies if r.data[off] == v]
+                            return dict(offset=off, value=v, name=name, shown=word, count=len(hit),
+                                        frames=[r.frame for r in hit][:8],
+                                        seen=[o["time"] for o, r in said if r.data[off] == v])
     return None
 
 
@@ -272,7 +281,7 @@ def decode(name: str, source: str, pairs: list, shape: tuple, latency: float,
     if absent:
         # decode the replies that carry the readings; the other message only says there are none
         got = [(q, r) for q, r in got if r.data[absent["offset"]] != absent["value"]]
-        seen = [o for o in seen if not (o["name"] == absent["name"] and o["value"] == absent["shown"])]
+        seen = [o for o in seen if not (o["name"] == absent["name"] and o["time"] in absent["seen"])]
     q0 = got[0][0]
     length = shape[2]
     notes: list[str] = []

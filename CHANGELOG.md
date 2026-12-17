@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+- Replies: the message a device sends when there is nothing to read is now found when the app
+  shows the same word for another reason too. A G933 that is off answers with an error (byte 2 =
+  `ff`), and below 3150 mV the app also calls the battery unavailable for normal replies. That
+  message was only looked for in a byte marking every reply shown with the word, so it was missed
+  and the driver read the error replies as battery replies. A byte that marks two or more of them,
+  and never a reply shown with a number, is now taken; the other replies keep the word and give the
+  battery its cut, and each observation points to the reason found for it (`absent.seen` lists the
+  times the message explains).
 
 ## v0.7.24 (2026-12-17)
 Readings the app holds at its ends or shows as unavailable, replies set aside when there is nothing to read, pauses kept between packets, fixed opening packets kept out of polls, and a ROCCAT Elo 7.1 Air case study.

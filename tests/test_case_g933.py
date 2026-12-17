@@ -37,6 +37,8 @@ OUT, IN = 0x04, 0x84
 LEVELS = (128, 96, 64, 32, 16, 100, 0, 50, 8, 120, 110, 75)
 # a slow discharge, noted every 25 mV from 4150 down to 3150
 VOLTS = tuple(range(4150, 3149, -25))
+# then on down to 3000 mV, where the app shows the battery as unavailable
+LOW = tuple(range(3125, 2999, -25))
 STATE = (1, 1, 3, 1, 1, 3, 1, 1, 3, 1)
 # HeadsetControl's G633 calibration: percent at each voltage, straight between two points with the
 # fraction dropped, 100 above the top point
@@ -112,6 +114,11 @@ def capture(path):
         else:
             marks.append({"label": f"seen charging {'on' if state == 3 else 'off'}", **at})
         t += 1.0
+    for mv in LOW:
+        w.out(t, OUT, BATTERY, xtype=1)
+        w.in_(t + 0.01, IN, battery(mv, 1))
+        marks.append({"label": "seen battery unavailable", "start": t + 0.1, "end": t + 0.1})
+        t += 1.0
     w.save(path)
     Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
     return path
@@ -173,8 +180,24 @@ def test_g933_headset_off(proto):
     assert r.absent["shown"] == "unavailable" and r.answered == r.queries
     assert {x.offset: x for x in r.fields}[2].kind == "const"
     off = [o for o in proto.observations if o["value"] == "unavailable"]
-    assert len(off) == len(OFF) and all(o["matched"] == ["poll 1 byte 2 = 0xff"] for o in off)
+    assert len(off) == len(OFF) + len(LOW)
+    assert [o["matched"] for o in off[:len(OFF)]] == [["poll 1 byte 2 = 0xff"]] * len(OFF)
+    assert r.absent["seen"] == [o["time"] for o in off[:len(OFF)]]
     assert "Byte 2 = `0xff`: another message (8 replies" in render(proto)
+
+
+def test_g933_battery_unavailable_below_the_curve(proto):
+    f = {x.offset: x for x in proto.responses[0].fields}[4]
+    # below 3150 mV the app shows no percentage either, but the reply is a normal one (byte 2 = 08).
+    # Before, the headset-off message was only found when every 'unavailable' reply carried it, so
+    # with these six it was missed and the driver read the eight error replies as battery replies
+    assert f.blank == (3150, None, "unavailable")
+    text = render(proto)
+    assert "the app showed `unavailable` instead below 3150" in text
+    assert "the highest raw seen as unavailable: 3125" in text
+    low = [o for o in proto.observations if o["value"] == "unavailable"][len(OFF):]
+    assert [o["matched"] for o in low] == [["poll 1 bytes 4-5"]] * len(LOW)
+    assert all(o["matched"] for o in proto.observations)
 
 
 def test_g933_driver(proto, tmp_path):
@@ -201,6 +224,9 @@ def test_g933_driver(proto, tmp_path):
     volts = range(3150, 4300)
     replies = [battery(mv, 1) for mv in volts]
     assert [d.query_poll_1()["battery"] for _ in volts] == [percent(mv) for mv in volts]
+    # below the lowest point the driver says None, as HeadsetControl says unavailable. Before, 0
+    replies = [battery(mv, 1) for mv in (3149, 3100, 3000, 2500, 3150)]
+    assert [d.query_poll_1()["battery"] for _ in range(5)] == [None, None, None, None, 0]
     # the headset is off: no battery, no charging flag
     replies = [OFFLINE, battery(4100, 3)]
     off, back = d.query_poll_1(), d.query_poll_1()

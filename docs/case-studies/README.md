@@ -110,7 +110,8 @@ voltage through calibration points) and a charging bit in the battery reply. Fou
 of it: a level the headset caps at 100, which repeats one message in several actions, is no longer
 taken for a background poll; a level sent as it is up to a cap is fitted as `min(level, 100)`
 instead of a lookup; the high byte of the voltage is no longer named battery; and a battery read
-through calibration points is named with those points.
+through calibration points is named with those points. Later, the headset-off error message was
+set aside, and found even when the app also shows the battery as unavailable below 3150 mV.
 
 ## [Logitech G535 (046d:0ac4)](logitech-g535.md)
 
