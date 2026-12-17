@@ -79,10 +79,10 @@ OFFLINE = hidpp(0xFF, 0x08, 0x0A)
 OFF = range(30, 38)
 
 
-def capture(path):
+def capture(path, offline=lambda k: OFFLINE):
     """Sidetone and lights as labelled actions while the app asks for the battery once a second.
     Markers note the voltage and whether the app said charging, and while the headset is off that
-    the app showed the battery as unavailable."""
+    the app showed the battery as unavailable. offline(k): the error reply for poll k."""
     w = UsbmonWriter()
     t = 1_760_000_000.0
     desc = bytearray(device_descriptor())
@@ -102,7 +102,7 @@ def capture(path):
         w.out(t, OUT, BATTERY, xtype=1)
         at = {"start": t + 0.1, "end": t + 0.1}
         if k in OFF:
-            w.in_(t + 0.01, IN, OFFLINE)
+            w.in_(t + 0.01, IN, offline(k))
             marks.append({"label": "seen battery unavailable", **at})
             t += 1.0
             continue
@@ -198,6 +198,40 @@ def test_g933_battery_unavailable_below_the_curve(proto):
     low = [o for o in proto.observations if o["value"] == "unavailable"][len(OFF):]
     assert [o["matched"] for o in low] == [["poll 1 bytes 4-5"]] * len(LOW)
     assert all(o["matched"] for o in proto.observations)
+
+
+# the reference only checks byte 2; the rest of the error message here is a guess. HID++ error
+# messages carry an error code after the feature and function, and a real headset may send any of
+# them, or other bytes altogether
+TAILS = ((0x08, 0x0A, 0x05), (0x08, 0x0A, 0x09), (0x00, 0x00, 0x00), (0x08, 0x1A, 0x02),
+         (0x08, 0x0A, 0x05, 0x0E, 0x10), (0x3C, 0x00, 0x08), (0x08, 0x0A, 0x01), (0x08, 0x0A, 0x05))
+
+
+def test_g933_headset_off_whatever_follows_byte_2(tmp_path):
+    p = analyze(capture(tmp_path / "g933.pcap", offline=lambda k: hidpp(0xFF, *TAILS[k - OFF[0]])))
+    r = p.responses[0]
+    # the same result as with one fixed error message: only byte 2 marks it, and the bytes after
+    # it never reach the battery reply
+    assert (r.absent["offset"], r.absent["value"], r.absent["count"]) == (2, 0xFF, len(OFF))
+    f = {x.offset: x for x in r.fields}
+    assert f[4].name == "battery" and f[4].blank == (3150, None, "unavailable")
+    assert f[6].name == "charging" and all(o["matched"] for o in p.observations)
+    path = tmp_path / "g933_tails_driver.py"
+    path.write_text(generate(p))
+    usb = mock.MagicMock()
+    with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
+        spec = importlib.util.spec_from_file_location("g933_tails_driver", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    dev = mock.MagicMock()
+    dev.__iter__ = lambda self: iter([])
+    d = mod.Device(dev, handshake=False)
+    # error messages never captured, with other codes, still read as the headset being off
+    replies = [hidpp(0xFF, 0x08, 0x0A, code) for code in (0x03, 0x07, 0xFF)] + [battery(3725, 1)]
+    dev.read.side_effect = lambda ep, n, timeout: replies.pop(0)
+    got = [d.query_poll_1() for _ in range(4)]
+    assert [x.get("absent") for x in got] == ["battery unavailable"] * 3 + [None]
+    assert got[3]["battery"] == percent(3725)
 
 
 def test_g933_driver(proto, tmp_path):

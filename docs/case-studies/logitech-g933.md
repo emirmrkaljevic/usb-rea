@@ -29,7 +29,10 @@ Every write is a 20-byte HID++ long message: `11 ff`, the feature bytes, zero pa
   the fraction dropped.
 * A reply with byte 2 = `ff` means the headset is off (the HID++ error message), and the battery
   is unavailable. The reference only checks byte 2; the rest of that message in the test
-  (`11 ff ff 08 0a`, then zeros) is my assumption.
+  (`11 ff ff 08 0a`, then zeros) is my assumption. A second run gives each of the eight error
+  replies other bytes after byte 2 (other error codes, other feature bytes, zeros) and gets the
+  same result, and its driver also reads error replies with codes it never saw as the headset
+  being off.
 
 ## The "capture"
 
