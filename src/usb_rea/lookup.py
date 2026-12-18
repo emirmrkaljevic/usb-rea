@@ -30,6 +30,7 @@ DOCS = "https://github.com/emirmrkaljevic/usb-rea/blob/main/docs/"
 VENDORS = {
     0x0416: "Winbond Electronics Corp.",
     0x048D: "ITE Tech. Inc.",
+    0x054C: "Sony Corp.",
     0x0B05: "ASUSTek Computer, Inc.",
     0x0C70: "Aqua Computer GmbH",
     0x0CF2: "Lian Li",
@@ -581,6 +582,11 @@ _dev(0x1E7D, 0x3A37, "ROCCAT Elo 7.1 Air", [
     _p("usb-rea case study", DOCS + "case-studies/roccat-elo-7.1-air.md",
        "ground truth: inactive time as u16be seconds (minutes * 60), lights as four reports in a row "
        "with a 75 ms pause before each later one")])
+
+_dev(0x054C, 0x0EBF, "Sony INZONE H5", [
+    _hsc("sony_inzone_h5.hpp", "sidetone, mic volume, battery, chatmix; 64-byte HID reports wrapping Sony vendor HCI frames with a shared transaction counter and sum8 checksum"),
+    _p("usb-rea case study", DOCS + "case-studies/sony-inzone-h5.md",
+       "ground truth: sidetone and mic volume (0..50), battery/charging and chatmix polls sharing one +1 transaction counter with sum8 over the inner vendor payload and 0xff offline sentinel")])
 
 # usb-rea case studies only
 _dev(0x33C3, 0x7788, "Jungle Leopard HD 9.16\" panel", [

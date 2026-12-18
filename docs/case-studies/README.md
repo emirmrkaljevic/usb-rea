@@ -140,6 +140,16 @@ the app reads the report back with GET_REPORT. That read was decoded on its own,
 the report without sending the request; now the read is the poll's reply and the driver sends the
 poll first.
 
+## [Sony INZONE H5 (054c:0ebf)](sony-inzone-h5.md)
+
+Packets were written from HeadsetControl's Sony INZONE H5 device class and shared Sony vendor
+HCI-over-HID protocol. usb-rea recovered sidetone and mic volume (0..50), two background polls
+(battery/charging and chatmix) with `0xff` offline sentinels, the shared `+1` transaction counter
+across irregularly interleaved commands and polls, and the inner `sum8` checksums after the
+6-byte HID+HCI header. Three fixes came out of this capture: inner-header checksum detection,
+counter-bearing polls with mid-packet checksums and shared counters, and channel-wide counter
+tracking across commands and polls.
+
 ## [SteelSeries Arctis Nova Pro Wireless (1038:12e0, 1038:12e5)](steelseries-arctis-nova-pro-wireless.md)
 
 Packets were written from HeadsetControl's Arctis Nova Pro Wireless device class. usb-rea recovered
