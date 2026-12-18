@@ -356,3 +356,73 @@ def test_fit_floor_needs_one_answer():
     # three far apart levels of a slow reading: many divisions fit, so none is taken
     assert _fit_floor([0, 50, 100, 150, 200], [0, 1, 2, 3, 4]) is None
     assert _fit_floor([1, 2, 3], [5, 10, 15]) is None
+
+
+def test_absent_found_in_multi_value_status_byte(tmp_path):
+    # status byte 2 is 01 offline, 02 charging, 08 online; byte 1 is battery 0..8 -> raw * 100 // 8
+    # Before, find_absent required exactly one non-absent value in the byte, so it missed byte 2
+    rows = [
+        (8, 0x08, 100, "off"), (6, 0x08, 75, "off"), (4, 0x08, 50, "off"), (2, 0x08, 25, "off"),
+        (0, 0x01, None, None), (0, 0x01, None, None), (0, 0x01, None, None),
+        (3, 0x02, 37, "on"), (5, 0x02, 62, "on"), (7, 0x02, 87, "on"), (8, 0x02, 100, "on"),
+    ]
+    reps, marks = [], []
+    for i, (bat, st, pct, chg) in enumerate(rows):
+        reps.append(bytes([0xC0, bat, st, 0, 0, 0, 0, 0]))
+        if pct is None:
+            marks.append((i, "seen battery unavailable"))
+        else:
+            marks.append((i, f"seen battery {pct}"))
+            marks.append((i, f"seen charging {chg}"))
+    p = analyze(_poll_capture(tmp_path / "status_absent.pcap", reps, marks))
+    r = p.responses[0]
+    assert r.absent and (r.absent["offset"], r.absent["value"], r.absent["count"]) == (2, 0x01, 3)
+    f = _roles(r)
+    assert f[1].name == "battery" and f[1].ratio == (100, 8)
+    assert f[2].name == "charging" and (f[2].bit_offset, f[2].bit_width) == (1, 1)
+    drv = _driver(tmp_path, p)
+    fake = mock.MagicMock()
+    fake.__iter__.return_value = []
+    fake.read.side_effect = [bytes([0xC0, 0, 0x01, 0, 0, 0, 0, 0]),
+                             bytes([0xC0, 6, 0x02, 0, 0, 0, 0, 0]),
+                             bytes([0xC0, 6, 0x08, 0, 0, 0, 0, 0])]
+    d = drv.Device(fake, handshake=False)
+    off, chg, on = d.query_poll_1(), d.query_poll_1(), d.query_poll_1()
+    assert off["absent"] == "battery unavailable" and off["battery"] is None and off["charging"] is None
+    assert (chg["battery"], chg["charging"]) == (75, True) and "absent" not in chg
+    assert (on["battery"], on["charging"]) == (75, False) and "absent" not in on
+
+
+def test_absent_multi_value_status_byte_without_charging_markers(tmp_path):
+    # same multi-value status byte even when only battery markers are recorded (battery overlaps across 02 and 08)
+    rows = [
+        (8, 0x08, 100), (6, 0x08, 75), (4, 0x08, 50), (2, 0x08, 25),
+        (0, 0x01, None), (0, 0x01, None), (0, 0x01, None),
+        (3, 0x02, 37), (5, 0x02, 62), (7, 0x02, 87),
+    ]
+    reps, marks = [], []
+    for i, (bat, st, pct) in enumerate(rows):
+        reps.append(bytes([0xC0, bat, st, 0, 0, 0, 0, 0]))
+        marks.append((i, "seen battery unavailable" if pct is None else f"seen battery {pct}"))
+    p = analyze(_poll_capture(tmp_path / "status_absent_only_bat.pcap", reps, marks))
+    r = p.responses[0]
+    assert r.absent and (r.absent["offset"], r.absent["value"], r.absent["count"]) == (2, 0x01, 3)
+    assert _roles(r)[1].name == "battery" and _roles(r)[1].ratio == (100, 8)
+
+
+def test_absent_does_not_mistake_16bit_high_byte_for_status(tmp_path):
+    # pure low-voltage 'unavailable' (no offline message): high byte is 0x0b when low and 0x0c..0x0e
+    # when normal, which is monotone with battery and must stay a blank cut rather than absent
+    volts = [
+        (3000, None), (3050, None), (3060, None),
+        (3150, 0), (3200, 10), (3300, 30), (3400, 50), (3500, 70), (3600, 90), (3650, 100),
+    ]
+    reps, marks = [], []
+    for i, (mv, pct) in enumerate(volts):
+        reps.append(bytes([0xC0, mv >> 8, mv & 0xFF, 0, 0, 0, 0, 0]))
+        marks.append((i, "seen battery unavailable" if pct is None else f"seen battery {pct}"))
+    p = analyze(_poll_capture(tmp_path / "low_volt_only.pcap", reps, marks))
+    r = p.responses[0]
+    assert r.absent is None
+    f = _roles(r)[1]
+    assert f.name == "battery" and (f.width, f.endian) == (2, "be") and f.blank == (3150, None, "unavailable")

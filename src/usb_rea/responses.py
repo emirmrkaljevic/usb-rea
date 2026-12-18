@@ -249,45 +249,85 @@ def _near(replies: list[Transfer], ts: float, after: bool, rts: list[float] | No
     return (a or b) if after else (b or a)
 
 
+def _status_absent(off: int, v: int, rest: set[int], shown: list[tuple[dict, Transfer]],
+                   by_name: dict[str, list[dict]], name: str, replies: list[Transfer],
+                   after: bool, rts: list[float]) -> bool:
+    """True when byte `off` is a multi-value status byte whose value `v` means absent (e.g. 0x01
+    offline, 0x02 charging, 0x08 online), rather than the reading `name` itself or one byte of it."""
+    if not (2 <= len(rest) <= 4):
+        return False
+    svals = [o["value"] for o, _ in shown]
+    sraws = [r.data[off] for _, r in shown]
+    if _one_value_each(svals, sraws):
+        return False
+    for other, obs in by_name.items():
+        if other == name:
+            continue
+        pairs = [(o["value"], r.data[off]) for o in obs
+                 if isinstance(o["value"], str) and (r := _near(replies, o["ts"], after, rts)) and r.data[off] != v]
+        if len({w for w, _ in pairs}) >= 2:
+            by_raw = defaultdict(set)
+            for w, b in pairs:
+                by_raw[b].add(w)
+            if len(by_raw) >= 2 and all(len(ws) == 1 for ws in by_raw.values()):
+                return True
+    by_b = defaultdict(list)
+    for x, b in zip(svals, sraws):
+        by_b[b].append(x)
+    if len(by_b) < 2:
+        return False
+    spans = [(min(xs), max(xs)) for _, xs in sorted(by_b.items())]
+    inc = all(a[1] <= b[0] for a, b in zip(spans, spans[1:]))
+    dec = all(a[0] >= b[1] for a, b in zip(spans, spans[1:]))
+    return not (inc or dec)
+
+
 def find_absent(replies: list[Transfer], seen: list[dict]) -> dict | None:
     """A reply that is another message, sent when there is nothing to read: a headset that is off
-    answers a battery query with an error ('11 ff ff ...', byte 2 = ff) and the app shows the battery
-    as unavailable. Found from a name seen both as numbers and as one word ('seen battery 40',
-    'seen battery unavailable'): a byte that holds one value in every reply the app showed the word
-    for (2+ of them), never in a reply it showed a number for, and only one other value in all the
-    other replies. The first such byte is taken. When no byte marks every one of them, a byte that
-    marks 2+ of them the same way is taken: the app shows the same word for another reason too (a
-    battery too low to read), and those replies stay with the others. `seen` lists the times of the
-    observations the message explains (seconds into the capture)."""
+    answers a battery query with an error ('11 ff ff ...', byte 2 = ff) or a status byte (01 offline,
+    02 charging, 08 online) and the app shows the battery as unavailable. Found from a name seen both
+    as numbers and as one word ('seen battery 40', 'seen battery unavailable'): first look for a byte
+    that holds one value in every reply the app showed the word for (2+ of them), never in a reply it
+    showed a number for, and only one other value in all the other replies (or marking 2+ of them when
+    the app shows the same word for another reason too, e.g. a battery too low to read). If none fits,
+    look for a multi-value status byte (2 to 4 other values) that is not the reading itself or monotone
+    with it, or is explained by another observed flag/mode such as charging. `seen` lists the times
+    of the observations the message explains (seconds into the capture)."""
     by_name = defaultdict(list)
     for o in seen:
         by_name[o["name"]].append(o)
     rts = [r.ts for r in replies]
     n = min(len(r.data) for r in replies)
-    for every in (True, False):
-        for name, obs in by_name.items():
-            words = {o["value"] for o in obs if isinstance(o["value"], str)}
-            nums = [o for o in obs if not isinstance(o["value"], str)]
-            if len(words) != 1 or not nums:
-                continue
-            word = words.pop()
-            for after in (False, True):
-                said = [(o, r) for o in obs if o["value"] == word and (r := _near(replies, o["ts"], after, rts))]
-                gone = [r for _, r in said]
-                shown = [r for o in nums if (r := _near(replies, o["ts"], after, rts))]
-                if len({r.frame for r in gone}) < 2 or not shown:
+    for only_one in (True, False):
+        for every in (True, False):
+            for name, obs in by_name.items():
+                words = {o["value"] for o in obs if isinstance(o["value"], str)}
+                nums = [o for o in obs if not isinstance(o["value"], str)]
+                if len(words) != 1 or not nums:
                     continue
-                for off in range(n):
-                    for v in ([gone[0].data[off]] if every else sorted({r.data[off] for r in gone})):
-                        mine = [r for r in gone if r.data[off] == v]
-                        if every and len(mine) < len(gone) or len({r.frame for r in mine}) < 2:
-                            continue
-                        rest = {r.data[off] for r in replies if r.data[off] != v}
-                        if len(rest) == 1 and all(r.data[off] != v for r in shown):
-                            hit = [r for r in replies if r.data[off] == v]
-                            return dict(offset=off, value=v, name=name, shown=word, count=len(hit),
-                                        frames=[r.frame for r in hit][:8],
-                                        seen=[o["time"] for o, r in said if r.data[off] == v])
+                word = words.pop()
+                for after in (False, True):
+                    said = [(o, r) for o in obs if o["value"] == word and (r := _near(replies, o["ts"], after, rts))]
+                    gone = [r for _, r in said]
+                    shown_pairs = [(o, r) for o in nums if (r := _near(replies, o["ts"], after, rts))]
+                    shown = [r for _, r in shown_pairs]
+                    if len({r.frame for r in gone}) < 2 or not shown:
+                        continue
+                    for off in range(n):
+                        for v in ([gone[0].data[off]] if every else sorted({r.data[off] for r in gone})):
+                            mine = [r for r in gone if r.data[off] == v]
+                            if every and len(mine) < len(gone) or len({r.frame for r in mine}) < 2:
+                                continue
+                            if not all(r.data[off] != v for r in shown):
+                                continue
+                            rest = {r.data[off] for r in replies if r.data[off] != v}
+                            ok = (len(rest) == 1 if only_one
+                                  else _status_absent(off, v, rest, shown_pairs, by_name, name, replies, after, rts))
+                            if ok:
+                                hit = [r for r in replies if r.data[off] == v]
+                                return dict(offset=off, value=v, name=name, shown=word, count=len(hit),
+                                            frames=[r.frame for r in hit][:8],
+                                            seen=[o["time"] for o, r in said if r.data[off] == v])
     return None
 
 

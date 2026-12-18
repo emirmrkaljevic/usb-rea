@@ -1,6 +1,12 @@
 # Changelog
 
 ## Unreleased
+- Replies: an offline/absent reply is now also found when the status byte takes more than one
+  value while the device is on (e.g. `0x01` offline, `0x02` charging, `0x08` online, as on the
+  Arctis Nova Pro Wireless). Before, `find_absent` required exactly one other value in that byte,
+  so a multi-state status byte was missed; single-other-value error/header bytes are still tried
+  first, and a multi-value byte is only taken when it is not the reading itself or monotone with it
+  (or is explained by another observed flag/mode such as charging).
 - Replies: the message a device sends when there is nothing to read is now found when the app
   shows the same word for another reason too. A G933 that is off answers with an error (byte 2 =
   `ff`), and below 3150 mV the app also calls the battery unavailable for normal replies. That
