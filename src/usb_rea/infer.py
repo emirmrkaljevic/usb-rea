@@ -730,23 +730,34 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
     cols = [bytes(d[i] for d in datas) for i in range(length)]
     copies = {i for i in range(length) if len(set(cols[i])) > 1 and cols.count(cols[i]) > 1}
     if len(set(datas)) >= 2:
+        linear1 = {"sum8", "xor8", "neg_sum8", "inv_sum8"}
         for off in range(length):
             if off in copies:
                 continue
             done = False
-            for algo, (w, _) in CHECKSUMS.items():
-                if done or not free(off, w):
-                    continue
-                for end in ("le", "be") if w == 2 else ("le",):
-                    for a, b in ((0, off), (1, off), (2, off), (off + w, length)):
-                        if b - a < 2 or all(fields[i].kind == "const" for i in range(a, b)):
+            # Try standard whole-packet spans first, then an inner payload starting after a longer
+            # outer header (e.g. HID + vendor/HCI framing) when >= 3 distinct checksums are seen.
+            for inner in (False, True) if off >= 5 else (False,):
+                if done:
+                    break
+                for algo, (w, _) in CHECKSUMS.items():
+                    if done or not free(off, w):
+                        continue
+                    spans = tuple((a, off) for a in range(3, off - 1)) if inner else ((0, off), (1, off), (2, off), (off + w, length))
+                    for end in ("le", "be") if w == 2 else ("le",):
+                        if inner and len({_get(d, off, w, end) for d in datas}) < 3:
                             continue
-                        if all(compute(algo, d[a:b]) == _get(d, off, w, end) for d in datas):
-                            claim(Field(off, "checksum", w, end, algo=algo, covers=(a, b), frames=frames))
-                            done = True
+                        for a, b in spans:
+                            if b - a < 2 or all(fields[i].kind == "const" for i in range(a, b)):
+                                continue
+                            if inner and arity and algo in linear1 and sum(fields[i].kind != "const" for i in range(a, b)) < 2:
+                                continue
+                            if all(compute(algo, d[a:b]) == _get(d, off, w, end) for d in datas):
+                                claim(Field(off, "checksum", w, end, algo=algo, covers=(a, b), frames=frames))
+                                done = True
+                                break
+                        if done:
                             break
-                    if done:
-                        break
 
     # 2. values: bitfields (packed beside non-zero const bits) first, then 32/16-bit,
     #    then fields packed across a byte boundary at a bit shift, then 8-bit, then lookups.

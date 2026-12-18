@@ -249,3 +249,41 @@ def test_nonlinear_threshold_steps_become_stepwise():
     assert f.kind == "lookup" and f.stepwise is True
     for m in range(100):
         assert c.encode(m) == bytes([0x06, 0xC1, step(m), 0])
+
+
+def test_inner_header_checksum_detected():
+    """Checksum covering an inner vendor payload after a >2-byte outer header (e.g. HID + HCI)."""
+    from usb_rea.infer import infer
+    from usb_rea.model import Action, Transfer
+
+    def pkt(cmd_id, seq, val):
+        b = bytearray(20)
+        b[0:6] = bytes([0x02, 0x0E, 0x01, 0x00, 0xFC, 0x0A])  # 6-byte outer HID+HCI header
+        b[6:10] = bytes([0x96, 0xC3, 0x41, cmd_id])
+        b[10] = 0x02
+        b[11] = seq
+        b[12] = 0x00
+        b[13] = val
+        b[14] = 0xFF
+        b[15] = sum(b[6:15]) & 0xFF
+        return bytes(b)
+
+    acts = []
+    seq = 2
+    for i, v in enumerate((0, 10, 25, 40, 50)):
+        t = Transfer(i + 1, float(i), 1, 3, 0x02, 3, None, pkt(0x23, seq, v))
+        acts.append(Action(f"sidetone {v}", i - 0.1, i + 0.1, [t]))
+        seq += 1
+    for j, v in enumerate((0, 15, 30, 50)):
+        i = j + 5
+        t = Transfer(i + 1, float(i), 1, 3, 0x02, 3, None, pkt(0x24, seq, v))
+        acts.append(Action(f"mic {v}", i - 0.1, i + 0.1, [t]))
+        seq += 1
+
+    proto = infer(acts)
+    c = {x.name: x for x in proto.commands}["sidetone"]
+    f = {x.offset: x for x in c.fields}
+    assert f[11].kind == "counter" and f[11].step == 1
+    assert f[13].kind == "value"
+    assert f[15].kind == "checksum" and f[15].algo == "sum8" and f[15].covers == (6, 15)
+    assert c.encode(33, seq=9) == pkt(0x23, 9, 33)
