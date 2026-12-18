@@ -140,6 +140,14 @@ the app reads the report back with GET_REPORT. That read was decoded on its own,
 the report without sending the request; now the read is the poll's reply and the driver sends the
 poll first.
 
+## [SteelSeries Arctis Nova Pro Wireless (1038:12e0, 1038:12e5)](steelseries-arctis-nova-pro-wireless.md)
+
+Packets were written from HeadsetControl's Arctis Nova Pro Wireless device class. usb-rea recovered
+sidetone and the seven non-uniform inactive-time buckets as threshold steps, lights, four equalizer
+presets, the two-packet 10-band equalizer (`06 2e 04` + `06 33`), battery as `raw * 100 // 8`,
+charging on bit 1 of byte 15, and the offline reply (`01` in the 3-state status byte). Two fixes
+came out of it: multi-value status bytes in `find_absent` and `stepwise` on non-linear lookups.
+
 ## [ROCCAT Elo 7.1 Air (1e7d:3a37)](roccat-elo-7.1-air.md)
 
 Packets were written from HeadsetControl's Elo 7.1 Air device class. usb-rea recovered the

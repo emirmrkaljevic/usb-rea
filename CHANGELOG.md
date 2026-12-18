@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Case study: SteelSeries Arctis Nova Pro Wireless (`1038:12e0`, `1038:12e5`), written from
+  HeadsetControl. Sidetone, lights, non-uniform inactive time steps, presets, two-packet 10-band
+  equalizer, and battery poll with a 3-state status byte (`01` offline, `02` charging, `08`
+  online); it is the case that showed the two fixes above. Lookup: 329 known IDs.
 - Inference: threshold-step commands with non-uniform thresholds (such as inactive time buckets
   0, 1, 5, 10, 15, 30, 60 minutes mapped to 0..6) are now marked `stepwise` directly on the
   lookup field. Before, `_steps` was only checked when a linear fit came within off-by-one, so

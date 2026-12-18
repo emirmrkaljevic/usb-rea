@@ -528,6 +528,14 @@ NOVA7 = [_hsc("steelseries_arctis_nova_7.hpp", "sidetone, battery, chatmix, inac
 _dev(0x1038, 0x2202, "SteelSeries Arctis Nova 7", NOVA7)
 _dev(0x1038, 0x227E, "SteelSeries Arctis Nova 7 Wireless Gen 2", NOVA7)
 
+NOVA_PRO = [_hsc("steelseries_arctis_nova_pro_wireless.hpp", "sidetone, battery, lights, inactive time, equalizer, equalizer presets; "
+                 "31-byte HID reports 06 <command>, each setting followed by save report 06 09"),
+            _p("usb-rea case study", DOCS + "case-studies/steelseries-arctis-nova-pro-wireless.md",
+               "ground truth: sidetone and inactive time as threshold steps, 10-band equalizer in half steps "
+               "as 0x14 + 2 * gain, battery raw 0..8 as raw * 100 // 8 and 3-state status byte (01 offline, 02 charging, 08 online)")]
+_dev(0x1038, 0x12E0, "SteelSeries Arctis Nova Pro Wireless", NOVA_PRO)
+_dev(0x1038, 0x12E5, "SteelSeries Arctis Nova Pro Wireless X", NOVA_PRO)
+
 _dev(0x1038, 0x12C2, "SteelSeries Arctis 9", [
     _hsc("steelseries_arctis_9.hpp", "sidetone, battery, inactive time, chatmix; 31-byte HID reports, "
          "each setting followed by the save packet 90 00"),
