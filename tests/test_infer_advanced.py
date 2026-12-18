@@ -229,3 +229,23 @@ def test_snap_to_the_times_the_device_knows():
     assert _snap({0.0: 0, 3.0: 5, 7.0: 10, 12.0: 15}) is None
     # a byte that is not the next known value either way
     assert _snap({0.0: 0, 1.0: 1, 3.0: 10, 5.0: 5, 7.0: 10}) is None
+
+
+def test_nonlinear_threshold_steps_become_stepwise():
+    from usb_rea.actions import Action
+    from usb_rea.infer import _infer_command
+    from usb_rea.pcap import Transfer
+
+    def step(m):
+        for cut, lv in ((45, 6), (23, 5), (13, 4), (8, 3), (3, 2), (1, 1)):
+            if m >= cut:
+                return lv
+        return 0
+    mins = (0, 1, 2, 3, 5, 7, 8, 10, 12, 13, 18, 22, 23, 30, 44, 45, 60, 90)
+    items = [(Action(f"inactive {m}", 0, 0), Transfer(i + 1, float(i), 1, 0, "out", 2, b"", bytes([0x06, 0xC1, step(m), 0])))
+             for i, m in enumerate(mins)]
+    c = _infer_command("inactive", items, 4, [], {})
+    f = {x.offset: x for x in c.fields}[2]
+    assert f.kind == "lookup" and f.stepwise is True
+    for m in range(100):
+        assert c.encode(m) == bytes([0x06, 0xC1, step(m), 0])

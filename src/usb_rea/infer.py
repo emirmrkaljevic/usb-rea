@@ -841,7 +841,15 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                              f"moved {way} to the next of them ({', '.join(f'{k:g} sent as {table[k]}' for k in moved[:4])})"
                              "; a value the capture never sent as it is may be missing from that list")
             elif same and not flag and (len(set(table.values())) == len(table) or _curve(table) or arity == 1):
-                claim(Field(off, "lookup", index=j, table=table, frames=frames))
+                if _steps(table):
+                    claim(Field(off, "lookup", index=j, table=table, stepwise=True, frames=frames))
+                    runs = _step_runs(table)
+                    gaps = [f"{a[1]:g} and {b[0]:g}" for a, b in zip(runs, runs[1:]) if b[0] - a[1] > 1]
+                    notes.append(f"byte {off}: {len(runs)} steps by thresholds; a value between captured ones sends "
+                                 "the step of the nearest one" + (f". The step changes somewhere between {', '.join(gaps)}; "
+                                 "capture values there to pin it down" if gaps else ""))
+                else:
+                    claim(Field(off, "lookup", index=j, table=table, frames=frames))
             elif flag:
                 # one byte for 0 and the same other byte for every other value (three or more): an on
                 # flag next to a level, as in "sidetone 0" = off and "sidetone 1..128" = on + level

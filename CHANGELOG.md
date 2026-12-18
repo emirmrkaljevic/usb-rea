@@ -1,6 +1,10 @@
 # Changelog
 
 ## Unreleased
+- Inference: threshold-step commands with non-uniform thresholds (such as inactive time buckets
+  0, 1, 5, 10, 15, 30, 60 minutes mapped to 0..6) are now marked `stepwise` directly on the
+  lookup field. Before, `_steps` was only checked when a linear fit came within off-by-one, so
+  non-linear threshold tables stayed plain lookups and rejected unseen intermediate values.
 - Replies: an offline/absent reply is now also found when the status byte takes more than one
   value while the device is on (e.g. `0x01` offline, `0x02` charging, `0x08` online, as on the
   Arctis Nova Pro Wireless). Before, `find_absent` required exactly one other value in that byte,
