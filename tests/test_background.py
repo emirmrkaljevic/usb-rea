@@ -145,3 +145,39 @@ def test_fixed_first_packet_at_a_steady_pace_is_not_background(tmp_path):
     c = {x.name: x for x in p.commands}
     assert len(c["lights"].steps) == 2
     assert all(c["lights"].encode_all(v) == lights(v) for v in (0, 7, 200, 255))
+
+
+def test_padded_hid_poll_with_shared_counter_and_mid_checksum(tmp_path):
+    # Two 64-byte zero-padded HID polls sharing a single +1 transaction counter (byte 11)
+    # with a checksum at byte 13 (not byte 63), sent together in one poll cycle alongside commands
+    w = UsbmonWriter()
+    t = 1_760_000_000.0
+    desc = bytearray(device_descriptor())
+    desc[8:12] = struct.pack("<HH", 0x054C, 0x0EBF)
+    w.control_in(t, bytes([0x80, 6, 0, 1, 0, 0, 18, 0]), bytes(desc))
+    tid = 2
+
+    def pkt(eid, extra=b""):
+        nonlocal tid
+        b = bytearray(64)
+        b[0:6] = bytes([0x02, 12 + len(extra), 0x01, 0x00, 0xFC, 8 + len(extra)])
+        b[6:11] = bytes([0x96, 0xC3, 0x41, eid, 0x02 if extra else 0x01])
+        b[11] = tid & 0xFF
+        for i, v in enumerate(extra):
+            b[13 + i] = v
+        b[13 + len(extra)] = sum(b[6:13 + len(extra)]) & 0xFF
+        tid += 1
+        return bytes(b)
+
+    for k in range(10):
+        t += 1.0
+        w.out(t, 0x02, pkt(0x04), xtype=1)
+        w.out(t + 0.02, 0x02, pkt(0x22), xtype=1)
+        if k < 4:
+            w.out(t + 0.4, 0x02, pkt(0x23, bytes([k * 10, 0xFF])), xtype=1)
+
+    cap = tmp_path / "shared_seq.pcap"
+    w.save(cap)
+    bg = find_background(read_transfers(cap))
+    assert sorted(b["data"][9] for b in bg) == [0x04, 0x22]
+    assert all(b["mask"] == [11, 13] and b["count"] == 10 for b in bg)

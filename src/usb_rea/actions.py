@@ -89,8 +89,10 @@ def _periodic(ts: list[Transfer], outs: list[Transfer], cycle: set | None = None
 
 
 def _counter_candidates(outs: list[Transfer], skip: set, min_count: int) -> list[tuple]:
-    """Groups of same-shape messages that differ only in a +1 sequence byte (and maybe a trailing
-    checksum byte that changes with it). Returns (key, template, masked positions, transfers)."""
+    """Groups of same-shape messages that differ only in a +1 sequence byte (and maybe one checksum
+    byte that changes with it, at the end or inside a zero-padded report). Also handles a +1
+    transaction counter shared across commands and multiple polls on the same channel.
+    Returns (key, template, masked positions, transfers)."""
     shapes: dict[tuple, list[Transfer]] = {}
     for t in outs:
         if id(t) not in skip and len(t.data) <= 64:
@@ -99,16 +101,24 @@ def _counter_candidates(outs: list[Transfer], skip: set, min_count: int) -> list
     for (key, n), ts in shapes.items():
         if len(ts) < min_count:
             continue
-        for j in range(n):
-            for mask in ({j}, {j, n - 1}) if j != n - 1 else ({j},):
+        varying = [i for i in range(n) if len({t.data[i] for t in ts}) > 1]
+        for j in varying:
+            all_steps = [(b.data[j] - a.data[j]) % 256 for a, b in zip(ts, ts[1:])]
+            shared = len(all_steps) >= 3 and sum(x == 1 for x in all_steps) >= 0.8 * len(all_steps)
+            masks = [{j}] + [{j, k} for k in varying if k != j]
+            for mask in masks:
                 groups: dict[bytes, list[Transfer]] = {}
                 for t in ts:
                     groups.setdefault(bytes(0 if i in mask else b for i, b in enumerate(t.data)), []).append(t)
                 for tpl, g in groups.items():
                     if len(g) < min_count:
                         continue
+                    if len(mask) == 2 and any(len({t.data[i] for t in g}) < 2 for i in mask):
+                        continue
                     steps = [(b.data[j] - a.data[j]) % 256 for a, b in zip(g, g[1:])]
-                    if sum(x == 1 for x in steps) >= 0.8 * len(steps):
+                    own = sum(x == 1 for x in steps) >= 0.8 * len(steps)
+                    via_shared = shared and sum(1 <= x <= 16 for x in steps) >= 0.8 * len(steps)
+                    if own or via_shared:
                         cands.append((key, tpl, tuple(sorted(mask)), g))
     # prefer the biggest groups, then the fewest masked bytes
     cands.sort(key=lambda c: (-len(c[3]), len(c[2])))
@@ -195,11 +205,23 @@ def find_background(transfers: list[Transfer], min_count: int = 4, marks: list[d
         claimed |= {id(t) for t in ts}
         found.append({"key": key, "data": data, "mask": [], "count": len(ts), "period": round(period, 3),
                       "frames": [t.frame for t in ts], "ids": {id(t) for t in ts}})
+    ccands = []
+    seen_ids = set(claimed)
     for key, tpl, mask, ts in _counter_candidates(outs, claimed, max(2 * min_count, 8)):
+        if any(id(t) in seen_ids for t in ts):
+            continue
+        p = _rhythm(ts)
+        if p is None:
+            continue
+        seen_ids |= {id(t) for t in ts}
+        ccands.append((key, tpl, mask, ts, p))
+    for key, tpl, mask, ts, p in ccands:
         if any(id(t) in claimed for t in ts):
             continue
-        period = _periodic(ts, outs)
-        if period is None:
+        cyc = {id(t) for h, rp in rhythms.items() if rp and abs(rp - p) <= 0.1 * p for t in groups[h]}
+        cyc |= {id(t) for _, _, _, ots, op in ccands if ots is not ts and abs(op - p) <= 0.1 * p for t in ots}
+        period = _periodic(ts, outs, cyc)
+        if period is None or (acts and _command_step(ts, outs, acts)):
             continue
         claimed |= {id(t) for t in ts}
         found.append({"key": key, "data": tpl, "mask": list(mask), "count": len(ts),
