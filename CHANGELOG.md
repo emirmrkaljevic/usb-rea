@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+
+## v0.7.25 (2026-12-18)
+Inner-header checksums, channel-wide counters shared between commands and polls, non-linear stepwise thresholds, multi-state offline replies, GET_REPORT poll read-backs, and four HeadsetControl case studies (Sony INZONE H5, SteelSeries Arctis Nova Pro Wireless, Arctis 1/7P/7X, Logitech G930).
 - Case study: Sony INZONE H5 (`054c:0ebf`), written from HeadsetControl. 64-byte zero-padded HID
   reports wrapping Sony vendor HCI frames with sidetone, mic volume, battery/charging and chatmix
   polls, a shared `+1` transaction counter, inner `sum8` checksums, and `0xff` offline sentinels;
