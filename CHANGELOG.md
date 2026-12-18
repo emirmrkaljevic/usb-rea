@@ -1,19 +1,19 @@
 # Changelog
 
 ## Unreleased
-- Case study: Sony INZONE H5 (\`054c:0ebf\`), written from HeadsetControl. 64-byte zero-padded HID
+- Case study: Sony INZONE H5 (`054c:0ebf`), written from HeadsetControl. 64-byte zero-padded HID
   reports wrapping Sony vendor HCI frames with sidetone, mic volume, battery/charging and chatmix
-  polls, a shared \`+1\` transaction counter, inner \`sum8\` checksums, and \`0xff\` offline sentinels;
+  polls, a shared `+1` transaction counter, inner `sum8` checksums, and `0xff` offline sentinels;
   it is the case that showed the three fixes below. Lookup: 330 known IDs.
 - Inference: checksum detection now also checks inner payload slices starting after a longer outer
-  header (byte 3+, such as HID + vendor HCI framing where \`sum8\` covers \`bytes[6:off]\`) once
+  header (byte 3+, such as HID + vendor HCI framing where `sum8` covers `bytes[6:off]`) once
   standard whole-packet spans fail and at least three distinct checksum values are seen.
-- Background polls: \`_counter_candidates\` now finds counter-bearing polls whose checksum sits
-  inside a zero-padded HID report (not just at byte \`n - 1\`) or whose \`+1\` transaction counter is
-  shared across commands and other polls on the same channel, and \`find_background\` groups
+- Background polls: `_counter_candidates` now finds counter-bearing polls whose checksum sits
+  inside a zero-padded HID report (not just at byte `n - 1`) or whose `+1` transaction counter is
+  shared across commands and other polls on the same channel, and `find_background` groups
   counter-bearing polls that share a poll cycle.
-- Counters: when commands and background polls share one \`+1\` transaction counter on the same
-  endpoint, \`pipeline.py\` and \`analyze_responses\` now detect the counter across all channel
+- Counters: when commands and background polls share one `+1` transaction counter on the same
+  endpoint, `pipeline.py` and `analyze_responses` now detect the counter across all channel
   messages together so irregular interleaving no longer hides it from commands or poll requests.
 - Case study: SteelSeries Arctis Nova Pro Wireless (`1038:12e0`, `1038:12e5`), written from
   HeadsetControl. Sidetone, lights, non-uniform inactive time steps, presets, two-packet 10-band
