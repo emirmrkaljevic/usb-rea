@@ -426,3 +426,76 @@ def test_absent_does_not_mistake_16bit_high_byte_for_status(tmp_path):
     assert r.absent is None
     f = _roles(r)[1]
     assert f.name == "battery" and (f.width, f.endian) == (2, "be") and f.blank == (3150, None, "unavailable")
+
+
+def test_shared_channel_counter_across_interleaved_commands_and_polls(tmp_path):
+    import struct
+    # Commands and polls share one +1 transaction counter on EP 0x02, interleaved irregularly:
+    # neither the command stream nor a single poll stream steps by a constant on its own, yet
+    # both recover counter (+1) and the inner sum8 checksum.
+    w = UsbmonWriter()
+    t = 1_760_000_000.0
+    desc = bytearray(device_descriptor())
+    desc[8:12] = struct.pack("<HH", 0x054C, 0x0EBF)
+    w.control_in(t, bytes([0x80, 6, 0, 1, 0, 0, 18, 0]), bytes(desc))
+    t += 0.5
+    tid = 2
+    marks = []
+
+    def cmd_pkt(eid, etype, extra=b""):
+        nonlocal tid
+        b = bytearray(20)
+        b[0:6] = bytes([0x02, 12 + len(extra), 0x01, 0x00, 0xFC, 8 + len(extra)])
+        b[6:11] = bytes([0x96, 0xC3, 0x41, eid, etype])
+        b[11] = tid & 0xFF
+        for i, v in enumerate(extra):
+            b[13 + i] = v
+        b[13 + len(extra)] = sum(b[6:13 + len(extra)]) & 0xFF
+        tid += 1
+        return bytes(b)
+
+    def rep_pkt(eid, etype, req_tid, extra=b""):
+        b = bytearray(20)
+        b[0:6] = bytes([0x02, 12 + len(extra), 0x04, 0xFF, 9 + len(extra), 0x00])
+        b[6:11] = bytes([0x96, 0xC3, 0x14, eid, etype])
+        b[11] = req_tid & 0xFF
+        for i, v in enumerate(extra):
+            b[13 + i] = v
+        b[13 + len(extra)] = sum(b[5:13 + len(extra)]) & 0xFF
+        return bytes(b)
+
+    # Irregular schedule: some poll cycles have 0 commands, some have 1, some have 2
+    schedule = {
+        0: [("gain", 0, 0x23)],
+        1: [("gain", 20, 0x23), ("gain", 40, 0x23)],
+        3: [("gain", 60, 0x23)],
+        5: [("gain", 80, 0x23)],
+        7: [("boost", 10, 0x24), ("boost", 30, 0x24)],
+        9: [("boost", 50, 0x24)],
+    }
+    for k in range(10):
+        for j, (name, val, eid) in enumerate(schedule.get(k, [])):
+            ct = t + 0.2 * j
+            marks.append({"label": f"{name} {val}", "start": ct, "end": ct + 0.15})
+            req_tid = tid
+            w.out(ct + 0.05, 0x02, cmd_pkt(eid, 0x02, bytes([val, 0xFF])), xtype=1)
+            w.in_(ct + 0.06, 0x82, rep_pkt(eid, 0x20, req_tid, bytes([val, 0xFF])))
+        pt = t + 0.6
+        req_tid = tid
+        w.out(pt, 0x02, cmd_pkt(0x04, 0x01), xtype=1)
+        w.in_(pt + 0.01, 0x82, rep_pkt(0x04, 0x10, req_tid, bytes([10 * (k + 1)])))
+        marks.append({"label": f"seen battery {10 * (k + 1)}", "start": pt + 0.05, "end": pt + 0.05})
+        t += 1.0
+
+    cap = tmp_path / "shared_counter.pcap"
+    w.save(cap)
+    Path(str(cap) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
+    p = analyze(cap)
+    gain = {c.name: c for c in p.commands}["gain"]
+    gf = {f.offset: f for f in gain.fields}
+    assert gf[11].kind == "counter" and gf[11].step == 1
+    assert gf[15].kind == "checksum" and gf[15].algo == "sum8" and gf[15].covers == (6, 15)
+    poll = next(r for r in p.responses if r.source == "background")
+    pf = {f.offset: f for f in poll.request.fields}
+    assert pf[11].kind == "counter" and pf[11].step == 1
+    assert pf[13].kind == "checksum" and pf[13].algo == "sum8" and pf[13].covers == (6, 13)

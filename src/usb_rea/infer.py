@@ -477,7 +477,8 @@ def _fit_linear_raw(xs, ys):
     return None
 
 
-def infer(actions: list[Action], vid: int | None = None, pid: int | None = None) -> Protocol:
+def infer(actions: list[Action], vid: int | None = None, pid: int | None = None,
+          extra_msgs: list[tuple[str, Transfer]] = ()) -> Protocol:
     # background: identical OUT payloads present in >= 80% of actions
     seen = Counter()
     for a in actions:
@@ -497,7 +498,11 @@ def infer(actions: list[Action], vid: int | None = None, pid: int | None = None)
             continue
         groups[a.name if not a.values or len(a.values) == 1 else _name(a)].append((a, msgs))
 
-    counters = _find_counters([(n, t) for n, items in groups.items() for _, ms in items for t in ms])
+    cmd_msgs = [(n, t) for n, items in groups.items() for _, ms in items for t in ms]
+    counters = _find_counters(cmd_msgs + list(extra_msgs)) if extra_msgs else {}
+    for key, found in _find_counters(cmd_msgs).items():
+        for off, val in found.items():
+            counters.setdefault(key, {}).setdefault(off, val)
 
     commands = []
     for name, items in groups.items():
@@ -729,6 +734,7 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
     #    a sum or xor over that one byte and zeros would fit it by accident
     cols = [bytes(d[i] for d in datas) for i in range(length)]
     copies = {i for i in range(length) if len(set(cols[i])) > 1 and cols.count(cols[i]) > 1}
+    has_values = any(len({v[j] for v in vals if j < len(v)}) > 1 for j in range(arity))
     if len(set(datas)) >= 2:
         linear1 = {"sum8", "xor8", "neg_sum8", "inv_sum8"}
         for off in range(length):
@@ -750,7 +756,7 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                         for a, b in spans:
                             if b - a < 2 or all(fields[i].kind == "const" for i in range(a, b)):
                                 continue
-                            if inner and arity and algo in linear1 and sum(fields[i].kind != "const" for i in range(a, b)) < 2:
+                            if inner and has_values and algo in linear1 and sum(fields[i].kind != "const" for i in range(a, b)) < 2:
                                 continue
                             if all(compute(algo, d[a:b]) == _get(d, off, w, end) for d in datas):
                                 claim(Field(off, "checksum", w, end, algo=algo, covers=(a, b), frames=frames))

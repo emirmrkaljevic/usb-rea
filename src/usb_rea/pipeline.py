@@ -51,7 +51,9 @@ def analyze(capture: str | Path, markers: str | Path | None = None, device: int 
         drop = reopen_ids(reopens, everything)
         ts = [t for t in ts if id(t) not in drop]
     acts = assign(ts, marks)
-    proto = infer(acts, vid, pid)
+    by_id = {id(t): t for t in everything}
+    bg_msgs = [(f"poll {i}", by_id[x]) for i, b in enumerate(background, 1) for x in b["ids"] if x in by_id]
+    proto = infer(acts, vid, pid, extra_msgs=bg_msgs)
     from .states import find_reported, find_states, find_switches
     # a mode command, the action's own packets and the mode command again in one action: the switch is
     # part of that action, not a transaction of its own

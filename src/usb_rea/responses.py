@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from statistics import median
 
-from .infer import Command, Field, _fit_linear, _infer_command, _get, curve_value
+from .infer import Command, Field, _find_counters, _fit_linear, _infer_command, _get, curve_value
 from .model import Action, Transfer
 
 WINDOW = 0.5  # seconds: a reply later than this is not paired
@@ -1085,7 +1085,7 @@ def link_command_ids(responses: list[Response], qconsts: dict[str, dict[int, int
                     f.kind, f.echo = "echo", min(ks)
 
 
-def query_command(name: str, qs: list[Transfer]) -> Command:
+def query_command(name: str, qs: list[Transfer], counters: dict | None = None) -> Command:
     """Explain a background poll's own bytes (constant, sequence counter, checksum) so a driver can send it."""
     qs = sorted(qs, key=lambda t: t.frame)
     n = min(len(t.data) for t in qs)
@@ -1093,10 +1093,13 @@ def query_command(name: str, qs: list[Transfer]) -> Command:
     # checksums first: a sum over a +1 sequence byte also counts up by one
     c = _infer_command(name, [(Action(name, 0, 0), t) for t in qs], n, [], {}, lookups=False)
     for f in c.fields:
-        if f.kind == "unknown" and len(qs) >= 4:
-            steps = {(b.data[f.offset] - a.data[f.offset]) & 0xFF for a, b in zip(qs, qs[1:])}
-            if len(steps) == 1 and 0 not in steps:
-                f.kind, f.step = "counter", steps.pop()
+        if f.kind == "unknown":
+            if counters and f.offset in counters:
+                f.kind, f.step = "counter", counters[f.offset][0]
+            elif len(qs) >= 4:
+                steps = {(b.data[f.offset] - a.data[f.offset]) & 0xFF for a, b in zip(qs, qs[1:])}
+                if len(steps) == 1 and 0 not in steps:
+                    f.kind, f.step = "counter", steps.pop()
     for f in c.fields:
         f.observed, f.frames = [], f.frames[:20]
     c.frames, c.samples, c.notes = c.frames[:20], c.samples[:5], []
@@ -1138,6 +1141,7 @@ def analyze_responses(transfers: list[Transfer], commands: list[Command], backgr
 
     reports = find_reports(transfers)
     taken = {id(t) for ts in reports for t in ts}
+    shared_counters = _find_counters([(k, t) for k, qs in groups.items() for t in qs if t.is_out and t.data])
     paired = pair(groups, [t for t in transfers if id(t) not in taken])
     out, used = [], {}
     for key in groups:
@@ -1150,7 +1154,7 @@ def analyze_responses(transfers: list[Transfer], commands: list[Command], backgr
         shape, pairs, lat = paired[key]
         r = decode(name, source, pairs, shape, lat, labels, j, driven, seen)
         if source == "background":
-            r.request = query_command(name, groups[key])
+            r.request = query_command(name, groups[key], shared_counters.get(groups[key][0].key(), {}))
         out.append(r)
     # a poll that gets no IN transfer of its own, but is followed every time by the same control read
     # (the app writes a feature report, then reads it back): the read fetches the poll's reply. Before,
