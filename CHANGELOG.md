@@ -1,6 +1,17 @@
 # Changelog
 
 ## Unreleased
+- Case study: EPOS | Sennheiser GSP 370 (`1395:009a`), written from HeadsetControl. CDC ACM
+  serial over USB bulk with Bluetooth-HCI-style vendor frames, two-packet sidetone (`0xA1`/`0xA0`
+  prepare + `0xA2` with `0` off and linear `6..16` non-zero range), battery poll with a shorter
+  7-byte offline reply, and interleaved unsolicited dongle events (`04 e9 00`, `04 e8 00`); it is
+  the case that showed the two fixes below. Lookup: 331 known IDs.
+- Inference: when `0` sends a distinct off byte (such as `0x00`) and non-zero values scale
+  linearly across a minimum-on..max-on range, `infer.py` now fits a linear `value` field with
+  `0` in its override table instead of falling back to a fixed lookup table.
+- Replies: `pair()` now pairs shorter/alternate-length replies that share constant header bytes
+  with the dominant reply so `find_absent()` can recognize shorter offline/error replies, and
+  `_query()` skips unrelated IN packets when they appeared before replies in the capture.
 
 ## v0.7.25 (2026-12-18)
 Inner-header checksums, channel-wide counters shared between commands and polls, non-linear stepwise thresholds, multi-state offline replies, GET_REPORT poll read-backs, and four HeadsetControl case studies (Sony INZONE H5, SteelSeries Arctis Nova Pro Wireless, Arctis 1/7P/7X, Logitech G930).

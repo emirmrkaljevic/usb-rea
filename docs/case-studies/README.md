@@ -140,6 +140,16 @@ the app reads the report back with GET_REPORT. That read was decoded on its own,
 the report without sending the request; now the read is the poll's reply and the driver sends the
 poll first.
 
+## [Sennheiser GSP 370 (1395:009a)](sennheiser-gsp370.md)
+
+Packets were written from HeadsetControl's Sennheiser GSP 370 device class (CDC ACM serial over
+USB bulk using Bluetooth-HCI-style vendor frames). usb-rea recovered the two-packet sidetone
+command (on-flag prepare opcode `0xA1`/`0xA0` + 100 ms pause + `0xA2` with `0` off and linear
+`6..16` non-zero range) and the battery poll with its shorter 7-byte offline reply and
+interleaved unsolicited events (`04 e9 00`, `04 e8 00`). Two fixes came out of this capture:
+pairing shorter absent replies plus skipping unrelated IN packets in the driver, and fitting a
+linear non-zero range when `0` sends a distinct off byte.
+
 ## [Sony INZONE H5 (054c:0ebf)](sony-inzone-h5.md)
 
 Packets were written from HeadsetControl's Sony INZONE H5 device class and shared Sony vendor

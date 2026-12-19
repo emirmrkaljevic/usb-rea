@@ -36,6 +36,7 @@ VENDORS = {
     0x0CF2: "Lian Li",
     0x0DB0: "Micro Star International",
     0x1038: "SteelSeries ApS",
+    0x1395: "Sennheiser Communications",
     0x1A86: "QinHeng Electronics",
     0x1B1C: "Corsair",
     0x1D6B: "Linux Foundation",
@@ -587,6 +588,11 @@ _dev(0x054C, 0x0EBF, "Sony INZONE H5", [
     _hsc("sony_inzone_h5.hpp", "sidetone, mic volume, battery, chatmix; 64-byte HID reports wrapping Sony vendor HCI frames with a shared transaction counter and sum8 checksum"),
     _p("usb-rea case study", DOCS + "case-studies/sony-inzone-h5.md",
        "ground truth: sidetone and mic volume (0..50), battery/charging and chatmix polls sharing one +1 transaction counter with sum8 over the inner vendor payload and 0xff offline sentinel")])
+
+_dev(0x1395, 0x009A, "Sennheiser GSP 370", [
+    _hsc("sennheiser_gsp370.hpp", "sidetone, battery; CDC ACM serial over USB bulk with Bluetooth-HCI-style vendor frames (01 <op> fc <len>)"),
+    _p("usb-rea case study", DOCS + "case-studies/sennheiser-gsp370.md",
+       "ground truth: two-packet sidetone with 0-off and linear 6..16 non-zero range, battery poll with shorter 7-byte offline reply and interleaved unsolicited events")])
 
 # usb-rea case studies only
 _dev(0x33C3, 0x7788, "Jungle Leopard HD 9.16\" panel", [
