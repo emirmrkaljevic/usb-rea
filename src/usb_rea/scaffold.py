@@ -222,7 +222,7 @@ class Device:
         sent = b""
         # a status report the device sends on its own: other messages may arrive on the same endpoint
         # first, so read until one decodes (fixed bytes and checksum hold)
-        for _ in range(8 if reply.get("report") else 1):
+        for _ in range(8 if reply.get("report") or reply.get("skip_other") else 1):
             if reply["setup"]:
                 bm, req, wv, wi, n = reply["setup"]
                 data = self.dev.ctrl_transfer(bm, req, wv, wi, n, timeout)
@@ -230,7 +230,7 @@ class Device:
                 data = self.dev.read(reply["endpoint"], max(64, reply["length"]), timeout)
             sent = self.sent[reply["after"]] if len(self.sent) > reply["after"] else b""
             out = parse(reply, data, sent)
-            if out["ok"]:
+            if out["ok"] or (reply.get("skip_other") and not reply.get("report") and out.get("checksum_ok") is False):
                 break
         return out
 '''
@@ -245,13 +245,14 @@ def parse(spec, data, sent=b""):
     """Decode a device reply. 'ok' is False when a constant, echoed or checksum byte does not match."""
     data = bytes(data)
     out = {"raw": data.hex(" "), "ok": True}
-    if len(data) < spec["length"]:
-        out.update(ok=False, error=f"expected {spec['length']} bytes, got {len(data)}")
-        return out
     gone = spec.get("absent")
-    if gone and data[gone["offset"]] == gone["value"]:  # nothing to read: the app showed it as unavailable
+    if (gone and len(data) > gone["offset"] and data[gone["offset"]] == gone["value"]
+            and (gone.get("length") is None or len(data) == gone["length"])):  # nothing to read: the app showed it as unavailable
         out["absent"] = gone["shown"]
         out.update(dict.fromkeys(gone["names"]))
+        return out
+    if len(data) < spec["length"]:
+        out.update(ok=False, error=f"expected {spec['length']} bytes, got {len(data)}")
         return out
     for f in spec["fields"]:
         kind, off, w, end = f["kind"], f["offset"], f["width"], f["endian"]
@@ -509,9 +510,12 @@ def generate(proto: Protocol) -> str:
         if r.absent:  # another message when there is nothing to read (the app showed it as unavailable)
             spec["absent"] = dict(offset=r.absent["offset"], value=r.absent["value"],
                                   shown=f"{r.absent['name']} {r.absent['shown']}",
-                                  names=[_field(f.name) for f in r.fields if f.name])
+                                  names=[_field(f.name) for f in r.fields if f.name],
+                                  **({"length": r.absent["length"]} if r.absent.get("length") else {}))
         if r.source == "report":
             spec["report"] = True
+        if r.skip_other:
+            spec["skip_other"] = True
         return spec
 
     # handshake: replayed by Device.open(); session tokens are copied from this session's replies

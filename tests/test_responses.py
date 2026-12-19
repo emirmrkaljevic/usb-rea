@@ -499,3 +499,69 @@ def test_shared_channel_counter_across_interleaved_commands_and_polls(tmp_path):
     pf = {f.offset: f for f in poll.request.fields}
     assert pf[11].kind == "counter" and pf[11].step == 1
     assert pf[13].kind == "checksum" and pf[13].algo == "sum8" and pf[13].covers == (6, 13)
+
+
+def test_shorter_absent_reply_and_skip_unrelated_in(tmp_path):
+    """A shorter offline/error reply (7 bytes vs 8-byte online reply) is paired and recognized as
+    absent, and unrelated short IN events arriving before replies set skip_other so the generated
+    driver skips them."""
+    w = UsbmonWriter()
+    t = 1_760_000_000.0
+    desc = bytearray(device_descriptor())
+    desc[8:12] = (0x1395).to_bytes(2, "little") + (0x009A).to_bytes(2, "little")
+    w.control_in(t, bytes([0x80, 6, 0, 1, 0, 0, 18, 0]), bytes(desc))
+    t += 0.5
+    marks = []
+    seq = [
+        (85, None),
+        (80, bytes.fromhex("04 e9 00")),
+        (65, None),
+        (40, bytes.fromhex("04 e8 00")),
+        (20, None),
+        (None, None),
+        (None, bytes.fromhex("04 e9 00")),
+        (None, None),
+        (95, None),
+        (50, None),
+    ]
+    for pct, unsol in seq:
+        t += 1.0
+        w.out(t, 0x02, bytes.fromhex("01 9c fc 00"), xtype=3)
+        if unsol:
+            w.in_(t + 0.005, 0x82, unsol, xtype=3)
+        if pct is None:
+            w.in_(t + 0.015, 0x82, bytes.fromhex("04 0e 04 01 9c fc 0c"), xtype=3)
+            marks.append({"label": "seen battery unavailable", "start": t + 0.02, "end": t + 0.02})
+        else:
+            w.in_(t + 0.015, 0x82, bytes([0x04, 0x0E, 0x05, 0x01, 0x9C, 0xFC, 0x00, pct]), xtype=3)
+            marks.append({"label": f"seen battery {pct}", "start": t + 0.02, "end": t + 0.02})
+    cap = tmp_path / "short_absent.pcap"
+    w.save(cap)
+    Path(str(cap) + ".actions.json").write_text(json.dumps(marks))
+
+    p = analyze(cap)
+    poll = next(r for r in p.responses if r.source == "background")
+    assert poll.answered == len(seq)
+    assert poll.absent is not None
+    assert poll.absent["length"] == 7
+    assert poll.absent["count"] == 3
+    assert poll.skip_other is True
+    bat = next(f for f in poll.fields if f.name == "battery")
+    assert bat.offset == 7 and bat.scale == 1.0 and bat.bias == 0.0
+
+    drv = _driver(tmp_path, p)
+    replies = [
+        bytes.fromhex("04 e9 00"),
+        bytes.fromhex("04 0e 05 01 9c fc 00 4b"),
+        bytes.fromhex("04 e8 00"),
+        bytes.fromhex("04 0e 04 01 9c fc 0c"),
+    ]
+    fake = mock.MagicMock()
+    fake.__iter__.return_value = []
+    fake.write.return_value = 4
+    fake.read.side_effect = lambda ep, n, timeout: replies.pop(0)
+    d = drv.Device(fake)
+    r1 = d.query_poll_1()
+    assert r1["ok"] is True and r1["battery"] == 75
+    r2 = d.query_poll_1()
+    assert r2["ok"] is True and r2["battery"] is None and r2["absent"] == "battery unavailable"

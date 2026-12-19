@@ -61,6 +61,7 @@ class Response:
                                   # `seen`: the times of the observations they explain
     reply_setup: bytes | None = None  # the control read that fetches the reply after the query (a poll
                                       # written as a feature report and then read back with GET_REPORT)
+    skip_other: bool = False          # unrelated IN packets arrived before some replies: driver skips them
 
     @property
     def explained(self) -> int:
@@ -206,6 +207,52 @@ def pair(groups: dict, transfers: list[Transfer], window: float = WINDOW) -> dic
                 best = (err, q)
         if best:
             got[id(best[1])] = r
+    # pass 2b: alternate-length replies for queries that got no dominant-shape reply (e.g. a shorter
+    # offline/error reply such as 7-byte status-only vs 8-byte status+reading). Only paired when >= 2
+    # unmatched queries get the same alternate length on the same endpoint and share constant header
+    # bytes with the dominant replies.
+    used_in = {id(r) for r in got.values()}
+    out_frames = [t.frame for t in outs]
+    for name, (shape, lat) in replying.items():
+        unmatched = [q for q in groups[name] if id(q) not in got]
+        dom_rs = [got[id(q)] for q in groups[name] if id(q) in got]
+        if len(unmatched) < 2 or len(dom_rs) < 2:
+            continue
+        dom_consts = {k: dom_rs[0].data[k] for k in range(shape[2]) if len({r.data[k] for r in dom_rs}) == 1}
+        by_len: dict[int, dict[int, tuple[float, Transfer]]] = defaultdict(dict)
+        for q in unmatched:
+            oi = bisect_right(out_frames, q.frame)
+            stop = out_frames[oi] if oi < len(out_frames) else None
+            ii = bisect_right(in_frames, q.frame)
+            for r in ins[ii:]:
+                if stop is not None and r.frame >= stop:
+                    break
+                if r.ts - q.ts > window:
+                    break
+                if id(r) in used_in or (r.endpoint, r.xfer_type) != (shape[0], shape[1]):
+                    continue
+                if len(r.data) == shape[2] or len(r.data) > MAX_REPLY:
+                    continue
+                err = abs((r.ts - q.ts) - lat)
+                if err <= max(4 * lat, 0.05):
+                    prev = by_len[len(r.data)].get(id(q))
+                    if prev is None or err < prev[0]:
+                        by_len[len(r.data)][id(q)] = (err, r)
+        best_alt = None
+        for alt_len, hits in by_len.items():
+            if len(hits) < 2:
+                continue
+            rs = [r for _, r in hits.values()]
+            shared = sum(1 for k, v in dom_consts.items() if k < alt_len and all(r.data[k] == v for r in rs))
+            if shared >= 1:
+                score = (shared, len(hits))
+                if best_alt is None or score > best_alt[0]:
+                    best_alt = (score, hits)
+        if best_alt:
+            for qid, (_, r) in best_alt[1].items():
+                got[qid] = r
+                used_in.add(id(r))
+
     for name, (shape, lat) in replying.items():
         pairs = [(q, got.get(id(q))) for q in groups[name]]
         done = [(q, r) for q, r in pairs if r is not None]
@@ -325,9 +372,15 @@ def find_absent(replies: list[Transfer], seen: list[dict]) -> dict | None:
                                   else _status_absent(off, v, rest, shown_pairs, by_name, name, replies, after, rts))
                             if ok:
                                 hit = [r for r in replies if r.data[off] == v]
-                                return dict(offset=off, value=v, name=name, shown=word, count=len(hit),
-                                            frames=[r.frame for r in hit][:8],
-                                            seen=[o["time"] for o, r in said if r.data[off] == v])
+                                hit_lens = {len(r.data) for r in hit}
+                                other_lens = {len(r.data) for r in replies if r.data[off] != v}
+                                alt_len = next(iter(hit_lens)) if len(hit_lens) == 1 and len(other_lens) == 1 and hit_lens != other_lens else None
+                                out = dict(offset=off, value=v, name=name, shown=word, count=len(hit),
+                                           frames=[r.frame for r in hit][:8],
+                                           seen=[o["time"] for o, r in said if r.data[off] == v])
+                                if alt_len is not None:
+                                    out["length"] = alt_len
+                                return out
     return None
 
 
@@ -342,8 +395,13 @@ def decode(name: str, source: str, pairs: list, shape: tuple, latency: float,
     absent = find_absent([r for _, r in got], seen) if seen else None
     if absent:
         # decode the replies that carry the readings; the other message only says there are none
-        got = [(q, r) for q, r in got if r.data[absent["offset"]] != absent["value"]]
+        alen = absent.get("length")
+        got = [(q, r) for q, r in got
+               if not (r.data[absent["offset"]] == absent["value"] and (alen is None or len(r.data) == alen))
+               and len(r.data) == shape[2]]
         seen = [o for o in seen if not (o["name"] == absent["name"] and o["time"] in absent["seen"])]
+    else:
+        got = [(q, r) for q, r in got if len(r.data) == shape[2]]
     q0 = got[0][0]
     length = shape[2]
     notes: list[str] = []
@@ -437,7 +495,8 @@ def decode(name: str, source: str, pairs: list, shape: tuple, latency: float,
     samples = [(labels.get(q.frame, ""), q.frame, r.data.hex(" "), r.frame) for q, r in got[:20]]
     payload = _pattern(qdatas) if qdatas and qlen else ""
     if absent:
-        notes.append(f"{absent['count']} replies with byte {absent['offset']} = 0x{absent['value']:02x} are another "
+        what = f"{absent['length']}-byte replies" if absent.get("length") else "replies"
+        notes.append(f"{absent['count']} {what} with byte {absent['offset']} = 0x{absent['value']:02x} are another "
                      f"message, sent while the app showed {absent['name']} {absent['shown']}; they are left out of "
                      "the table, and the driver returns None for every named reading when it gets one")
     return Response(name, source, q0.endpoint, q0.xfer_type, q0.setup, payload, shape[0], shape[1], length,
@@ -1142,7 +1201,15 @@ def analyze_responses(transfers: list[Transfer], commands: list[Command], backgr
     reports = find_reports(transfers)
     taken = {id(t) for ts in reports for t in ts}
     shared_counters = _find_counters([(k, t) for k, qs in groups.items() for t in qs if t.is_out and t.data])
-    paired = pair(groups, [t for t in transfers if id(t) not in taken])
+    avail = [t for t in transfers if id(t) not in taken]
+    paired = pair(groups, avail)
+    paired_in = {id(r) for _, pairs, _ in paired.values() for _, r in pairs if r is not None}
+    extra_in = defaultdict(list)
+    for t in avail:
+        if t.is_in and t.data and t.xfer_type != 2 and id(t) not in paired_in:
+            extra_in[(t.endpoint, t.xfer_type)].append(t.frame)
+    for fs in extra_in.values():
+        fs.sort()
     out, used = [], {}
     for key in groups:
         if key not in paired:
@@ -1153,6 +1220,11 @@ def analyze_responses(transfers: list[Transfer], commands: list[Command], backgr
         used[name] = key
         shape, pairs, lat = paired[key]
         r = decode(name, source, pairs, shape, lat, labels, j, driven, seen)
+        fs = extra_in.get((shape[0], shape[1]), [])
+        if fs and any(bisect_right(fs, q.frame) < bisect_right(fs, rep.frame) for q, rep in pairs if rep is not None):
+            r.skip_other = True
+            r.notes.append("unrelated IN packets arrived on this endpoint before some replies; "
+                           "the driver skips them until a matching reply arrives")
         if source == "background":
             r.request = query_command(name, groups[key], shared_counters.get(groups[key][0].key(), {}))
         out.append(r)

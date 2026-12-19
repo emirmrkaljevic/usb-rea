@@ -325,7 +325,8 @@ def _reply_head(r) -> list[str]:
           + ("" if r.explained == r.length else " (the rest are readings)")]
     if r.absent:
         a = r.absent
-        L.append(f"- Byte {a['offset']} = `0x{a['value']:02x}`: another message ({a['count']} replies, frames "
+        prefix = f"{a['length']}-byte reply, byte" if a.get("length") else "Byte"
+        L.append(f"- {prefix} {a['offset']} = `0x{a['value']:02x}`: another message ({a['count']} replies, frames "
                  f"{', '.join(map(str, a['frames']))}), sent while the app showed `{a['name']} {a['shown']}`. "
                  "The table below is read from the other replies; for this one the driver returns None for "
                  "every named reading")
