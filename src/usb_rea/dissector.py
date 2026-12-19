@@ -23,6 +23,7 @@ _LUA_CHECKSUMS = {
     "crc16_ccitt_false": "crc(d, 16, 0x1021, 0xFFFF, false, false, 0x0000)",
     "crc16_xmodem": "crc(d, 16, 0x1021, 0x0000, false, false, 0x0000)",
     "crc16_modbus": "crc(d, 16, 0x8005, 0xFFFF, true, true, 0x0000)",
+    "crc16_usb": "crc(d, 16, 0x8005, 0xFFFF, true, true, 0xFFFF)",
     "crc16_kermit": "crc(d, 16, 0x1021, 0x0000, true, true, 0x0000)",
 }
 

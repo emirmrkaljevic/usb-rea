@@ -34,6 +34,7 @@ CHECKSUMS = {
     "crc16_ccitt_false": (2, lambda b: _crc(b, 16, 0x1021, 0xFFFF, False, False, 0x0000)),
     "crc16_xmodem": (2, lambda b: _crc(b, 16, 0x1021, 0x0000, False, False, 0x0000)),
     "crc16_modbus": (2, lambda b: _crc(b, 16, 0x8005, 0xFFFF, True, True, 0x0000)),
+    "crc16_usb": (2, lambda b: _crc(b, 16, 0x8005, 0xFFFF, True, True, 0xFFFF)),
     "crc16_kermit": (2, lambda b: _crc(b, 16, 0x1021, 0x0000, True, True, 0x0000)),
 }
 

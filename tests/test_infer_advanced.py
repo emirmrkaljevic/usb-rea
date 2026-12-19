@@ -287,3 +287,43 @@ def test_inner_header_checksum_detected():
     assert f[13].kind == "value"
     assert f[15].kind == "checksum" and f[15].algo == "sum8" and f[15].covers == (6, 15)
     assert c.encode(33, seq=9) == pkt(0x23, 9, 33)
+
+def test_crc16_usb_recognition_and_scaffold(tmp_path):
+    """CRC-16/USB (poly 0x8005, init 0xFFFF, reflected, xorout 0xFFFF) is inferred and scaffolded."""
+    from usb_rea.checksums import compute
+    from usb_rea.infer import infer
+    from usb_rea.model import Action, Transfer
+
+    assert compute("crc16_usb", b"123456789") == 0xB4C8
+
+    def pkt(duty: int) -> bytes:
+        body = bytearray(12)
+        body[0] = 0x03
+        body[1:4] = b"\x01\x02\x03"
+        body[4:6] = (duty * 100).to_bytes(2, "big")
+        crc = compute("crc16_usb", body[1:10])
+        body[10:12] = crc.to_bytes(2, "big")
+        return bytes(body)
+
+    acts = []
+    for i, duty in enumerate((0, 25, 50, 75, 100)):
+        t = Transfer(i + 1, float(i), 1, 3, 0x01, 1, None, pkt(duty))
+        acts.append(Action(f"pump {duty}", i - 0.1, i + 0.1, [t]))
+
+    proto = infer(acts)
+    c = proto.commands[0]
+    ck = next(f for f in c.fields if f.kind == "checksum")
+    assert ck.algo == "crc16_usb" and ck.width == 2 and ck.endian == "be" and ck.covers == (1, 10)
+    assert c.encode(33) == pkt(33)
+
+    mod_path = tmp_path / "crc16_usb_drv.py"
+    mod_path.write_text(generate(proto))
+    spec = importlib.util.spec_from_file_location("crc16_usb_drv", mod_path)
+    drv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(drv)
+    sent = []
+    fake = mock.MagicMock()
+    fake.__iter__.return_value = []
+    fake.write.side_effect = lambda ep, data: sent.append(bytes(data)) or len(data)
+    drv.Device(fake).set_pump(67)
+    assert sent == [pkt(67)]
