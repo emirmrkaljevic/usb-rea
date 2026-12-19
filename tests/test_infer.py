@@ -282,3 +282,25 @@ def test_zero_off_with_linear_nonzero_range():
     assert c.encode(128)[4] == 16
     assert c.encode(50)[4] in (9, 10)  # unseen intermediate value works without KeyError
     assert any("0 sends 0x00 (off)" in n for n in c.notes)
+
+
+def test_zero_off_near_intercept_prefers_exact_nonzero_fit():
+    """When 0 sends a distinct off byte only 1 below the non-zero intercept (e.g. Lian Li Uni SL
+    speed byte: 0 -> 40, non-zero -> (800 + 11 * pct) // 19), prefer the exact non-zero linear fit
+    with 0 in the override table over an off-by-one full fit that tilts the slope."""
+    from usb_rea.model import Action, Transfer
+
+    def speed_sl(s: int) -> int:
+        return 40 if s == 0 else (800 + 11 * s) // 19
+
+    acts = []
+    for i, pct in enumerate((0, 10, 25, 50, 75, 100)):
+        pkt = bytes([0xE0, 0x20, 0x00, speed_sl(pct)])
+        acts.append(Action(f"speed {pct}", i - 0.1, i + 0.5, [Transfer(i + 1, i, 1, 1, 0x01, 1, None, pkt)]))
+    [c] = infer(acts).commands
+    f = c.fields[3]
+    assert f.kind == "value"
+    assert f.table == {0.0: 40}
+    for pct in (0, 10, 25, 50, 75, 100):
+        assert c.encode(pct)[3] == speed_sl(pct)
+    assert c.encode(35)[3] == speed_sl(35)  # unseen intermediate value

@@ -828,23 +828,26 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                     continue
                 ys = [d[off] for d in datas]
                 fit = _fit_linear(xs, ys)
-                if fit:
+                # 0 sends a distinct off byte (e.g. 0x00 or fan-stop byte 0x28) while non-zero
+                # values scale linearly across a minimum-on..max-on range. Also prefer this over
+                # an off-by-one full fit that misses 0 when the non-zero values fit exactly.
+                z_ys = {y for x, y in zip(xs, ys) if x == 0}
+                nz_fit = None
+                if len(z_ys) == 1 and (not fit or int(round(fit[1] + 1e-9)) != next(iter(z_ys))):
+                    nz = [(x, y) for x, y in zip(xs, ys) if x != 0]
+                    nz_xs = [x for x, _ in nz]
+                    nz_ys = [y for _, y in nz]
+                    if len(set(nz_xs)) >= 4 and len(set(nz_ys)) >= 3:
+                        cand = _fit_linear(nz_xs, nz_ys)
+                        z_val = next(iter(z_ys))
+                        if cand and int(round(cand[1] + 1e-9)) != z_val:
+                            if not fit or all(int(round(x * cand[0] + cand[1] + 1e-9)) == y for x, y in nz):
+                                nz_fit = (cand[0], cand[1], z_val)
+                if nz_fit:
+                    claim(Field(off, "value", index=j, scale=nz_fit[0], bias=nz_fit[1],
+                                table={0.0: nz_fit[2]}, frames=frames))
+                elif fit:
                     claim(Field(off, "value", index=j, scale=fit[0], bias=fit[1], frames=frames))
-                else:
-                    # 0 sends a distinct off byte (e.g. 0x00) while non-zero values scale linearly
-                    # across a minimum-on..max-on range (e.g. sidetone 1..128 -> 6..16, fans with
-                    # a minimum start PWM)
-                    z_ys = {y for x, y in zip(xs, ys) if x == 0}
-                    if len(z_ys) == 1:
-                        nz = [(x, y) for x, y in zip(xs, ys) if x != 0]
-                        nz_xs = [x for x, _ in nz]
-                        nz_ys = [y for _, y in nz]
-                        if len(set(nz_xs)) >= 4 and len(set(nz_ys)) >= 3:
-                            nz_fit = _fit_linear(nz_xs, nz_ys)
-                            z_val = next(iter(z_ys))
-                            if nz_fit and int(round(nz_fit[1] + 1e-9)) != z_val:
-                                claim(Field(off, "value", index=j, scale=nz_fit[0], bias=nz_fit[1],
-                                            table={0.0: z_val}, frames=frames))
     for f, offs in _slots(vals, datas, arity, free, frames):
         claim(f)
         for o in offs:
