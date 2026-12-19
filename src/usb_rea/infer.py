@@ -826,9 +826,25 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                 if fit:
                     claim(Field(off, "value", index=j, scale=fit[0], bias=fit[1], pow2=True, frames=frames))
                     continue
-                fit = _fit_linear(xs, [d[off] for d in datas])
+                ys = [d[off] for d in datas]
+                fit = _fit_linear(xs, ys)
                 if fit:
                     claim(Field(off, "value", index=j, scale=fit[0], bias=fit[1], frames=frames))
+                else:
+                    # 0 sends a distinct off byte (e.g. 0x00) while non-zero values scale linearly
+                    # across a minimum-on..max-on range (e.g. sidetone 1..128 -> 6..16, fans with
+                    # a minimum start PWM)
+                    z_ys = {y for x, y in zip(xs, ys) if x == 0}
+                    if len(z_ys) == 1:
+                        nz = [(x, y) for x, y in zip(xs, ys) if x != 0]
+                        nz_xs = [x for x, _ in nz]
+                        nz_ys = [y for _, y in nz]
+                        if len(set(nz_xs)) >= 4 and len(set(nz_ys)) >= 3:
+                            nz_fit = _fit_linear(nz_xs, nz_ys)
+                            z_val = next(iter(z_ys))
+                            if nz_fit and int(round(nz_fit[1] + 1e-9)) != z_val:
+                                claim(Field(off, "value", index=j, scale=nz_fit[0], bias=nz_fit[1],
+                                            table={0.0: z_val}, frames=frames))
     for f, offs in _slots(vals, datas, arity, free, frames):
         claim(f)
         for o in offs:
@@ -907,6 +923,11 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                 notes.append(f"byte {f.offset}: the device stops at {top} (captured from {min(misses):g} up, where the "
                              f"formula gives more); the driver sends {top} for those values and any higher one, and "
                              "uses the formula below them")
+            elif 0.0 in misses and abs(round(f.bias + 1e-9) - misses[0.0]) > 1:
+                extra = len(misses) - 1
+                tail = (f" ({extra} captured non-zero value(s) off by one and sent as captured)" if extra else "")
+                notes.append(f"byte {f.offset}: 0 sends 0x{misses[0.0]:02x} (off), while non-zero values follow the "
+                             f"linear formula{tail}")
             else:
                 notes.append(f"byte {f.offset}: the formula is off by one for {len(misses)} of {n} captured values; "
                              "the driver sends those as captured and uses the formula for values in between")

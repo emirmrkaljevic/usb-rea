@@ -258,3 +258,27 @@ def test_capped_division_is_not_taken_as_steps():
     assert _steps({0: 0, 16: 0, 32: 1, 50: 1, 64: 2, 96: 3, 100: 3, 128: 3})
     assert not _steps({0: 0, 32: 1, 64: 2, 96: 3})              # one level per step: a line is fine
     assert not _steps({0: 0, 16: 1, 32: 0, 50: 1, 64: 2, 96: 2})  # goes up and down
+
+
+def test_zero_off_with_linear_nonzero_range():
+    """0 sends an off byte (0x00), while non-zero values scale linearly across a minimum-on..max-on
+    range (e.g. GSP 370 sidetone 0 -> 0x00 and 1..128 -> 6..16). Unseen non-zero values encode via
+    the linear formula instead of failing a lookup table."""
+    from usb_rea.model import Action, Transfer
+
+    def dev_lvl(v: int) -> int:
+        return 0 if v == 0 else 6 + (v - 1) * 10 // 127
+
+    acts = []
+    for i, v in enumerate((0, 1, 16, 32, 64, 96, 128, 0)):
+        pkt = bytes([0x01, 0xA2, 0xFC, 0x01, dev_lvl(v)])
+        acts.append(Action(f"sidetone {v}", i - 0.1, i + 0.5, [Transfer(i + 1, i, 1, 3, 0x02, 3, None, pkt)]))
+    [c] = infer(acts).commands
+    f = c.fields[4]
+    assert f.kind == "value"
+    assert f.table and f.table[0.0] == 0
+    assert c.encode(0)[4] == 0
+    assert c.encode(1)[4] == 6
+    assert c.encode(128)[4] == 16
+    assert c.encode(50)[4] in (9, 10)  # unseen intermediate value works without KeyError
+    assert any("0 sends 0x00 (off)" in n for n in c.notes)
