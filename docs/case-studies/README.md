@@ -4,6 +4,15 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [Aquacomputer D5 Next (0c70:f00e)](aquacomputer-d5next.md)
+
+Packets were written from liquidctl's `aquacomputer.py` driver. usb-rea recovered the 809-byte HID
+Feature `SET_REPORT 0x03` pump and fan duty commands (`duty * 100` as `u16be`) with their trailing
+`crc16_usb` checksum over bytes `1..807`, and decoded all eight `u16be` sensors from the unsolicited
+158-byte interrupt IN status reports. Two fixes came out of it: adding `crc16_usb` recognition to
+inference, scaffolding and Lua dissectors, and decoding 16-bit readings whose high byte stayed a
+non-zero constant during a short capture (such as `+12V`/`+5V` rails) as zero-bias `u16` fields.
+
 ## [Lian Li Uni SL (0cf2:a100)](lianli-uni.md)
 
 Packets were written from liquidctl's `lianli_uni.py` driver. usb-rea recovered the 65-byte HID
