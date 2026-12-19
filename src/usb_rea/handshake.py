@@ -40,7 +40,7 @@ from bisect import bisect_right
 
 from .checksums import CHECKSUMS, compute
 from .model import Transfer, is_observation
-from .responses import MAX_REPLY, WINDOW, is_control_read
+from .responses import WINDOW, is_control_read, reply_size_ok
 
 MIN_RUN = 3
 MAX_STEPS = 32
@@ -99,7 +99,7 @@ def _reply(q: Transfer, ordered: list[Transfer], frames: list[int]) -> Transfer 
         if t.is_out and t.data:
             return None  # the next message went out first: this one got no reply
         if t.is_in and t.data and t.xfer_type != 2:
-            return t if len(t.data) <= MAX_REPLY else None
+            return t if reply_size_ok(t.xfer_type, len(t.data)) else None
     return None
 
 

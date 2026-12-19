@@ -32,8 +32,13 @@ from .infer import Command, Field, _find_counters, _fit_linear, _infer_command, 
 from .model import Action, Transfer
 
 WINDOW = 0.5  # seconds: a reply later than this is not paired
-MAX_REPLY = 64  # longer IN transfers are bulk data (sectors, frames), not answers to a query
+MAX_REPLY = 64  # longer bulk IN transfers are data streams (sectors, frames), not answers to a query
+MAX_HID_REPLY = 512  # interrupt/control HID reports (65-byte report-ID + 64B, or 200-350B status reports)
 SEEN_WINDOW = 1.0  # seconds: an observation is compared with replies at most this far away
+
+
+def reply_size_ok(xfer_type: int, length: int) -> bool:
+    return length <= (MAX_HID_REPLY if xfer_type in (1, 2) else MAX_REPLY)
 
 
 @dataclass
@@ -82,7 +87,7 @@ def find_reports(transfers: list[Transfer], min_count: int = REPORT_MIN) -> list
     outs = [t.ts for t in ordered if t.is_out and t.data]
     groups: dict[tuple, list[Transfer]] = defaultdict(list)
     for t in ordered:
-        if t.is_in and t.data and t.xfer_type in (1, 3) and len(t.data) <= MAX_REPLY:
+        if t.is_in and t.data and t.xfer_type in (1, 3) and reply_size_ok(t.xfer_type, len(t.data)):
             groups[(t.endpoint, t.xfer_type, len(t.data), t.data[0])].append(t)
     found = []
     for ts in groups.values():
@@ -136,7 +141,7 @@ def pair(groups: dict, transfers: list[Transfer], window: float = WINDOW) -> dic
         got = [(q, r) for q, r in pairs if r is not None]
         shape = Counter(_shape(r) for _, r in got).most_common(1)[0][0] if got else None
         got = [(q, r) for q, r in got if _shape(r) == shape]
-        if len(got) >= 2 and len(got) >= 0.5 * len(qs) and shape[2] <= MAX_REPLY:
+        if len(got) >= 2 and len(got) >= 0.5 * len(qs) and reply_size_ok(shape[1], shape[2]):
             pairs = [(q, r if r is not None and _shape(r) == shape else None) for q, r in pairs]
             out[name] = (shape, pairs, median(r.ts - q.ts for q, r in got))
 
@@ -180,7 +185,7 @@ def pair(groups: dict, transfers: list[Transfer], window: float = WINDOW) -> dic
         if not shapes:
             continue
         shape, n = shapes.most_common(1)[0]
-        if n >= 2 and n >= 0.5 * sum(id(q) in decided for q in qs) and shape[2] <= MAX_REPLY:
+        if n >= 2 and n >= 0.5 * sum(id(q) in decided for q in qs) and reply_size_ok(shape[1], shape[2]):
             lat = median(first[id(q)].ts - q.ts for q in qs if id(q) in first and _shape(first[id(q)]) == shape)
             replying[name] = (shape, lat)
 
@@ -231,7 +236,7 @@ def pair(groups: dict, transfers: list[Transfer], window: float = WINDOW) -> dic
                     break
                 if id(r) in used_in or (r.endpoint, r.xfer_type) != (shape[0], shape[1]):
                     continue
-                if len(r.data) == shape[2] or len(r.data) > MAX_REPLY:
+                if len(r.data) == shape[2] or not reply_size_ok(r.xfer_type, len(r.data)):
                     continue
                 err = abs((r.ts - q.ts) - lat)
                 if err <= max(4 * lat, 0.05):

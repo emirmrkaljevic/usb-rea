@@ -565,3 +565,58 @@ def test_shorter_absent_reply_and_skip_unrelated_in(tmp_path):
     assert r1["ok"] is True and r1["battery"] == 75
     r2 = d.query_poll_1()
     assert r2["ok"] is True and r2["battery"] is None and r2["absent"] == "battery unavailable"
+
+
+def test_hid_replies_over_64_bytes_and_bulk_cap(tmp_path):
+    """65-byte HID GET_REPORT replies (1-byte report ID + 64-byte payload) and 258-byte unsolicited
+    interrupt IN status reports are paired/decoded, while 512-byte bulk IN transfers stay excluded."""
+    w = UsbmonWriter()
+    t = 1_760_000_000.0
+    desc = bytearray(device_descriptor())
+    desc[8:12] = (0x0CF2).to_bytes(2, "little") + (0xA100).to_bytes(2, "little")
+    w.control_in(t, bytes([0x80, 6, 0, 1, 0, 0, 18, 0]), bytes(desc))
+    t += 0.5
+    marks = []
+
+    # 65-byte GET_REPORT Input 0xE0 replies with a big-endian RPM reading at bytes 1-2
+    for rpm in (1200, 1500, 600, 1800):
+        t += 1.0
+        rep = bytearray(65)
+        rep[0] = 0xE0
+        rep[1:3] = rpm.to_bytes(2, "big")
+        setup = bytes([0xA1, 0x01, 0xE0, 0x01, 0x00, 0x00, 65, 0x00])
+        w.control_in(t, setup, bytes(rep))
+        marks.append({"label": f"seen fan1 {rpm}", "start": t + 0.02, "end": t + 0.02})
+
+    # 258-byte unsolicited interrupt IN status reports at 1.0 s rhythm
+    for i, temp_c100 in enumerate((2850, 2910, 3040, 2980, 3120, 3200, 3090, 2950)):
+        rt = t + 2.0 + i * 1.0
+        status = bytearray(258)
+        status[0] = 0x01
+        status[0x34:0x36] = temp_c100.to_bytes(2, "big")
+        w.in_(rt, 0x81, bytes(status), xtype=1)
+        marks.append({"label": f"seen temp {temp_c100 / 100:.2f}", "start": rt + 0.02, "end": rt + 0.02})
+
+    # 512-byte bulk IN transfers (e.g. mass storage sectors) must still be ignored
+    for i in range(8):
+        bt = t + 10.0 + i * 1.0
+        w.in_(bt, 0x82, bytes([0x55]) + bytes(511), xtype=3)
+
+    cap = tmp_path / "long_hid_replies.pcap"
+    w.save(cap)
+    Path(str(cap) + ".actions.json").write_text(json.dumps(marks))
+
+    p = analyze(cap)
+    ctrl = [r for r in p.responses if r.source == "control read"]
+    assert len(ctrl) == 1 and ctrl[0].length == 65
+    fan1 = next(f for f in ctrl[0].fields if f.name == "fan1")
+    assert fan1.offset == 1 and fan1.width == 2 and fan1.endian == "be"
+
+    reps = [r for r in p.responses if r.source == "report"]
+    assert len(reps) == 1 and reps[0].length == 258
+    temp = next(f for f in reps[0].fields if f.name == "temp")
+    assert temp.offset == 0x34 and temp.width == 2 and temp.endian == "be"
+    assert temp.scale == 100.0 and temp.bias == 0.0
+
+    # No 512-byte bulk transfer was accepted
+    assert all(r.length != 512 for r in p.responses)
