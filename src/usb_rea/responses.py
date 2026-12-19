@@ -567,8 +567,15 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
         # every byte of an unnamed reading, so a 16-bit number is found even where the smoothness
         # guess in decode() grouped its bytes the other way (e.g. 16-17 instead of 17-18)
         fb = sorted({i for f in free for i in range(f.offset, f.offset + f.width)})
+        consts = {f.offset for f in fields if f.kind == "const" and f.width == 1 and f.const}
+        # A 16-bit reading whose values stayed inside one 256-step band (e.g. a +12V or +5V rail)
+        # has a non-zero constant high byte during the capture. Offer it for exact (zero-bias)
+        # matches only, so it beats a 1-byte fit with a -256*hi bias without adding linear-fit ambiguity.
+        const_hi = [(o - 1, 2, "be") for o in fb if o - 1 in consts] + [
+            (o, 2, "le") for o in fb if o + 1 in consts]
         cands = [(o, 1, "le") for o in fb] + [(o, 2, e) for o in fb if o + 1 in fb for e in ("le", "be")] + [
-            (off, 4, e) for off, e in _u32_spans(fields)]
+            (off, 4, e) for off, e in _u32_spans(fields)] + const_hi
+        exact_only = {(*c, sg, 0) for c in const_hi for sg in (False, True)}
         # a negative value on screen: 8/16-bit readings whose top bit gets set may be two's complement
         cands = [(*c, False, 0) for c in cands] + [
             (*c, True, 0) for c in cands if c[1] <= 2 and min(o["value"] for o in obs) < 0
@@ -600,6 +607,10 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                 same = sorted((sum(abs(y - x * k) for x, y in zip(xs, ys)) / k, k, i, pts)
                               for k in scales for i, (xs, ys, pts) in enumerate(xy)
                               if len(pts) >= 2 and all(abs(y - x * k) <= _tol(x * k) for x, y in zip(xs, ys)))
+                if c in exact_only:
+                    if same:
+                        exact.append((off, w, end, sg, same[0][1], 0.0, same[0][3], 0, None))
+                    continue
                 # a line through raw values of only two kinds is a threshold, not a reading: a 0/1 charging
                 # flag splits the battery levels shown at some point, and a rounded line can always put
                 # the split there. A fitted reading needs three or more different raw values
@@ -642,7 +653,7 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
             fields = name_level(name, fields, replies, tries, notes)
             if any(f.name == name for f in fields):
                 continue
-            fields = name_curve(name, fields, cands, tries, replies, notes)
+            fields = name_curve(name, fields, [c for c in cands if c not in exact_only], tries, replies, notes)
             continue
         if len(hits) > 1:
             where = ", ".join((f"{o}-{o + w - 1} {e}" if w > 1 else f"{o}") + (" signed" if sg else "")

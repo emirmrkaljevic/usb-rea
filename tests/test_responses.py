@@ -620,3 +620,62 @@ def test_hid_replies_over_64_bytes_and_bulk_cap(tmp_path):
 
     # No 512-byte bulk transfer was accepted
     assert all(r.length != 512 for r in p.responses)
+
+def test_u16_reading_with_constant_high_byte(tmp_path):
+    """A u16be/u16le reading that stays within one 256-step band (constant non-zero high byte)
+    must decode as a zero-bias 16-bit reading rather than a 1-byte reading with a -256*hi bias."""
+    import importlib.util, json, sys
+    from unittest import mock
+    from usb_rea.pipeline import analyze
+    from usb_rea.scaffold import generate
+    from usb_rea.synth import UsbmonWriter
+
+    w = UsbmonWriter()
+    t = 1_760_000_000.0
+    marks = []
+    # 10 unsolicited reports: v12 (u16be at 2..3, high byte stays 0x04) and rpm (u16le at 6..7, high byte stays 0x05)
+    samples = [
+        (11.95, 1300), (11.98, 1320), (12.01, 1350), (12.04, 1380), (12.08, 1410),
+        (11.96, 1310), (12.02, 1360), (12.05, 1390), (12.09, 1420), (12.00, 1340),
+    ]
+    for i, (v12, rpm) in enumerate(samples):
+        t += 1.0
+        buf = bytearray(16)
+        buf[0] = 0x01
+        buf[2:4] = round(v12 * 100).to_bytes(2, "big")
+        buf[6:8] = rpm.to_bytes(2, "little")
+        w.in_(t, 0x81, bytes(buf), xtype=1)
+        if i < 6:
+            marks.append({"label": f"seen v12 {v12:.2f}", "start": t + 0.02, "end": t + 0.02})
+            marks.append({"label": f"seen rpm {rpm}", "start": t + 0.02, "end": t + 0.02})
+
+    cap = tmp_path / "const_hi.pcap"
+    w.save(cap)
+    (tmp_path / "const_hi.pcap.actions.json").write_text(json.dumps(marks))
+
+    proto = analyze(cap)
+    rep = next(r for r in proto.responses if r.source == "report")
+    by_name = {f.name: f for f in rep.fields if f.name}
+    assert by_name["v12"].offset == 2 and by_name["v12"].width == 2 and by_name["v12"].endian == "be"
+    assert by_name["v12"].scale == 100.0 and by_name["v12"].bias == 0.0
+    assert by_name["rpm"].offset == 6 and by_name["rpm"].width == 2 and by_name["rpm"].endian == "le"
+    assert by_name["rpm"].scale == 1.0 and by_name["rpm"].bias == 0.0
+
+    # Verify generated driver decodes an unseen report where BOTH high bytes roll over (0x05 and 0x08)
+    mod_path = tmp_path / "const_hi_drv.py"
+    mod_path.write_text(generate(proto))
+    spec = importlib.util.spec_from_file_location("const_hi_drv", mod_path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["const_hi_drv"] = mod
+    spec.loader.exec_module(mod)
+
+    unseen = bytearray(16)
+    unseen[0] = 0x01
+    unseen[2:4] = (1285).to_bytes(2, "big")    # 12.85 V -> high byte 0x05 (was 0x04)
+    unseen[6:8] = (2100).to_bytes(2, "little") # 2100 rpm -> high byte 0x08 (was 0x05)
+    fake = mock.MagicMock()
+    fake.__iter__.return_value = []
+    fake.read.return_value = bytes(unseen)
+    out = mod.Device(fake).read_status_report_1()
+    assert out["v12"] == 12.85
+    assert out["rpm"] == 2100
