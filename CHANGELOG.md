@@ -1,6 +1,15 @@
 # Changelog
 
 ## Unreleased
+- Case study: Lian Li Uni SL (`0cf2:a100`), written from liquidctl (`292dc56`). 65-byte HID
+  reports (`0xe0`), auto PWM mode masks, two-packet fixed fan speed (`0x10 << (ch - 1)` + `0 -> 40`
+  off byte with linear non-zero scaling), and 65-byte `GET_REPORT` Input `0xe0` returning four
+  `u16be` fan RPMs; it is the case that showed the two fixes below.
+- Replies: allow interrupt and control IN replies and unsolicited status reports up to 512 bytes
+  (covering 65-byte HID reports with Report IDs and multi-hundred-byte HID status reports) while
+  keeping the 64-byte cap on bulk IN transfers.
+- Inference: when a full linear fit misses `0` via the off-by-one slack and the non-zero samples
+  fit a line exactly, prefer the exact non-zero linear fit with `0` in the override table.
 - Case study: EPOS | Sennheiser GSP 370 (`1395:009a`), written from HeadsetControl. CDC ACM
   serial over USB bulk with Bluetooth-HCI-style vendor frames, two-packet sidetone (`0xA1`/`0xA0`
   prepare + `0xA2` with `0` off and linear `6..16` non-zero range), battery poll with a shorter

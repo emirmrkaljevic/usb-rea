@@ -4,6 +4,15 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [Lian Li Uni SL (0cf2:a100)](lianli-uni.md)
+
+Packets were written from liquidctl's `lianli_uni.py` driver. usb-rea recovered the 65-byte HID
+auto-mode masks, the two-packet fixed-speed sequence (one-hot channel bitmask + channel byte and
+`0 -> 40` off byte with linear non-zero scaling), and all four big-endian 16-bit fan RPM readings
+from the 65-byte `GET_REPORT` Input `0xe0` reply. Two fixes came out of it: allowing >64-byte
+control/interrupt HID replies and status reports while keeping the 64-byte cap on bulk IN, and
+preferring an exact non-zero linear fit over an off-by-one full fit that misses 0.
+
 ## [Corsair Hydro H100i Platinum (1b1c:0c18)](corsair-hydro-platinum.md)
 
 Packets were reconstructed from liquidctl's open-source Hydro Platinum driver and written to a
