@@ -82,37 +82,37 @@ def build_capture(path: Path) -> Path:
 
     # Status polls (5 cycles) with 'seen' markers
     for vin, up, vrm, case_t, rpm, pout, fmode, ocp in SAMPLES:
-        marks.append({"start": t, "end": t, "label": f"seen vin {vin}"})
+        marks.append({"start": t, "label": f"seen vin {vin}"})
         xact(bytes([0x03, 0x88]), bytes([0x03, 0x88]) + float_to_linear11(vin))
-        marks.append({"start": t, "end": t, "label": f"seen total_uptime {up}"})
+        marks.append({"start": t, "label": f"seen total_uptime {up}"})
         xact(bytes([0x03, 0xD1]), bytes([0x03, 0xD1]) + up.to_bytes(4, "little"))
-        marks.append({"start": t, "end": t, "label": f"seen vrm_temp {vrm}"})
+        marks.append({"start": t, "label": f"seen vrm_temp {vrm}"})
         xact(bytes([0x03, 0x8D]), bytes([0x03, 0x8D]) + float_to_linear11(vrm))
-        marks.append({"start": t, "end": t, "label": f"seen case_temp {case_t}"})
+        marks.append({"start": t, "label": f"seen case_temp {case_t}"})
         xact(bytes([0x03, 0x8E]), bytes([0x03, 0x8E]) + float_to_linear11(case_t))
-        marks.append({"start": t, "end": t, "label": f"seen fan_rpm {rpm}"})
+        marks.append({"start": t, "label": f"seen fan_rpm {rpm}"})
         xact(bytes([0x03, 0x90]), bytes([0x03, 0x90]) + float_to_linear11(rpm))
-        marks.append({"start": t, "end": t, "label": f"seen output_power {pout}"})
+        marks.append({"start": t, "label": f"seen output_power {pout}"})
         xact(bytes([0x03, 0xEE]), bytes([0x03, 0xEE]) + float_to_linear11(pout))
-        marks.append({"start": t, "end": t, "label": f"seen fan_mode {'software' if fmode else 'hardware'}"})
+        marks.append({"start": t, "label": f"seen fan_mode {'software' if fmode else 'hardware'}"})
         xact(bytes([0x03, 0xF0]), bytes([0x03, 0xF0, fmode]))
-        marks.append({"start": t, "end": t, "label": f"seen ocp_mode {'single_rail' if ocp == 1 else 'multi_rail'}"})
+        marks.append({"start": t, "label": f"seen ocp_mode {'single_rail' if ocp == 1 else 'multi_rail'}"})
         xact(bytes([0x03, 0xD8]), bytes([0x03, 0xD8, ocp]))
         t += 1.5
 
     # Commands: set fixed fan duty (software mode + FAN_COMMAND_1 duty)
     for duty in (30, 50, 75, 100):
-        marks.append({"start": t, "end": t, "label": f"fan {duty}"})
+        marks.append({"start": t, "label": f"fan {duty}"})
         xact(bytes([0x02, 0xF0, 0x01]), bytes([0x02, 0xF0, 0x01]))
         xact(bytes([0x02, 0x3B, duty]), bytes([0x02, 0x3B, duty]))
         t += 0.5
 
-    marks.append({"start": t, "end": t, "label": "fan_hardware"})
+    marks.append({"start": t, "label": "fan_hardware"})
     xact(bytes([0x02, 0xF0, 0x00]), bytes([0x02, 0xF0, 0x00]))
     t += 0.5
 
     for label, val in (("ocp_single", 1), ("ocp_multi", 2)):
-        marks.append({"start": t, "end": t, "label": label})
+        marks.append({"start": t, "label": label})
         xact(bytes([0x02, 0xD8, val]), bytes([0x02, 0xD8, val]))
         t += 0.5
 
@@ -127,7 +127,7 @@ def test_corsair_hid_psu_case_study(tmp_path):
 
     # Known device lookup
     hit = lookup(VID, PID)
-    assert hit is not None and "HX1200i" in hit["name"]
+    assert hit is not None and "HX1200i" in hit["product"]
     assert any("corsair-hid-psu.md" in p["url"] for p in hit["projects"])
 
     # Opening handshake (0xFE 0x03)
@@ -138,8 +138,8 @@ def test_corsair_hid_psu_case_study(tmp_path):
     cmds = {c.name: c for c in proto.commands}
     assert {"fan", "fan_hardware", "ocp_single", "ocp_multi"} <= set(cmds)
     fan_cmd = cmds["fan"]
-    assert len(fan_cmd.extra) == 1
-    duty_fields = [f for f in fan_cmd.extra[0].fields if f.kind == "value"]
+    assert len(fan_cmd.steps) == 1
+    duty_fields = [f for f in fan_cmd.steps[0].fields if f.kind == "value"]
     assert len(duty_fields) == 1 and duty_fields[0].offset == 2
     assert duty_fields[0].scale == 1.0 and duty_fields[0].bias == 0.0
 
@@ -173,6 +173,7 @@ def test_corsair_hid_psu_case_study(tmp_path):
 
     sent = []
     unseen_replies = {
+        (0xFE, 0x03): pad64(bytes([0xFE, 0x03]) + b"HX1200i"),
         (0x03, 0x88): pad64(bytes([0x03, 0x88]) + float_to_linear11(115.0)),   # 115V band (unseen hi byte)
         (0x03, 0xD1): pad64(bytes([0x03, 0xD1]) + (9_500_000).to_bytes(4, "little")),
         (0x03, 0x8D): pad64(bytes([0x03, 0x8D]) + float_to_linear11(55.5)),
@@ -202,7 +203,9 @@ def test_corsair_hid_psu_case_study(tmp_path):
     fake.read.side_effect = fake_read
 
     dev = mod.Device(fake)
-    dev.fan(62)
+    assert len(sent) == 1 and sent[0][1][:2] == bytes([0xFE, 0x03])
+    sent.clear()
+    dev.set_fan(62)
     assert len(sent) == 2
     assert sent[0][1][:3] == bytes([0x02, 0xF0, 0x01])
     assert sent[1][1][:3] == bytes([0x02, 0x3B, 62])
@@ -210,7 +213,7 @@ def test_corsair_hid_psu_case_study(tmp_path):
     # Run every poll method on the generated driver and check decoded values
     readings = {}
     for name in dir(dev):
-        if name.startswith("poll_"):
+        if name.startswith("query_poll_"):
             res = getattr(dev, name)()
             readings.update({k: v for k, v in res.items() if k not in ("ok", "raw")})
 
