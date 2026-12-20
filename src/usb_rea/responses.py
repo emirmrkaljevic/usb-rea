@@ -582,11 +582,31 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
         # A 16-bit reading whose values stayed inside one 256-step band (e.g. a +12V or +5V rail)
         # has a non-zero constant high byte during the capture. Offer it for exact (zero-bias)
         # matches only, so it beats a 1-byte fit with a -256*hi bias without adding linear-fit ambiguity.
+        const_by_off = {f.offset: f.const for f in fields if f.kind == "const" and f.width == 1}
         const_hi = [(o - 1, 2, "be") for o in fb if o - 1 in consts] + [
             (o, 2, "le") for o in fb if o + 1 in consts]
+        # Same idea for 32-bit readings whose upper bytes stayed constant during a short capture
+        # (such as a PSU uptime counter): require 1-2 varying low bytes and at least one non-zero
+        # constant in the upper two bytes so u16 readings next to 0x00 0x00 padding stay u16.
+        const_hi32 = []
+        for off in range(max((max(fb, default=-1) + 1), 0)):
+            if all(b in fb or b in const_by_off for b in range(off, off + 4)):
+                v_cnt = sum(b in fb for b in range(off, off + 4))
+                if v_cnt in (1, 2) and all(b in fb for b in range(off, off + v_cnt)) and (
+                    const_by_off.get(off + 2, 0) or const_by_off.get(off + 3, 0)
+                ):
+                    const_hi32.append((off, 4, "le"))
+            be_off = off - 3
+            if be_off >= 0 and all(b in fb or b in const_by_off for b in range(be_off, be_off + 4)):
+                v_cnt = sum(b in fb for b in range(be_off, be_off + 4))
+                if v_cnt in (1, 2) and all(b in fb for b in range(be_off + 4 - v_cnt, be_off + 4)) and (
+                    const_by_off.get(be_off, 0) or const_by_off.get(be_off + 1, 0)
+                ):
+                    const_hi32.append((be_off, 4, "be"))
+        const_hi32 = sorted(set(const_hi32))
         cands = [(o, 1, "le") for o in fb] + [(o, 2, e) for o in fb if o + 1 in fb for e in ("le", "be")] + [
-            (off, 4, e) for off, e in _u32_spans(fields)] + const_hi
-        exact_only = {(*c, sg, 0) for c in const_hi for sg in (False, True)}
+            (off, 4, e) for off, e in _u32_spans(fields)] + const_hi + const_hi32
+        exact_only = {(*c, sg, 0) for c in const_hi + const_hi32 for sg in (False, True)}
         # a negative value on screen: 8/16-bit readings whose top bit gets set may be two's complement
         cands = [(*c, False, 0) for c in cands] + [
             (*c, True, 0) for c in cands if c[1] <= 2 and min(o["value"] for o in obs) < 0

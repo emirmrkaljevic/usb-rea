@@ -770,3 +770,77 @@ def test_linear11_reading_and_scaffold(tmp_path):
     assert abs(out["vin"] - 115.0) <= 0.25
     assert abs(out["temp"] - (-12.5)) <= 0.05
     assert out["plain"] == 900
+
+
+def test_u32_reading_with_constant_upper_bytes(tmp_path):
+    """A 32-bit reading whose upper bytes stayed constant during a short capture decodes as u32."""
+    import importlib.util, json, sys
+    from unittest import mock
+    from usb_rea.pipeline import analyze
+    from usb_rea.scaffold import generate
+    from usb_rea.synth import UsbmonWriter
+
+    w = UsbmonWriter()
+    t = 1_760_000_000.0
+    marks = []
+    # 10 unsolicited reports:
+    # - bytes 2..5: u32le uptime (~4.82M s -> bytes 4..5 are 0x49 0x00, byte 3 stays 0xd7)
+    # - bytes 6..9: u32be counter (~0x010203xx -> bytes 6..8 stay 0x01 0x02 0x03)
+    # - bytes 10..11: u16le next to 0x00 0x00 padding at 12..13 (must stay u16le)
+    samples = [
+        (4823000, 0x01020310, 1200),
+        (4823003, 0x01020318, 1250),
+        (4823009, 0x01020321, 1310),
+        (4823014, 0x01020329, 1380),
+        (4823022, 0x01020334, 1440),
+        (4823027, 0x0102033d, 1490),
+        (4823035, 0x01020348, 1520),
+        (4823041, 0x01020352, 1580),
+        (4823048, 0x0102035b, 1610),
+        (4823056, 0x01020367, 1670),
+    ]
+    for i, (up, cnt, rpm) in enumerate(samples):
+        t += 1.0
+        buf = bytearray(16)
+        buf[0] = 0x01
+        buf[2:6] = up.to_bytes(4, "little")
+        buf[6:10] = cnt.to_bytes(4, "big")
+        buf[10:12] = rpm.to_bytes(2, "little")
+        w.in_(t, 0x81, bytes(buf), xtype=1)
+        if i < 5:
+            marks.append({"label": f"seen uptime {up}", "start": t + 0.02, "end": t + 0.02})
+            marks.append({"label": f"seen ticks {cnt}", "start": t + 0.02, "end": t + 0.02})
+            marks.append({"label": f"seen rpm {rpm}", "start": t + 0.02, "end": t + 0.02})
+
+    cap = tmp_path / "const_hi32.pcap"
+    w.save(cap)
+    (tmp_path / "const_hi32.pcap.actions.json").write_text(json.dumps(marks))
+
+    proto = analyze(cap)
+    rep = next(r for r in proto.responses if r.source == "report")
+    by_name = {f.name: f for f in rep.fields if f.name}
+    assert by_name["uptime"].offset == 2 and by_name["uptime"].width == 4 and by_name["uptime"].endian == "le"
+    assert by_name["uptime"].scale == 1.0 and by_name["uptime"].bias == 0.0
+    assert by_name["ticks"].offset == 6 and by_name["ticks"].width == 4 and by_name["ticks"].endian == "be"
+    assert by_name["ticks"].scale == 1.0 and by_name["ticks"].bias == 0.0
+    assert by_name["rpm"].offset == 10 and by_name["rpm"].width == 2 and by_name["rpm"].endian == "le"
+
+    mod_path = tmp_path / "const_hi32_drv.py"
+    mod_path.write_text(generate(proto))
+    spec = importlib.util.spec_from_file_location("const_hi32_drv", mod_path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["const_hi32_drv"] = mod
+    spec.loader.exec_module(mod)
+
+    unseen = bytearray(16)
+    unseen[0] = 0x01
+    unseen[2:6] = (9000000).to_bytes(4, "little")
+    unseen[6:10] = (0x05060708).to_bytes(4, "big")
+    unseen[10:12] = (2400).to_bytes(2, "little")
+    fake = mock.MagicMock()
+    fake.__iter__.return_value = []
+    fake.read.return_value = bytes(unseen)
+    out = mod.Device(fake).read_status_report_1()
+    assert out["uptime"] == 9000000
+    assert out["ticks"] == 0x05060708
+    assert out["rpm"] == 2400
