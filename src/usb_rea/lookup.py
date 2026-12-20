@@ -166,7 +166,9 @@ _dev(0x0B05, 0x1C7B, "ASUS TUF Gaming LC III LCD", [
 
 # liquidctl commander_pro.py / commander_core.py
 LN = [_liq("commander_pro.py"), _rgb("CorsairLightingNodeController/CorsairLightingNodeControllerDetect.cpp")]
-_dev(0x1B1C, 0x0C10, "Corsair Commander Pro", LN)
+CPRO = LN + [_p("usb-rea case study", DOCS + "case-studies/corsair-commander-pro.md",
+                "4-step handshake, 5-packet LED transactions, fan control and 7 u16be sensor polls")]
+_dev(0x1B1C, 0x0C10, "Corsair Commander Pro", CPRO)
 _dev(0x1B1C, 0x0C0B, "Corsair Lighting Node Pro", LN)
 _dev(0x1B1C, 0x0C1A, "Corsair Lighting Node Core", LN)
 _dev(0x1B1C, 0x1D00, "Corsair Obsidian 1000D", LN)

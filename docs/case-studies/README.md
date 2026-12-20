@@ -4,6 +4,16 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [Corsair Commander Pro (1b1c:0c10)](corsair-commander-pro.md)
+
+Packets were written from liquidctl's `commander_pro.py` driver. usb-rea recovered the 4-step
+initialization handshake (`0x02`/`0x06`/`0x10`/`0x20`), per-channel fan duty and mode commands,
+the 5-packet LED color transaction (`0x37`/`0x34`/`0x38`/`0x35`/`0x33`), the 4-packet
+single-sample `led1_off` transaction, and all seven `u16be` sensor polls (temperatures, fan RPMs,
+and `+12V`/`+5V`/`+3.3V` rails). Two fixes came out of it: preferring exact reading matches over
+earlier correlated linear fits in `name_readings()`, and preserving multi-packet steps for
+single-sample fixed commands.
+
 ## [Corsair HX1200i HID PSU (1b1c:1c08)](corsair-hid-psu.md)
 
 Packets were written from liquidctl's `corsair_hid_psu.py` and `pmbus.py` drivers. usb-rea

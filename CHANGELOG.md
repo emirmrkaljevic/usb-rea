@@ -1,6 +1,17 @@
 # Changelog
 
 ## Unreleased
+- Case study: Corsair Commander Pro (`1b1c:0c10`), written from liquidctl (`commander_pro.py`).
+  64-byte HID OUT / 16-byte HID IN exchanges with the 4-step init handshake, per-channel fan duty
+  and DC/PWM/off modes, 5-packet LED color transactions, 4-packet single-sample `led1_off`, and
+  seven `u16be` sensor polls (temperatures, fan RPMs, and `+12V`/`+5V`/`+3.3V` rails); it is the
+  case that showed the two fixes below.
+- Inference: preserve all packets of a single-sample fixed multi-packet command (such as a
+  4-packet reset/begin/state/commit sequence) instead of truncating to packet 1; only fall back to
+  packet 1 when multiple samples of an action disagreed on the transaction shape.
+- Replies: run an exact-match pass (split decimal, zero-bias scaled integer, PMBus LINEAR11) across
+  all numeric `seen` names in `name_readings()` before falling back to arbitrary linear fits, so an
+  earlier correlated sensor cannot steal a reply byte from the sensor that owns it.
 - Case study: Corsair HX1200i HID PSU (`1b1c:1c08`), written from liquidctl (`corsair_hid_psu.py`).
   64-byte HID interrupt exchanges with the `0xFE 0x03` handshake, two-packet fixed fan duty,
   hardware fan / OCP mode switches, `u32le` total uptime, and five PMBus LINEAR11 sensor polls;
