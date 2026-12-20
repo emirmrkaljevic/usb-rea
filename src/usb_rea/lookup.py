@@ -219,7 +219,9 @@ _dev(0x1E71, 0x201B, "NZXT RGB & Fan Controller",
 _dev(0x1B1C, 0x1C05, "Corsair HX750i", [_liq("corsair_hid_psu.py")])
 _dev(0x1B1C, 0x1C06, "Corsair HX850i", [_liq("corsair_hid_psu.py")])
 _dev(0x1B1C, 0x1C07, "Corsair HX1000i", [_liq("corsair_hid_psu.py")])
-_dev(0x1B1C, 0x1C08, "Corsair HX1200i", [_liq("corsair_hid_psu.py")])
+_dev(0x1B1C, 0x1C08, "Corsair HX1200i", [_liq("corsair_hid_psu.py"),
+    _p("usb-rea case study", DOCS + "case-studies/corsair-hid-psu.md",
+       "PMBus LINEAR11 sensor polls, u32 uptime and fan control recovered")])
 _dev(0x1B1C, 0x1C23, "Corsair HX1200i ATX 3.1", [_liq("corsair_hid_psu.py")])
 _dev(0x1B1C, 0x1C27, "Corsair HX1200i ATX 3.1 #2", [_liq("corsair_hid_psu.py")])
 _dev(0x1B1C, 0x1C0A, "Corsair RM650i", [_liq("corsair_hid_psu.py")])

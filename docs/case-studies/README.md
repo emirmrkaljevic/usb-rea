@@ -4,6 +4,16 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [Corsair HX1200i HID PSU (1b1c:1c08)](corsair-hid-psu.md)
+
+Packets were written from liquidctl's `corsair_hid_psu.py` and `pmbus.py` drivers. usb-rea
+recovered the `0xFE 0x03` opening handshake, the two-packet fixed fan speed command (`02 f0 01` +
+`02 3b <duty>`), hardware fan and +12V OCP mode switches, five PMBus LINEAR11 sensor polls
+(`vin`, `vrm_temp`, `case_temp`, `fan_rpm`, `output_power`), the `u32le` total uptime poll, and
+the `fan_mode`/`ocp_mode` enums. Two fixes came out of it: PMBus LINEAR11 decoding in replies,
+reports and scaffolded drivers, and decoding `u32` readings whose upper bytes stayed constant
+during a short capture.
+
 ## [Aquacomputer D5 Next (0c70:f00e)](aquacomputer-d5next.md)
 
 Packets were written from liquidctl's `aquacomputer.py` driver. usb-rea recovered the 809-byte HID

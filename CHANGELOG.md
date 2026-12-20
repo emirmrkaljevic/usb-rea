@@ -1,6 +1,17 @@
 # Changelog
 
 ## Unreleased
+- Case study: Corsair HX1200i HID PSU (`1b1c:1c08`), written from liquidctl (`corsair_hid_psu.py`).
+  64-byte HID interrupt exchanges with the `0xFE 0x03` handshake, two-packet fixed fan duty,
+  hardware fan / OCP mode switches, `u32le` total uptime, and five PMBus LINEAR11 sensor polls;
+  it is the case that showed the two fixes below.
+- Replies: decode 16-bit LE PMBus LINEAR11 floating-point readings (5-bit signed exponent, 11-bit
+  signed mantissa) in `responses.py`, `report.py` and generated `driver.py` drivers, including
+  readings whose high byte stayed constant during capture, while leaving plain `0..1023` integers
+  as `u16le`.
+- Replies: decode 32-bit (`u32le`/`u32be`) readings whose upper bytes stayed constant during a
+  short capture (such as a PSU uptime counter) as exact zero-bias `u32` fields when at least one
+  of the upper two bytes is a non-zero constant.
 - Case study: Aquacomputer D5 Next (`0c70:f00e`), written from liquidctl. Unsolicited 158-byte
   HID interrupt status reports (`liquid_temp`, `+12V`, `+5V`, fan RPM and pump voltage/current/
   power/RPM) and 809-byte HID Feature `SET_REPORT 0x03` pump/fan speed commands protected by
