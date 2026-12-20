@@ -253,7 +253,7 @@ def test_corsair_commander_pro_case_study(tmp_path):
 
     readings = {}
     for attr in dir(dev):
-        if attr.startswith("read_poll_"):
+        if attr.startswith("query_poll_"):
             readings.update(getattr(dev, attr)())
     assert readings["temp1"] == 37.25
     assert readings["temp2"] == 41.5
