@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+
+## v0.7.26 (2026-12-20)
+PMBus LINEAR11 float decoding, CRC-16/USB checksums, constant-upper-byte u16/u32 readings, >64-byte HID replies, exact-first reading matching, single-sample multi-packet fixed commands, distinct-off linear ranges, shorter offline replies, and five case studies (Corsair Commander Pro, Corsair HX1200i, Aquacomputer D5 Next, Lian Li Uni SL, Sennheiser GSP 370).
 - Case study: Corsair Commander Pro (`1b1c:0c10`), written from liquidctl (`commander_pro.py`).
   64-byte HID OUT / 16-byte HID IN exchanges with the 4-step init handshake, per-channel fan duty
   and DC/PWM/off modes, 5-packet LED color transactions, 4-packet single-sample `led1_off`, and
