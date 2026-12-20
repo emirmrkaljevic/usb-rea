@@ -513,6 +513,17 @@ def _tol(v: float) -> float:
     return max(1.0, 0.01 * abs(v))  # the app rounds what it shows: one unit, or 1% of big numbers
 
 
+def _linear11(raw: int) -> float:
+    """Decode a 16-bit PMBus LINEAR11 floating-point value (5-bit signed exp, 11-bit signed mantissa)."""
+    exp = raw >> 11
+    if exp >= 16:
+        exp -= 32
+    man = raw & 0x7FF
+    if man >= 1024:
+        man -= 2048
+    return man * (2.0 ** exp)
+
+
 def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict], notes: list[str]) -> list[Field]:
     """Give readings the names of what the vendor app showed ('seen rpm 1180').
 
@@ -588,6 +599,9 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                       if all(r.data[o + 1] < k for r in replies) and len({r.data[o + 1] for r in replies}) > 1]
         # a value shown with decimals ('seen temp 41.5') is often sent as tenths, hundredths or thousandths
         scales = (1.0,) + ((10.0, 100.0, 1000.0) if decimals else ())
+        # PMBus LINEAR11 (16-bit LE float: 5-bit signed exp, 11-bit signed mantissa): also allow
+        # a constant high byte when the reading stayed in one exponent/mantissa band during capture.
+        lin11_offs = sorted({o for o in fb if o + 1 in fb or o + 1 in consts})
 
         def find(tries, trim=None):
             """Readings that fit the observations; with trim, each byte is also tried with the app
@@ -636,9 +650,28 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                     fitted.append((off, w, end, sg, d / n, float(x0), pts, 0, (n, d)))
                 elif fits:
                     fitted.append((off, w, end, sg, *fits[0], 0, None))
+            lin11 = []
+            if trim is None:
+                for off in lin11_offs:
+                    best = None
+                    for i, pts in enumerate(tries):
+                        if len(pts) < 2 or len({o["value"] for o, _ in pts}) < 2:
+                            continue
+                        raws = [_get(r.data, off, 2, "le", False) for _, r in pts]
+                        if not any(raw >> 11 for raw in raws):  # exp == 0 everywhere is plain u16le
+                            continue
+                        decs = [_linear11(raw) for raw in raws]
+                        if all(abs(dec - o["value"]) <= max(0.05 if decimals else 0.5, 0.005 * abs(o["value"]))
+                               for (o, _), dec in zip(pts, decs)):
+                            err = sum(abs(dec - o["value"]) for (o, _), dec in zip(pts, decs))
+                            cand = (err, i, pts)
+                            if best is None or cand[:2] < best[:2]:
+                                best = cand
+                    if best is not None:
+                        lin11.append((off, 2, "le", False, 1.0, 0.0, best[2], -1, None))
             # a split decimal that matches every digit beats a whole byte that is only within one unit
             hits = split[:1] if len(split) == 1 or len({h[7] for h in split}) == len(split) else split
-            return hits or exact or fitted
+            return hits or exact or lin11 or fitted
 
         held = {}
         hits = find(tries)
@@ -663,15 +696,23 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
         if len(hits) != 1:
             continue
         off, w, end, sg, scale, bias, pts, frac, ratio = hits[0]
-        c = (off, w, end, sg, frac)
-        clamp = None
-        if c in held:  # the observations the app held at an end value count as evidence too
-            clamp, pts = held[c][id(pts)][1:3]
-        vals = [_reading(r.data, c) for r in replies]
-        f = Field(off, "reading", w, end, scale=scale, bias=bias, limits=(min(vals), max(vals)), name=name,
-                  signed=sg, frac=frac or None, ratio=ratio, clamp=clamp, frames=[r.frame for r in replies][:20],
-                  observed=[(o["value"], f"{r.data[off]}, {r.data[off + 1]}" if frac else _reading(r.data, c),
-                             r.frame, o["time"]) for o, r in pts])
+        is_lin11 = frac == -1
+        if is_lin11:
+            vals = [round(_linear11(_get(r.data, off, 2, "le", False)), 4) for r in replies]
+            f = Field(off, "reading", 2, "le", scale=1.0, bias=0.0, limits=(min(vals), max(vals)), name=name,
+                      linear11=True, frames=[r.frame for r in replies][:20],
+                      observed=[(o["value"], f"0x{_get(r.data, off, 2, 'le', False):04x}", r.frame, o["time"])
+                                for o, r in pts])
+        else:
+            c = (off, w, end, sg, frac)
+            clamp = None
+            if c in held:  # the observations the app held at an end value count as evidence too
+                clamp, pts = held[c][id(pts)][1:3]
+            vals = [_reading(r.data, c) for r in replies]
+            f = Field(off, "reading", w, end, scale=scale, bias=bias, limits=(min(vals), max(vals)), name=name,
+                      signed=sg, frac=frac or None, ratio=ratio, clamp=clamp, frames=[r.frame for r in replies][:20],
+                      observed=[(o["value"], f"{r.data[off]}, {r.data[off + 1]}" if frac else _reading(r.data, c),
+                                 r.frame, o["time"]) for o, r in pts])
         fields = _take(fields, f, replies)
     for name, obs in blanks.items():
         fields = name_blank(name, obs, fields, near, notes)

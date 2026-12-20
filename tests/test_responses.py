@@ -679,3 +679,94 @@ def test_u16_reading_with_constant_high_byte(tmp_path):
     out = mod.Device(fake).read_status_report_1()
     assert out["v12"] == 12.85
     assert out["rpm"] == 2100
+
+
+def test_linear11_reading_and_scaffold(tmp_path):
+    """PMBus LINEAR11 16-bit LE floats decode across exponent shifts, constant high bytes and negatives."""
+    import importlib.util, json, math, sys
+    from unittest import mock
+    from usb_rea.pipeline import analyze
+    from usb_rea.report import render
+    from usb_rea.scaffold import generate
+    from usb_rea.synth import UsbmonWriter
+
+    def enc(val: float) -> bytes:
+        if val == 0:
+            return b"\x00\x00"
+        n = math.ceil(math.log(abs(val) / 1023, 2))
+        y = round(val * (2 ** (-n)))
+        if n < 0:
+            n += 32
+        if y < 0:
+            y += 2048
+        return ((n << 11) | y).to_bytes(2, "little")
+
+    w = UsbmonWriter()
+    t = 1_760_000_000.0
+    marks = []
+    # 10 unsolicited reports:
+    # - bytes 2..3: rpm crossing 1024 (exp changes 0 -> 1)
+    # - bytes 4..5: vin staying near 230 V (high byte stays 0xf3 constant)
+    # - bytes 6..7: temp crossing 0 C (negative LINEAR11 mantissa)
+    # - bytes 8..9: plain u16le 0..1023 (must NOT be misclassified as linear11)
+    samples = [
+        (840,  228.5, -4.5,  120),
+        (960,  229.5, -1.25, 240),
+        (1120, 230.0,  2.5,  360),
+        (1440, 231.0, 18.75, 480),
+        (1680, 232.0, 36.5,  600),
+        (880,  229.0, -2.0,  180),
+        (1200, 230.5,  8.0,  420),
+        (1520, 231.5, 24.5,  540),
+        (1000, 228.5,  0.5,  300),
+        (1600, 231.0, 31.25, 660),
+    ]
+    for i, (rpm, vin, temp, plain) in enumerate(samples):
+        t += 1.0
+        buf = bytearray(16)
+        buf[0] = 0x01
+        buf[2:4] = enc(rpm)
+        buf[4:6] = enc(vin)
+        buf[6:8] = enc(temp)
+        buf[8:10] = plain.to_bytes(2, "little")
+        w.in_(t, 0x81, bytes(buf), xtype=1)
+        if i < 5:
+            marks.append({"label": f"seen rpm {rpm}", "start": t + 0.02, "end": t + 0.02})
+            marks.append({"label": f"seen vin {vin}", "start": t + 0.02, "end": t + 0.02})
+            marks.append({"label": f"seen temp {temp}", "start": t + 0.02, "end": t + 0.02})
+            marks.append({"label": f"seen plain {plain}", "start": t + 0.02, "end": t + 0.02})
+
+    cap = tmp_path / "lin11.pcap"
+    w.save(cap)
+    (tmp_path / "lin11.pcap.actions.json").write_text(json.dumps(marks))
+
+    proto = analyze(cap)
+    rep = next(r for r in proto.responses if r.source == "report")
+    by_name = {f.name: f for f in rep.fields if f.name}
+    assert by_name["rpm"].offset == 2 and by_name["rpm"].linear11
+    assert by_name["vin"].offset == 4 and by_name["vin"].linear11
+    assert by_name["temp"].offset == 6 and by_name["temp"].linear11
+    assert by_name["plain"].offset == 8 and not by_name["plain"].linear11
+    assert "PMBus LINEAR11" in render(proto)
+
+    mod_path = tmp_path / "lin11_drv.py"
+    mod_path.write_text(generate(proto))
+    spec = importlib.util.spec_from_file_location("lin11_drv", mod_path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["lin11_drv"] = mod
+    spec.loader.exec_module(mod)
+
+    unseen = bytearray(16)
+    unseen[0] = 0x01
+    unseen[2:4] = enc(2400)   # exp = 2 (unseen exponent)
+    unseen[4:6] = enc(115.0)  # high byte changes from 0xf3 to 0xea
+    unseen[6:8] = enc(-12.5)
+    unseen[8:10] = (900).to_bytes(2, "little")
+    fake = mock.MagicMock()
+    fake.__iter__.return_value = []
+    fake.read.return_value = bytes(unseen)
+    out = mod.Device(fake).read_status_report_1()
+    assert abs(out["rpm"] - 2400.0) <= 4.0
+    assert abs(out["vin"] - 115.0) <= 0.25
+    assert abs(out["temp"] - (-12.5)) <= 0.05
+    assert out["plain"] == 900

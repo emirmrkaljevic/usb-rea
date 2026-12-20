@@ -280,6 +280,14 @@ def parse(spec, data, sent=b""):
             out[f["name"]] = f["table"].get(v, v)
         elif kind == "reading" and f.get("bit_width") == 1:  # on/off status flag
             out[f["name"]] = bool((data[off] >> f["bit_offset"]) & 1)
+        elif kind == "reading" and f.get("linear11"):  # PMBus LINEAR11 (5-bit signed exp, 11-bit signed mantissa)
+            exp = raw >> 11
+            if exp >= 16:
+                exp -= 32
+            man = raw & 0x7FF
+            if man >= 1024:
+                man -= 2048
+            out[f["name"]] = man * (2.0 ** exp)
         elif kind == "reading" and "frac" in f:  # whole number, then tenths or hundredths in the next byte
             out[f["name"]] = round(data[off] + data[off + 1] / f["frac"], 2)
         elif kind == "reading" and "curve" in f:  # calibration points, straight between them
@@ -501,6 +509,7 @@ def generate(proto: Protocol) -> str:
                      const=f.const, echo=f.echo, scale=f.scale, bias=f.bias, algo=f.algo,
                      covers=f.covers, bit_offset=f.bit_offset, bit_width=f.bit_width,
                      signed=f.signed or None, table=f.table if f.kind == "reading" else None, frac=f.frac,
+                     linear11=f.linear11 or None,
                      ratio=list(f.ratio) if f.ratio else None,
                      curve=[list(p) for p in f.curve] if f.curve else None,
                      blank=list(f.blank) if f.blank else None,

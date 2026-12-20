@@ -378,6 +378,8 @@ def _responses(proto: Protocol) -> list[str]:
                 what = f"(byte {f.offset}, bit {f.bit_offset}) is on when the bit is 1"
             elif f.bit_width:
                 what = f"(byte {f.offset}, bits {f.bit_offset}-{f.bit_offset + f.bit_width - 1}) is the number itself"
+            elif f.linear11:
+                what = f"({span}, PMBus LINEAR11) = signed 11-bit mantissa * 2^(signed 5-bit exponent)"
             elif f.frac:
                 what = (f"({span}) = byte {f.offset} + byte {f.offset + 1} / {f.frac}: the whole number, then the "
                         + ("tenths" if f.frac == 10 else "hundredths") + " in their own byte")

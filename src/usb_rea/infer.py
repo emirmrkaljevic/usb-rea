@@ -39,6 +39,7 @@ class Field:
     name: str | None = None         # reading named after what the vendor app showed ('seen rpm 1180')
     signed: bool = False            # named reading read as two's complement (i8/i16), e.g. 'seen temp -5'
     frac: int | None = None         # named reading: byte offset + byte offset+1 / frac (tenths: 10, hundredths: 100)
+    linear11: bool = False          # named reading: 16-bit LE PMBus LINEAR11 (5-bit signed exp, 11-bit signed mantissa)
     ratio: tuple[int, int] | None = None  # named reading: value = (raw - bias) * ratio[0] // ratio[1] (the app drops the fraction)
     curve: list | None = None       # named reading: (raw, shown) points; straight between them, the fraction dropped
     clamp: tuple | None = None      # named reading: (lo, hi) the app holds the value within (either may be None)
@@ -106,6 +107,8 @@ class Field:
             lo, hi, word = self.blank
             out = replace(self, blank=None).describe()
             return out + (f"; {word} below {lo}" if lo is not None else "") + (f"; {word} above {hi}" if hi is not None else "")
+        if self.kind == "reading" and self.name and self.linear11:
+            return f"linear11 {self.name}, seen {self.limits[0]:g}..{self.limits[1]:g}"
         if self.kind == "reading" and self.name and self.frac:
             return (f"{self.name} = byte {self.offset} + byte {self.offset + 1} / {self.frac}, "
                     f"seen {self.limits[0]:g}..{self.limits[1]:g}")
