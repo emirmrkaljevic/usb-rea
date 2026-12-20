@@ -513,8 +513,8 @@ def infer(actions: list[Action], vid: int | None = None, pid: int | None = None,
         shapes = Counter(tuple((t.key(), len(t.data)) for t in ms) for _, ms in items)
         shape, _ = shapes.most_common(1)[0]
         ok = [(a, ms) for a, ms in items if tuple((t.key(), len(t.data)) for t in ms) == shape]
-        if len(ok) < 2 and len(shape) > 1:
-            # not enough identical transactions: fall back to the first packet only
+        if len(items) >= 2 and len(ok) < 2 and len(shape) > 1:
+            # multiple samples disagreed on transaction shape: fall back to the first packet only
             shape = (shape[0],)
             ok = [(a, ms[:1]) for a, ms in items if (ms[0].key(), len(ms[0].data)) == shape[0]]
         # an "off" that only sends the first packet(s): value 0, the start of the usual transaction

@@ -129,3 +129,31 @@ def test_packets_written_back_to_back_get_no_pause(tmp_path):
     p, cap = capture(tmp_path)   # 20 ms apart: just how fast the app writes
     assert all(x.wait is None for c in p.commands for x in c.steps)
     assert "paused" not in render(p, str(cap)) and "'wait'" not in generate(p)
+
+
+def test_single_sample_fixed_multi_packet_transaction(tmp_path):
+    """A fixed multi-packet action captured once (e.g. reset + begin + state + commit to turn
+    an LED channel off) must keep all of its packets instead of truncating to packet 1."""
+    pkts = [
+        bytes([0x37, 0x00, 0x00, 0x00]),
+        bytes([0x34, 0x00, 0x00, 0x00]),
+        bytes([0x38, 0x00, 0x01, 0x00]),
+        bytes([0x33, 0xFF, 0x00, 0x00]),
+    ]
+    cap, _ = capture_from_messages(tmp_path / "fixed_tx.pcap", [("led1_off", pkts, EP)], 0x1234, 0x5678)
+    p = analyze(cap)
+    (c,) = p.commands
+    assert c.name == "led1_off"
+    assert len(c.steps) == 3
+    assert c.encode_all() == pkts
+    path = tmp_path / "fixed_tx_drv.py"
+    path.write_text(generate(p))
+    spec = importlib.util.spec_from_file_location("fixed_tx_drv", path)
+    drv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(drv)
+    sent = []
+    fake = mock.MagicMock()
+    fake.__iter__.return_value = []
+    fake.write.side_effect = lambda ep, data: sent.append(bytes(data)) or len(data)
+    drv.Device(fake).set_led1_off()
+    assert sent == pkts
