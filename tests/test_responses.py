@@ -844,3 +844,39 @@ def test_u32_reading_with_constant_upper_bytes(tmp_path):
     assert out["uptime"] == 9000000
     assert out["ticks"] == 0x05060708
     assert out["rpm"] == 2400
+
+
+def test_exact_reading_beats_earlier_correlated_linear_fit(tmp_path):
+    """When two correlated sensors are polled in the same cycle (e.g. +12V and +3.3V rails),
+    an exact zero-bias reading for a later 'seen' name (+3.3V as u16be / 1000) must beat a
+    coincidental nonzero-bias linear fit from an earlier 'seen' name (+12V)."""
+    import struct
+    from usb_rea.synth import UsbmonWriter
+
+    desc = struct.pack("<BBHBBBBHHHBBBB", 18, 1, 0x0200, 0, 0, 0, 64, 0x1B1C, 0x0C10, 0x0100, 1, 2, 3, 1)
+    w = UsbmonWriter()
+    w.control_in(0.0, b"\x80\x06\x00\x01\x00\x00\x12\x00", desc)
+    marks = []
+    t = 1.0
+    for v12, v33 in ((12.042, 3.312), (12.035, 3.308), (12.021, 3.301), (12.010, 3.296), (11.995, 3.289)):
+        marks.append({"label": f"seen rail_12v {v12}", "start": t, "end": t})
+        t += 0.005
+        w.out(t, 0x01, bytes([0x12, 0x00]) + bytes(62), 1)
+        w.in_(t + 0.003, 0x81, b"\x00" + round(v12 * 1000).to_bytes(2, "big") + bytes(13), 1)
+        t += 0.02
+        marks.append({"label": f"seen rail_3v3 {v33}", "start": t, "end": t})
+        t += 0.005
+        w.out(t, 0x01, bytes([0x12, 0x02]) + bytes(62), 1)
+        w.in_(t + 0.003, 0x81, b"\x00" + round(v33 * 1000).to_bytes(2, "big") + bytes(13), 1)
+        t += 1.5
+
+    cap = tmp_path / "rails.pcap"
+    w.save(cap)
+    (tmp_path / "rails.pcap.actions.json").write_text(json.dumps(marks))
+
+    proto = analyze(cap)
+    by_name = {f.name: f for r in proto.responses if r.source == "background" for f in r.fields if f.name}
+    assert set(by_name) == {"rail_12v", "rail_3v3"}
+    for name in ("rail_12v", "rail_3v3"):
+        f = by_name[name]
+        assert (f.offset, f.width, f.endian, f.scale, f.bias) == (1, 2, "be", 1000.0, 0.0)

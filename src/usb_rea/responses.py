@@ -561,7 +561,21 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                 and len({o["value"] for o in obs} - words) > 2:
             blanks[name] = [o for o in obs if isinstance(o["value"], str)]
             by_name[name] = [o for o in obs if not isinstance(o["value"], str)]
-    for name, obs in sorted(by_name.items(), key=order):
+    # Two passes for numeric observations: exact zero-bias / split-decimal / LINEAR11 matches first,
+    # then arbitrary linear fits / clamped / level / curve fallbacks. Otherwise an earlier correlated
+    # sensor (e.g. +12V) can steal a byte via a nonzero-bias line before the sensor that actually owns
+    # that reply (+3.3V as exact u16be / 1000) is checked.
+    ordered = sorted(by_name.items(), key=order)
+    done_num: set[str] = set()
+    passes = (
+        [(n, o, False) for n, o in ordered if order((n, o)) == 0]
+        + [(n, o, True) for n, o in ordered if order((n, o)) == 1]
+        + [(n, o, False) for n, o in ordered if order((n, o)) == 1]
+        + [(n, o, False) for n, o in ordered if order((n, o)) == 2]
+    )
+    for name, obs, exact_pass in passes:
+        if name in done_num:
+            continue
         tries = [[(o, r) for o in obs if (r := near(o["ts"], after))] for after in (False, True)]
         words = {isinstance(o["value"], str) for o in obs}
         if len(words) > 1:
@@ -691,18 +705,24 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                         lin11.append((off, 2, "le", False, 1.0, 0.0, best[2], -1, None))
             # a split decimal that matches every digit beats a whole byte that is only within one unit
             hits = split[:1] if len(split) == 1 or len({h[7] for h in split}) == len(split) else split
+            if exact_pass:
+                return hits or exact or lin11
             return hits or exact or lin11 or fitted
 
         held = {}
         hits = find(tries)
-        if not hits and not decimals:
+        if exact_pass:
+            if not hits:
+                continue
+            done_num.add(name)
+        if not exact_pass and not hits and not decimals:
             # the app may hold its end value past a raw value (map() clamps first: a battery byte above
             # 0x9a still shows 100), and no line goes through those
             for every in ((False, False), (True, False), (False, True), (True, True)):
                 hits = [h for h in find(tries, every) if _clamp_holds(h, held)]
                 if hits:
                     break
-        if not hits and all(o["value"] >= 0 and o["value"] == int(o["value"]) for o in obs):
+        if not exact_pass and not hits and all(o["value"] >= 0 and o["value"] == int(o["value"]) for o in obs):
             fields = name_level(name, fields, replies, tries, notes)
             if any(f.name == name for f in fields):
                 continue
