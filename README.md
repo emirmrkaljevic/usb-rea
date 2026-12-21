@@ -1,5 +1,7 @@
 # usb-rea
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-emirmrkaljevic-usb-rea-5853b4d5/badge.svg)](https://www.tensorblock.co/mcp/servers/github-emirmrkaljevic-usb-rea-5853b4d5)
+
 <!-- mcp-name: io.github.emirmrkaljevic/usb-rea -->
 
 [![ci](https://github.com/emirmrkaljevic/usb-rea/actions/workflows/ci.yml/badge.svg)](https://github.com/emirmrkaljevic/usb-rea/actions/workflows/ci.yml) ![license](https://img.shields.io/badge/license-MIT-blue) [![usb-rea MCP server](https://glama.ai/mcp/servers/emirmrkaljevic/usb-rea/badges/score.svg)](https://glama.ai/mcp/servers/emirmrkaljevic/usb-rea)
