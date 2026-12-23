@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+
+## v0.7.27 (2026-12-23)
+16-bit word-sum checksums, non-adjacent split-decimal readings, zero-length vendor control OUT in handshakes, a fix for long descriptor hex passed to `usb-rea hid`, the Asetek 690LC case study, and docs updates (safety and udev notes, validation, FAQ, press, TensorBlock badge).
 - `usb-rea hid` and the `hid_descriptor` tool: a long descriptor hex string no longer fails with
   `File name too long`; text that is neither a file nor hex gets a short error from the CLI.
 - Checksums: recognise a 16-bit little-endian word sum (`sum16w_le`), including one stored in the
@@ -16,6 +19,13 @@
 - Handshakes and transactions: keep zero-length vendor control OUT transfers (such as USBXpress
   `clear_to_send` and `flush_buffers`) in handshakes and as begin-transaction prefixes while
   continuing to filter standard/class enumeration requests and bulk keepalives.
+- Docs: safety and permissions notes for `replay` and generated drivers, and a udev rule so a
+  driver can run without root, in `docs/usage.md`; `docs/VALIDATION.md` now matches the
+  hardware captures covered in the README and lists the SayoDevice O3C case.
+- Docs: FAQ entries on capturing on macOS and from WebHID configurators, which USB device
+  classes usb-rea targets, and what it does not handle.
+- Docs: TensorBlock MCP Index badge in the README, and the systemadministration.net article
+  added to the press list.
 
 ## v0.7.26 (2026-12-20)
 PMBus LINEAR11 float decoding, CRC-16/USB checksums, constant-upper-byte u16/u32 readings, >64-byte HID replies, exact-first reading matching, single-sample multi-packet fixed commands, distinct-off linear ranges, shorter offline replies, and five case studies (Corsair Commander Pro, Corsair HX1200i, Aquacomputer D5 Next, Lian Li Uni SL, Sennheiser GSP 370).
