@@ -4,6 +4,16 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [Asetek 690LC / EVGA CLC (2433:b200)](asetek-690lc.md)
+
+Packets were written from liquidctl's `asetek.py` (`Modern690Lc`) driver. usb-rea recovered the
+USBXpress zero-length vendor control OUT `clear_to_send` handshake, the `flush_buffers` control
+prefix on every command, pump and flat-profile fan duty commands, multi-packet LED color/rainbow
+and blackout transactions, and all three status readings (`fan_rpm`, `pump_rpm`, and the
+non-adjacent split-decimal `liquid_temp = byte 10 + byte 14 / 10`). Two fixes came out of it:
+non-adjacent split-decimal decoding in replies/reports/drivers, and keeping zero-length vendor
+control OUT transfers in handshakes and command transactions.
+
 ## [Corsair Commander Pro (1b1c:0c10)](corsair-commander-pro.md)
 
 Packets were written from liquidctl's `commander_pro.py` driver. usb-rea recovered the 4-step

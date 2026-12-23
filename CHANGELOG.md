@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- Case study: Asetek 690LC / EVGA CLC (`2433:b200`), written from liquidctl (`asetek.py`).
+  USBXpress zero-length vendor control OUT handshake and transaction prefix, bulk OUT/IN fan,
+  pump and LED commands, and 32-byte status replies with non-adjacent split-decimal liquid
+  temperature; it is the case that showed the two fixes below.
+- Replies: decode non-adjacent split-decimal readings (`byte offset + byte frac_offset / 10|100`)
+  in `responses.py`, `report.py` and generated `driver.py` drivers, including when the whole-number
+  byte stayed constant during a short capture.
+- Handshakes and transactions: keep zero-length vendor control OUT transfers (such as USBXpress
+  `clear_to_send` and `flush_buffers`) in handshakes and as begin-transaction prefixes while
+  continuing to filter standard/class enumeration requests and bulk keepalives.
 
 ## v0.7.26 (2026-12-20)
 PMBus LINEAR11 float decoding, CRC-16/USB checksums, constant-upper-byte u16/u32 readings, >64-byte HID replies, exact-first reading matching, single-sample multi-packet fixed commands, distinct-off linear ranges, shorter offline replies, and five case studies (Corsair Commander Pro, Corsair HX1200i, Aquacomputer D5 Next, Lian Li Uni SL, Sennheiser GSP 370).

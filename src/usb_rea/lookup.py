@@ -135,7 +135,9 @@ _dev(0x1B1C, 0x0C2D, "Corsair Hydro H100i Pro XT V2",
 
 # liquidctl asetek.py / asetek_pro.py / coolit.py
 _dev(0x2433, 0xB200, "Asetek 690LC (EVGA CLC or NZXT Kraken X, depending on the driver)",
-     [_liq("asetek.py")],
+     [_liq("asetek.py"),
+      _p("usb-rea case study", DOCS + "case-studies/asetek-690lc.md",
+         "USBXpress vendor control handshake/prefix, bulk fan/pump/LED commands and non-adjacent split-decimal temp")],
      limits="the same ID is used by more than one Asetek 690LC rebrand; liquidctl has separate drivers")
 _dev(0x1B1C, 0x0C02, "Corsair Hydro H80i GT", [_liq("asetek.py")])
 _dev(0x1B1C, 0x0C03, "Corsair Hydro H100i GTX", [_liq("asetek.py")])
