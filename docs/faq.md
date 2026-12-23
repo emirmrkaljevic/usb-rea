@@ -22,6 +22,24 @@ Capture with USBPcap or Wireshark ([step by step](capture-windows.md), or [from 
 
 Synthetic devices, protocols documented by liquidctl and rivalcfg, public Wireshark captures, and a real AIO cooler LCD capture a user shared, where it found the same brightness command and image stream format the user had worked out by hand. Proof runs in CI: [validation](VALIDATION.md). Walk-throughs are in the [case studies](case-studies/README.md): a CRC8 and a rolling counter on the Hydro Platinum, a real Windows USBPcap of an ASUS TUF Gaming LC III LCD, the two parser bugs that capture found, and a Jungle Leopard 9.16" panel whose info reply broke a Linux driver.
 
+## Can I capture on macOS?
+
+macOS has neither usbmon nor USBPcap. Capture the vendor app on Windows (a VM with USB passthrough on a Linux host also works, see [capture-vm](capture-vm.md)). If the configurator is a web page that uses WebHID, you can tap its reports in the browser and convert the log to a pcap instead: [sayo-rea](https://github.com/storagebits/sayo-rea) by @storagebits does this with `tools/webhid-tap.js` and `tools/tap2pcap.py`. Such a capture only holds what the page sent and received, and endpoint numbers are made up.
+
+To talk to a HID device from macOS, use `hidapi`. macOS does not let `pyusb` claim a HID interface, so take the field layout from the report and send it with `hidapi`.
+
+## Which kinds of USB devices does it work on?
+
+It is aimed at gadgets with a vendor-specific or HID command protocol: coolers, LCDs, RGB controllers, mice, keypads, headsets. Standard classes such as UVC cameras, USB audio and mass storage already have drivers, and usb-rea does not decode their class protocols, though vendor commands sent beside them can be analysed like any other. There is no measured success rate per device class; what has been checked is listed in [validation](VALIDATION.md).
+
+## What does it not handle?
+
+- **Unlabelled traffic.** It needs to know which action produced which packets: timestamped markers or `--labels`.
+- **Encryption and challenge-response.** A captured handshake can be replayed and session tokens copied from replies, but a cipher or a computed response cannot be recovered from a capture.
+- **Complex state machines and error recovery.** Handshakes and some state-gated commands are inferred; retries and error paths the capture never showed are not.
+- **Firmware and hardware revisions.** A protocol is inferred from the unit you captured. Another firmware version or revision with the same USB ID may differ.
+- **Non-USB buses.** Laptop fans and keyboard lights driven by ACPI or the embedded controller, SMBus RGB and Bluetooth devices are out of scope.
+
 ## Is this legal?
 
 Reverse engineering for interoperability is permitted (EU Directive 2009/24/EC Art. 6, US DMCA §1201(f)). usb-rea only analyzes traffic of devices you own and never redistributes vendor code.
