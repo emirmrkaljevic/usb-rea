@@ -70,8 +70,13 @@ class Response:
 
     @property
     def explained(self) -> int:
-        return len({o for f in self.fields if f.kind not in ("reading", "unknown") or f.name
-                    for o in range(f.offset, f.offset + f.width)})
+        offs: set[int] = set()
+        for f in self.fields:
+            if f.kind not in ("reading", "unknown") or f.name:
+                offs.update(range(f.offset, f.offset + f.width))
+                if f.frac and f.frac_offset is not None:
+                    offs.add(f.frac_offset)
+        return len(offs)
 
 
 REPORT_MIN = 8  # a status report stream needs at least this many reports
@@ -620,17 +625,26 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
         const_hi32 = sorted(set(const_hi32))
         cands = [(o, 1, "le") for o in fb] + [(o, 2, e) for o in fb if o + 1 in fb for e in ("le", "be")] + [
             (off, 4, e) for off, e in _u32_spans(fields)] + const_hi + const_hi32
-        exact_only = {(*c, sg, 0) for c in const_hi + const_hi32 for sg in (False, True)}
+        exact_only = {(*c, sg, 0, None) for c in const_hi + const_hi32 for sg in (False, True)}
         # a negative value on screen: 8/16-bit readings whose top bit gets set may be two's complement
-        cands = [(*c, False, 0) for c in cands] + [
-            (*c, True, 0) for c in cands if c[1] <= 2 and min(o["value"] for o in obs) < 0
+        cands = [(*c, False, 0, None) for c in cands] + [
+            (*c, True, 0, None) for c in cands if c[1] <= 2 and min(o["value"] for o in obs) < 0
             and any(_get(r.data, c[0], c[1], c[2], True) < 0 for r in replies)]
         decimals = any(o["value"] != int(o["value"]) for o in obs)
-        # a value shown with one or two decimals may also be sent as a whole-number byte followed by a
-        # byte with the tenths (0..9) or hundredths (0..99): 'seen temp 33.1' as 21 01
+        # a value shown with one or two decimals may also be sent as a whole-number byte and a
+        # byte with the tenths (0..9) or hundredths (0..99), either adjacent ('seen temp 33.1' as 21 01)
+        # or at separate offsets (e.g. byte 10 + byte 14 / 10). Allow a constant whole-number byte
+        # when the reading stayed in one integer band during a short capture.
         if decimals and min(o["value"] for o in obs) >= 0:
-            cands += [(o, 2, "le", False, k) for o in fb if o + 1 in fb for k in (10, 100)
-                      if all(r.data[o + 1] < k for r in replies) and len({r.data[o + 1] for r in replies}) > 1]
+            whole_offs = sorted(set(fb) | consts)
+            frac_offs = [fo for fo in sorted(fb) if len({r.data[fo] for r in replies}) > 1]
+            for o in whole_offs:
+                for fo in frac_offs:
+                    if fo == o:
+                        continue
+                    for k in (10, 100):
+                        if all(r.data[fo] < k for r in replies):
+                            cands.append((o, 2 if fo == o + 1 else 1, "le", False, k, fo))
         # a value shown with decimals ('seen temp 41.5') is often sent as tenths, hundredths or thousandths
         scales = (1.0,) + ((10.0, 100.0, 1000.0) if decimals else ())
         # PMBus LINEAR11 (16-bit LE float: 5-bit signed exp, 11-bit signed mantissa): also allow
@@ -642,7 +656,7 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
             holding its top (or bottom) value: see _clamped."""
             exact, fitted, split = [], [], []
             for c in cands:
-                off, w, end, sg, frac = c
+                off, w, end, sg, frac, frac_off = c
                 xy = [([o["value"] for o, _ in pts], [_reading(r.data, c) for _, r in pts], pts) for pts in tries]
                 if trim:
                     xy = [t for xs, ys, pts in xy if (t := _clamped(xs, ys, pts, c, held, trim))]
@@ -650,14 +664,14 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                     # must match what the app showed to its last digit
                     ok = [pts for xs, ys, pts in xy if len(pts) >= 2 and all(abs(y - x) <= 0.5 / frac + 1e-9 for x, y in zip(xs, ys))]
                     if ok:
-                        split.append((off, w, end, sg, 1.0, 0.0, ok[0], frac, None))
+                        split.append((off, w, end, sg, 1.0, 0.0, ok[0], frac, None, frac_off))
                     continue
                 same = sorted((sum(abs(y - x * k) for x, y in zip(xs, ys)) / k, k, i, pts)
                               for k in scales for i, (xs, ys, pts) in enumerate(xy)
                               if len(pts) >= 2 and all(abs(y - x * k) <= _tol(x * k) for x, y in zip(xs, ys)))
                 if c in exact_only:
                     if same:
-                        exact.append((off, w, end, sg, same[0][1], 0.0, same[0][3], 0, None))
+                        exact.append((off, w, end, sg, same[0][1], 0.0, same[0][3], 0, None, None))
                     continue
                 # a line through raw values of only two kinds is a threshold, not a reading: a 0/1 charging
                 # flag splits the battery levels shown at some point, and a rounded line can always put
@@ -678,12 +692,12 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                                                  for x, y in zip([o["value"] for o, _ in f[2]],
                                                                  [_reading(r.data, c) for _, r in f[2]]))]
                 if same:
-                    exact.append((off, w, end, sg, same[0][1], 0.0, same[0][3], 0, None))  # the closer pairing and scale
+                    exact.append((off, w, end, sg, same[0][1], 0.0, same[0][3], 0, None, None))  # the closer pairing and scale
                 elif floors and not rounds:
                     (x0, n, d), pts = floors[0]
-                    fitted.append((off, w, end, sg, d / n, float(x0), pts, 0, (n, d)))
+                    fitted.append((off, w, end, sg, d / n, float(x0), pts, 0, (n, d), None))
                 elif fits:
-                    fitted.append((off, w, end, sg, *fits[0], 0, None))
+                    fitted.append((off, w, end, sg, *fits[0], 0, None, None))
             lin11 = []
             if trim is None:
                 for off in lin11_offs:
@@ -702,8 +716,12 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                             if best is None or cand[:2] < best[:2]:
                                 best = cand
                     if best is not None:
-                        lin11.append((off, 2, "le", False, 1.0, 0.0, best[2], -1, None))
-            # a split decimal that matches every digit beats a whole byte that is only within one unit
+                        lin11.append((off, 2, "le", False, 1.0, 0.0, best[2], -1, None, None))
+            # a split decimal that matches every digit beats a whole byte that is only within one unit;
+            # prefer adjacent pairs when both an adjacent and a non-adjacent pair match the same scale
+            adj_split = [h for h in split if h[9] == h[0] + 1]
+            if adj_split:
+                split = adj_split
             hits = split[:1] if len(split) == 1 or len({h[7] for h in split}) == len(split) else split
             if exact_pass:
                 return hits or exact or lin11
@@ -735,7 +753,7 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                          "note values while they differ more")
         if len(hits) != 1:
             continue
-        off, w, end, sg, scale, bias, pts, frac, ratio = hits[0]
+        off, w, end, sg, scale, bias, pts, frac, ratio, frac_off = hits[0]
         is_lin11 = frac == -1
         if is_lin11:
             vals = [round(_linear11(_get(r.data, off, 2, "le", False)), 4) for r in replies]
@@ -744,14 +762,17 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                       observed=[(o["value"], f"0x{_get(r.data, off, 2, 'le', False):04x}", r.frame, o["time"])
                                 for o, r in pts])
         else:
-            c = (off, w, end, sg, frac)
+            c = (off, w, end, sg, frac, frac_off)
             clamp = None
             if c in held:  # the observations the app held at an end value count as evidence too
                 clamp, pts = held[c][id(pts)][1:3]
             vals = [_reading(r.data, c) for r in replies]
+            fo = frac_off if frac_off is not None else off + 1
             f = Field(off, "reading", w, end, scale=scale, bias=bias, limits=(min(vals), max(vals)), name=name,
-                      signed=sg, frac=frac or None, ratio=ratio, clamp=clamp, frames=[r.frame for r in replies][:20],
-                      observed=[(o["value"], f"{r.data[off]}, {r.data[off + 1]}" if frac else _reading(r.data, c),
+                      signed=sg, frac=frac or None,
+                      frac_offset=(fo if frac and fo != off + 1 else None),
+                      ratio=ratio, clamp=clamp, frames=[r.frame for r in replies][:20],
+                      observed=[(o["value"], f"{r.data[off]}, {r.data[fo]}" if frac else _reading(r.data, c),
                                  r.frame, o["time"]) for o, r in pts])
         fields = _take(fields, f, replies)
     for name, obs in blanks.items():
@@ -801,8 +822,8 @@ def _clamped(xs: list, ys: list, pts: list, c: tuple, held: dict, every: tuple =
 def _clamp_holds(h: tuple, held: dict) -> bool:
     """The fit h, made without the held observations, gives the held end value or more past it
     for each of them, so the app holding that value explains them."""
-    off, w, end, sg, scale, bias, pts, frac, ratio = h
-    c = (off, w, end, sg, frac)
+    off, w, end, sg, scale, bias, pts, frac, ratio, frac_off = h
+    c = (off, w, end, sg, frac, frac_off)
     if frac or c not in held or id(pts) not in held[c]:
         return False
     dropped, (lo, hi), _, _ = held[c][id(pts)]
@@ -823,7 +844,7 @@ def name_blank(name: str, obs: list[dict], fields: list[Field], near, notes: lis
     f = next((x for x in fields if x.name == name and x.kind == "reading" and not x.bit_width), None)
     if f is None or not f.observed:
         return fields
-    c = (f.offset, f.width, f.endian, f.signed, f.frac or 0)
+    c = (f.offset, f.width, f.endian, f.signed, f.frac or 0, f.frac_offset)
     raws = [_reading(r.data, c) for o in obs if (r := near(o["ts"], False))]
     shown = [x[1] for x in f.observed]
     if not raws or isinstance(shown[0], str):
@@ -952,7 +973,7 @@ def name_curve(name: str, fields: list[Field], cands: list, tries: list, replies
     and no bit group fits. A curve that fits more than one place is left out, with a note."""
     hits = []
     for c in cands:
-        off, w, end, sg, frac = c
+        off, w, end, sg, frac, _ = c
         if sg or frac or w > 2:
             continue
         for pts in tries:
@@ -967,7 +988,7 @@ def name_curve(name: str, fields: list[Field], cands: list, tries: list, replies
     if len(hits) != 1:
         return fields
     c, curve, pts = hits[0]
-    off, w, end, _, _ = c
+    off, w, end, _, _, _ = c
     vals = [_reading(r.data, c) for r in replies]
     f = Field(off, "reading", w, end, scale=1.0, bias=0.0, limits=(min(vals), max(vals)), name=name,
               curve=curve, frames=[r.frame for r in replies][:20],
@@ -1075,23 +1096,26 @@ def name_level(name: str, fields: list[Field], replies: list[Transfer], tries: l
 
 
 def _reading(data: bytes, c: tuple) -> float:
-    """Value of candidate c = (offset, width, endian, signed, frac): frac > 0 is a whole-number byte
-    followed by a byte of tenths (10) or hundredths (100)."""
-    off, w, end, sg, frac = c
+    """Value of candidate c = (offset, width, endian, signed, frac[, frac_offset]): frac > 0 is a
+    whole-number byte plus a byte of tenths (10) or hundredths (100) at frac_offset (default offset+1)."""
+    off, w, end, sg, frac, *rest = c
     if frac:
-        return round(data[off] + data[off + 1] / frac, 2)
+        fo = rest[0] if rest and rest[0] is not None else off + 1
+        return round(data[off] + data[fo] / frac, 2)
     return _get(data, off, w, end, sg)
 
 
 def _take(fields: list[Field], f: Field, replies: list[Transfer]) -> list[Field]:
     """Put the named reading f in place of the unnamed readings it overlaps; their other bytes stay
     behind as byte readings."""
-    span = range(f.offset, f.offset + f.width)
+    span = set(range(f.offset, f.offset + f.width))
+    if f.frac and f.frac_offset is not None:
+        span.add(f.frac_offset)
     keep, left = [], set()
     for x in fields:
         mine = set(range(x.offset, x.offset + x.width))
-        if mine & set(span):
-            left |= mine - set(span)
+        if mine & span:
+            left |= mine - span
         else:
             keep.append(x)
     for o in sorted(left):

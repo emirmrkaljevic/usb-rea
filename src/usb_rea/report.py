@@ -365,10 +365,16 @@ def _responses(proto: Protocol) -> list[str]:
                 L.append(f"| {f.offset}-{run[-1].offset} | reading | `u8 readings, seen {lo}..{hi}` |")
                 continue
             for f in run:
-                span = f"{f.offset}-{f.offset + f.width - 1}" if f.width > 1 else f"{f.offset}"
+                if f.frac and f.frac_offset is not None and f.frac_offset != f.offset + 1:
+                    span = f"{f.offset}, {f.frac_offset}"
+                else:
+                    span = f"{f.offset}-{f.offset + f.width - 1}" if f.width > 1 else f"{f.offset}"
                 L.append(f"| {span} | {f.kind} | `{f.describe()}` |")
         for f in (f for f in r.fields if f.name):
-            span = f"bytes {f.offset}-{f.offset + f.width - 1}" if f.width > 1 else f"byte {f.offset}"
+            if f.frac and f.frac_offset is not None and f.frac_offset != f.offset + 1:
+                span = f"bytes {f.offset}, {f.frac_offset}"
+            else:
+                span = f"bytes {f.offset}-{f.offset + f.width - 1}" if f.width > 1 else f"byte {f.offset}"
             kind = f"{'iu'[not f.signed]}{8 * f.width}" + (f.endian if f.width > 1 else "")
             if f.table is not None:
                 bits = f", bits {f.bit_offset}-{f.bit_offset + f.bit_width - 1}" if f.bit_width else ""
@@ -381,7 +387,8 @@ def _responses(proto: Protocol) -> list[str]:
             elif f.linear11:
                 what = f"({span}, PMBus LINEAR11) = signed 11-bit mantissa * 2^(signed 5-bit exponent)"
             elif f.frac:
-                what = (f"({span}) = byte {f.offset} + byte {f.offset + 1} / {f.frac}: the whole number, then the "
+                fo = f.frac_offset if f.frac_offset is not None else f.offset + 1
+                what = (f"({span}) = byte {f.offset} + byte {fo} / {f.frac}: the whole number, then the "
                         + ("tenths" if f.frac == 10 else "hundredths") + " in their own byte")
             elif f.curve:
                 what = (f"({span}, {kind}) follows the points `" + ", ".join(f"{x} → {y}" for x, y in f.curve)

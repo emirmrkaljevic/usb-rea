@@ -96,6 +96,8 @@ def _span(f) -> str:
         return f"byte {f.offset} bit {f.bit_offset}"
     if f.bit_width:
         return f"byte {f.offset} bits {f.bit_offset}-{f.bit_offset + f.bit_width - 1}"
+    if f.frac and f.frac_offset is not None and f.frac_offset != f.offset + 1:
+        return f"bytes {f.offset}, {f.frac_offset}"
     return f"bytes {f.offset}-{f.offset + f.width - 1}" if f.width > 1 else f"byte {f.offset}"
 
 

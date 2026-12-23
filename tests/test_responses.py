@@ -880,3 +880,60 @@ def test_exact_reading_beats_earlier_correlated_linear_fit(tmp_path):
     for name in ("rail_12v", "rail_3v3"):
         f = by_name[name]
         assert (f.offset, f.width, f.endian, f.scale, f.bias) == (1, 2, "be", 1000.0, 0.0)
+
+
+def test_non_adjacent_split_decimal_reading(tmp_path):
+    """Whole-number and tenths bytes at separate offsets (e.g. Asetek 690LC byte 10 + byte 14 / 10),
+    including when the whole-number byte stayed constant during a short capture."""
+    import importlib.util
+    import struct
+    import sys
+    from usb_rea.report import render
+    from usb_rea.scaffold import generate
+    from usb_rea.synth import UsbmonWriter
+
+    desc = struct.pack("<BBHBBBBHHHBBBB", 18, 1, 0x0200, 0, 0, 0, 64, 0x2433, 0xB200, 0x0100, 1, 2, 3, 1)
+    w = UsbmonWriter()
+    w.control_in(0.0, b"\x80\x06\x00\x01\x00\x00\x12\x00", desc)
+    marks = []
+    t = 1.0
+    for temp, stable in ((28.4, 29.1), (30.2, 29.4), (32.7, 29.6), (35.1, 29.9)):
+        w.out(t, 0x02, b"\x14\x00\x00\x00", 3)
+        rep = bytearray(20)
+        rep[10] = int(temp)
+        rep[14] = round((temp - int(temp)) * 10)
+        rep[3] = int(stable)
+        rep[7] = round((stable - int(stable)) * 10)
+        w.in_(t + 0.003, 0x82, bytes(rep), 3)
+        marks.append({"label": f"seen liquid_temp {temp}", "start": t + 0.01, "end": t + 0.01})
+        marks.append({"label": f"seen ambient_temp {stable}", "start": t + 0.015, "end": t + 0.015})
+        t += 0.6
+
+    cap = tmp_path / "split.pcap"
+    w.save(cap)
+    (tmp_path / "split.pcap.actions.json").write_text(json.dumps(marks))
+
+    proto = analyze(cap)
+    by_name = {f.name: f for r in proto.responses for f in r.fields if f.name}
+    assert set(by_name) == {"liquid_temp", "ambient_temp"}
+    lt = by_name["liquid_temp"]
+    assert (lt.offset, lt.width, lt.frac, lt.frac_offset) == (10, 1, 10, 14)
+    at = by_name["ambient_temp"]
+    assert (at.offset, at.width, at.frac, at.frac_offset) == (3, 1, 10, 7)
+
+    md = render(proto)
+    assert "byte 10 + byte 14 / 10" in md
+    assert "bytes 10, 14" in md
+
+    drv_path = tmp_path / "driver.py"
+    drv_path.write_text(generate(proto))
+    spec = importlib.util.spec_from_file_location("drv_split", drv_path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["drv_split"] = mod
+    spec.loader.exec_module(mod)
+    rep = bytearray(20)
+    rep[10], rep[14] = 33, 8
+    rep[3], rep[7] = 29, 5
+    parsed = mod.parse(mod.POLL_1_REPLY, bytes(rep))
+    assert parsed["liquid_temp"] == 33.8
+    assert parsed["ambient_temp"] == 29.5
