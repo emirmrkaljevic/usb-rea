@@ -9,4 +9,5 @@ Published articles about usb-rea.
 - usb.info (French), [usb-rea génère des pilotes Linux pour périphériques USB Windows-only](https://usb.info/fr/actualites/usb-rea-pilote-linux-usb-windows/), 27 November 2026
 - Korben (French), [usb-rea - Pour faire du reverse engineering d'appareils USB en quelques clics](https://korben.info/usb-rea-pilote-linux-gadget-usb.html), 28 November 2026
 - ilSoftware.it (Italian), [Un nuovo strumento crea driver Linux per dispositivi USB senza supporto](https://www.ilsoftware.it/un-nuovo-strumento-crea-driver-linux-per-dispositivi-usb-senza-supporto/), 29 November 2026
+- Foro3D (translated from Spanish), [usb-rea automates reverse engineering of USB peripherals](https://foro3d.com/en/2026/diciembre/usb-rea-automatiza-el-reverse-engineering-de-perifericos-usb.html), 2 December 2026
 - systemadministration.net, [usb-rea: build a Linux driver for a USB gadget that only works on Windows](https://systemadministration.net/usb-rea-linux-driver-windows-only-usb-device/), 4 December 2026
