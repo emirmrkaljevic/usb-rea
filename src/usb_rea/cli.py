@@ -189,7 +189,8 @@ def main(argv=None) -> int:
 def _hid(a) -> int:
     from . import hid
     src = Path(a.source)
-    if src.exists() and src.suffix in (".pcap", ".pcapng", ".cap"):
+    exists = hid.is_file_source(a.source)
+    if exists and src.suffix in (".pcap", ".pcapng", ".cap"):
         from .pcap import read_transfers
         found = hid.from_transfers(read_transfers(src))
         if not found:
@@ -197,11 +198,16 @@ def _hid(a) -> int:
                   "replug the device while capturing, or pass the descriptor hex", file=sys.stderr)
             return 1
         descs = [(f"device {d}, interface {i}", raw) for (d, i), raw in sorted(found.items())]
-    elif src.exists():
+    elif exists:
         raw = src.read_bytes()
         descs = [(str(src), raw)]
     else:
-        descs = [("hex", bytes.fromhex(a.source.replace("0x", "").replace(",", " ")))]
+        try:
+            descs = [("hex", bytes.fromhex(a.source.replace("0x", "").replace(",", " ")))]
+        except ValueError:
+            shown = a.source if len(a.source) <= 60 else a.source[:60] + "..."
+            print(f"not a file and not descriptor hex: {shown}", file=sys.stderr)
+            return 2
     for name, raw in descs:
         desc = hid.parse(raw)
         print(f"# {name}: {len(raw)} bytes, top level {', '.join(desc.top_usages) or '?'}")

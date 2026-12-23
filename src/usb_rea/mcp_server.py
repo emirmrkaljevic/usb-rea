@@ -201,10 +201,9 @@ def build():
         understand report IDs/sizes before or alongside report/scaffold_driver; it does not infer
         vendor protocol fields from labelled actions.
         """
-        from pathlib import Path
         from . import hid
         from .pcap import read_transfers
-        if Path(source).exists():
+        if hid.is_file_source(source):
             found = hid.from_transfers(read_transfers(source))
             raws = {f"{d}:{i}": r for (d, i), r in found.items()}
         else:

@@ -97,3 +97,14 @@ def test_cli_hid(tmp_path, capsys):
     assert "Output (Data,Var,Abs)" in capsys.readouterr().out
     cap2, _ = make_capture(tmp_path / "bulk.pcap")
     assert main(["hid", str(cap2)]) == 1
+
+
+def test_cli_hid_long_hex(capsys):
+    # longer than a file name may be: must be read as hex, not looked up as a path
+    long_hex = "05010902a101" + "0901" * 360 + "c0"
+    assert len(long_hex) > 720
+    assert main(["hid", long_hex]) == 0
+    assert "# hex: 727 bytes" in capsys.readouterr().out
+    assert main(["hid", "zz" * 400]) == 2
+    err = capsys.readouterr().err
+    assert "not a file and not descriptor hex" in err and len(err) < 120

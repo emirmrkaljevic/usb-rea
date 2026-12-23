@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- `usb-rea hid` and the `hid_descriptor` tool: a long descriptor hex string no longer fails with
+  `File name too long`; text that is neither a file nor hex gets a short error from the CLI.
 - Checksums: recognise a 16-bit little-endian word sum (`sum16w_le`), including one stored in the
   middle of the frame it covers, in `report`, generated drivers and Wireshark dissectors. Reported by
   [@storagebits](https://github.com/storagebits/sayo-rea) from a SayoDevice O3C capture.

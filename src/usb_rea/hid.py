@@ -6,6 +6,8 @@ reports and fields, so captured SET_REPORT / interrupt payloads can be mapped to
 named, bit-exact fields.  Pure Python, follows HID 1.11 section 6.2.2.
 """
 from __future__ import annotations
+
+from pathlib import Path
 from dataclasses import dataclass, field
 
 MAIN = {0x8: "Input", 0x9: "Output", 0xB: "Feature", 0xA: "Collection", 0xC: "End Collection"}
@@ -185,6 +187,13 @@ class Descriptor:
                 "reports": [{"type": r.report_type, "id": r.report_id, "length": r.length, "vendor": r.vendor,
                              "fields": [f.describe() for f in r.fields]} for r in self.reports]}
 
+
+def is_file_source(source: str) -> bool:
+    """Whether a CLI or tool argument names an existing file rather than being hex."""
+    try:
+        return Path(source).exists()
+    except OSError:     # a long descriptor hex string is not a valid file name
+        return False
 
 def parse(desc: bytes | str) -> Descriptor:
     """Parse a report descriptor (bytes, or hex with optional spaces/0x/commas)."""
