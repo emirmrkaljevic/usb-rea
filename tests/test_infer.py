@@ -304,3 +304,28 @@ def test_zero_off_near_intercept_prefers_exact_nonzero_fit():
     for pct in (0, 10, 25, 50, 75, 100):
         assert c.encode(pct)[3] == speed_sl(pct)
     assert c.encode(35)[3] == speed_sl(35)  # unseen intermediate value
+
+
+def test_vendor_control_out_begin_transaction_prefix_is_kept():
+    """A zero-length vendor control OUT request (e.g. USBXpress flush_buffers) sent right before
+    every command is kept as packet 1 of each transaction, while regular bulk chatter is still dropped."""
+    import struct
+    from usb_rea.model import Action, Transfer
+
+    flush = struct.pack("<BBHHH", 0x40, 0x02, 0x01, 0x0000, 0)
+    acts = []
+    for i, (name, v) in enumerate([("pump", 50), ("pump", 75), ("pump", 100),
+                                   ("fan", 20), ("fan", 60), ("fan", 100)]):
+        t0 = 1.0 + i
+        begin = Transfer(10 * i + 1, t0, 1, 4, 0x00, 2, flush, b"")
+        cmd = Transfer(10 * i + 2, t0 + 0.003, 1, 4, 0x02, 3, None,
+                       bytes([0x13 if name == "pump" else 0x11, v]))
+        acts.append(Action(f"{name} {v}", t0 - 0.01, t0 + 0.2, [begin, cmd]))
+    proto = infer(acts)
+    by_name = {c.name: c for c in proto.commands}
+    assert set(by_name) == {"pump", "fan"}
+    for name in ("pump", "fan"):
+        c = by_name[name]
+        assert c.xfer_type == 2 and c.length == 0 and c.setup == flush
+        assert len(c.steps) == 1
+        assert c.steps[0].endpoint == 0x02 and c.steps[0].fields[1].kind == "value"

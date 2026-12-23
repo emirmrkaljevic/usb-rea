@@ -26,6 +26,17 @@ class Transfer:
         return not self.is_in
 
     @property
+    def is_vendor_control_out(self) -> bool:
+        """Zero-length vendor control OUT request (e.g. USBXpress flush/flow-control)."""
+        return (self.is_out and self.xfer_type == 2 and self.setup is not None
+                and not self.data and ((self.setup[0] >> 5) & 3) == 2)
+
+    @property
+    def is_host_message(self) -> bool:
+        """Host->device message carrying data, or a zero-length vendor control OUT request."""
+        return self.is_out and (bool(self.data) or self.is_vendor_control_out)
+
+    @property
     def kind(self) -> str:
         return XFER_NAMES.get(self.xfer_type, str(self.xfer_type))
 

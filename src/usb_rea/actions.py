@@ -57,8 +57,8 @@ def assign(transfers: list[Transfer], marks: list[dict]) -> list[Action]:
 
 
 def commands_of(action: Action) -> list[Transfer]:
-    """Host->device messages that carry data (the interesting part)."""
-    return [t for t in action.transfers if t.is_out and t.data]
+    """Host->device messages that carry data, or zero-length vendor control OUT requests."""
+    return [t for t in action.transfers if t.is_host_message]
 
 
 def _rhythm(ts: list[Transfer]) -> float | None:

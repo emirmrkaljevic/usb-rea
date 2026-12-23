@@ -96,7 +96,7 @@ def _reply(q: Transfer, ordered: list[Transfer], frames: list[int]) -> Transfer 
             if t.xfer_type == 2 and t.is_in and t.data and t.setup is None:
                 return t
             continue
-        if t.is_out and t.data:
+        if t.is_host_message:
             return None  # the next message went out first: this one got no reply
         if t.is_in and t.data and t.xfer_type != 2:
             return t if reply_size_ok(t.xfer_type, len(t.data)) else None
@@ -104,7 +104,7 @@ def _reply(q: Transfer, ordered: list[Transfer], frames: list[int]) -> Transfer 
 
 
 def _query(t: Transfer) -> bool:
-    return bool((t.is_out and t.data) or is_control_read(t))
+    return bool(t.is_host_message or is_control_read(t))
 
 
 def _group(qs: list[Transfer], ordered: list[Transfer], frames: list[int], polls: set) -> list[list[Transfer]]:
