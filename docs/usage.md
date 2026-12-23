@@ -14,7 +14,7 @@ This page covers the CLI in full: what usb-rea can infer, how to capture and lab
 | a level taken as a few steps by thresholds | `sidetone 0..25` → `00`, `26..50` → `01`, `51..75` → `02`, `76..128` → `03` |
 | an on flag beside a level (0 = off, anything else = on) | `sidetone 0` → `06 35 00 00 00`, `sidetone 64` → `06 35 01 00 09` |
 | rolling counters | sequence byte +1 per message |
-| checksums | sum8, xor8, neg/inv sum8, sum16, CRC8, CRC8/MAXIM, CRC16 CCITT-FALSE/XMODEM/MODBUS/KERMIT |
+| checksums | sum8, xor8, neg/inv sum8, sum16, CRC8, CRC8/MAXIM, CRC16 CCITT-FALSE/XMODEM/MODBUS/USB/KERMIT, 16-bit word sum (also stored mid-frame, skipping itself) |
 | device replies: echoed query bytes, values fitted to labels, readings | status poll → `a5 40 2a 07 26 00 3c` = RPM `u16le` reading, temperature `u8` reading, sum8 |
 | named readings, from what the vendor app shows (`seen rpm 1180`) | bytes 2-3 `u16le rpm = raw`, byte 4 `temp = (raw - 40) / 2` |
 | on/off status flags (`seen pump on`, `seen pump off`) | byte 5 `bit 0: pump (1 = on)` |

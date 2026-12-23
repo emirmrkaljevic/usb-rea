@@ -10,7 +10,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field, asdict, replace
 
 from .actions import commands_of
-from .checksums import CHECKSUMS, compute
+from .checksums import CHECKSUMS, compute, covered
 from .model import Action, Transfer
 
 
@@ -128,7 +128,9 @@ class Field:
             return f"{w or 'u8 '}reading, seen {self.limits[0]}..{self.limits[1]}"
         if self.kind == "checksum":
             src = f"packet{self.source + 1}" if self.source is not None else "bytes"
-            return f"{w}{self.algo}({src}[{self.covers[0]}:{self.covers[1]}])"
+            own = self.source is None and self.covers[0] <= self.offset < self.covers[1]
+            zeroed = f" with bytes {self.offset}..{self.offset + self.width - 1} as 0" if own else ""
+            return f"{w}{self.algo}({src}[{self.covers[0]}:{self.covers[1]}]{zeroed})"
         return "?"
 
 
@@ -299,7 +301,8 @@ class Command:
         for f in self.fields:
             if f.kind == "checksum":
                 src = b if f.source is None else prev[f.source]
-                _put(b, f, compute(f.algo, src[f.covers[0]:f.covers[1]]))
+                data = src[f.covers[0]:f.covers[1]] if f.source is not None else covered(src, f.covers, f.offset, f.width)
+                _put(b, f, compute(f.algo, data))
         return bytes(b)
 
 
@@ -779,9 +782,14 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                 if done:
                     break
                 for algo, (w, _) in CHECKSUMS.items():
-                    if done or not free(off, w):
+                    words = algo == "sum16w_le"
+                    # a word sum can have one constant byte: the values captured may never reach it
+                    mixed = words and off % 2 == 0 and off + w <= length                         and {fields[off].kind, fields[off + 1].kind} == {"unknown", "const"}
+                    if done or not (free(off, w) or mixed):
                         continue
                     spans = tuple((a, off) for a in range(3, off - 1)) if inner else ((0, off), (1, off), (2, off), (off + w, length))
+                    if words and not inner and off % 2 == 0 and off + w < length:
+                        spans += ((0, length),)   # the whole frame, skipping the checksum itself
                     for end in ("le", "be") if w == 2 else ("le",):
                         if inner and len({_get(d, off, w, end) for d in datas}) < 3:
                             continue
@@ -790,7 +798,11 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                                 continue
                             if inner and has_values and algo in linear1 and sum(fields[i].kind != "const" for i in range(a, b)) < 2:
                                 continue
-                            if all(compute(algo, d[a:b]) == _get(d, off, w, end) for d in datas):
+                            # a word sum with a single other non-zero word is just a copy of it
+                            if words and any(sum(any(covered(d, (a, b), off, w)[i:i + 2]) for i in range(0, b - a, 2)) < 2
+                                             for d in datas):
+                                continue
+                            if all(compute(algo, covered(d, (a, b), off, w)) == _get(d, off, w, end) for d in datas):
                                 claim(Field(off, "checksum", w, end, algo=algo, covers=(a, b), frames=frames))
                                 done = True
                                 break

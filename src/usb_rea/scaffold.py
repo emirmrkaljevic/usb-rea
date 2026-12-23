@@ -74,7 +74,8 @@ def encode(spec, values, seq=0, prev=(), session=()):
         if f["kind"] == "checksum":
             a, z = f["covers"]
             src = b if f.get("source") is None else prev[f["source"]]
-            _put(b, f["offset"], f["width"], f["endian"], compute(f["algo"], src[a:z]))
+            part = src[a:z] if f.get("source") is not None else covered(src, f["covers"], f["offset"], f["width"])
+            _put(b, f["offset"], f["width"], f["endian"], compute(f["algo"], part))
     return bytes(b)
 
 
@@ -319,7 +320,7 @@ def parse(spec, data, sent=b""):
             out[f["name"]] = raw
         elif kind == "checksum":
             a, z = f["covers"]
-            good = raw == compute(f["algo"], data[a:z])
+            good = raw == compute(f["algo"], covered(data, f["covers"], off, f["width"]))
             out["checksum_ok"] = out.get("checksum_ok", True) and good
             out["ok"] &= good
     return out

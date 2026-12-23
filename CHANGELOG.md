@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Checksums: recognise a 16-bit little-endian word sum (`sum16w_le`), including one stored in the
+  middle of the frame it covers, in `report`, generated drivers and Wireshark dissectors. Reported by
+  [@storagebits](https://github.com/storagebits/sayo-rea) from a SayoDevice O3C capture.
 - Case study: Asetek 690LC / EVGA CLC (`2433:b200`), written from liquidctl (`asetek.py`).
   USBXpress zero-length vendor control OUT handshake and transaction prefix, bulk OUT/IN fan,
   pump and LED commands, and 32-byte status replies with non-adjacent split-decimal liquid

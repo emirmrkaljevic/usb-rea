@@ -25,6 +25,7 @@ _LUA_CHECKSUMS = {
     "crc16_modbus": "crc(d, 16, 0x8005, 0xFFFF, true, true, 0x0000)",
     "crc16_usb": "crc(d, 16, 0x8005, 0xFFFF, true, true, 0xFFFF)",
     "crc16_kermit": "crc(d, 16, 0x1021, 0x0000, true, true, 0x0000)",
+    "sum16w_le": "sumwords(d)",
 }
 
 _HELPERS = r'''
@@ -45,6 +46,11 @@ local function reflect(v, w)
 end
 
 local function sum(d) local s = 0 for _, b in ipairs(d) do s = s + b end return s end
+local function sumwords(d)
+    local s = 0
+    for i, b in ipairs(d) do s = s + (i % 2 == 1 and b or b * 256) end
+    return s % 65536
+end
 local function xorall(d) local x = 0 for _, b in ipairs(d) do x = bxor(x, b) end return x end
 
 local function crc(d, w, poly, init, refin, refout, xorout)
@@ -169,6 +175,8 @@ local function pf(f) fields[#fields + 1] = f; return f end
                     role["table"][f.other] = "not 0"
             if f.kind == "checksum":
                 role.update(algo=f.algo, a=f.covers[0], z=f.covers[1])
+                if f.source is None and f.covers[0] <= f.offset < f.covers[1]:
+                    role["own"] = True
             roles.append(role)
         consts = [(f.offset, f.const) for f in c.fields if f.kind in ("const", "command")]
         # the fixed bits beside a bitfield, byte by byte: (offset, mask, value)
@@ -207,6 +215,8 @@ local function pf(f) fields[#fields + 1] = f; return f end
                     parts.append(f"{k} = {r[k]}")
             if "table" in r:
                 parts.append("table = { " + ", ".join(f"[{b}] = {v!r}" for b, v in sorted(r["table"].items())) + " }")
+            if r.get("own"):
+                parts.append("own = true")
             if "algo" in r:
                 parts.append(f'check = function(d) return {_LUA_CHECKSUMS[r["algo"]]} end')
             rs.append("            { " + ", ".join(parts) + " },\n")
@@ -292,7 +302,11 @@ function P.dissector(tvb, pinfo, tree)
                     local m = role.table[v]
                     add(t, role.f, s); vals[#vals + 1] = m and (type(m) == "string" and m or fmt(m)) or string.format("0x%02x?", v)
                 elseif role.kind == "checksum" then
-                    local want = role.check(bytes_of(r(role.a, role.z - role.a)))
+                    local d = bytes_of(r(role.a, role.z - role.a))
+                    if role.own then  -- the checksum's own bytes count as 0
+                        for i = role.off - role.a + 1, role.off - role.a + role.w do d[i] = 0 end
+                    end
+                    local want = role.check(d)
                     local item = add(t, role.f, s)
                     ok = (ok ~= false) and (v == want)
                     if v == want then item:append_text(" [correct]")
