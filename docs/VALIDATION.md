@@ -1,6 +1,9 @@
 # Validation
 
-usb-rea is validated without anyone's hardware in four ways. All of them run in CI (`pytest`).
+CI needs no hardware: every suite in the table runs in `pytest` on synthetic data, protocols documented by
+other open-source projects, or captures. Real hardware is covered through captures taken from physical devices,
+such as an ASUS TUF Gaming LC III LCD under its Windows vendor app
+([case study](case-studies/real-capture-two-bugs.md)). The tests never send anything to a physical device.
 
 | Suite | What it proves | File |
 |---|---|---|
@@ -32,6 +35,7 @@ usb-rea is validated without anyone's hardware in four ways. All of them run in 
 | HeadsetControl ROCCAT Elo 7.1 Air (1e7d:3a37) | 64-byte HID reports, 75 ms apart: inactive time as `u16be` seconds (`minutes * 60`), lights as four reports in a row (the fixed first one kept out of the background polls) with value `* 255` in the colour bytes and a 75 ms wait before each later report; driver byte-identical to HeadsetControl for every inactive time from 0 to 60 and both light states, with the same pauses; [case study](case-studies/roccat-elo-7.1-air.md) | `tests/test_case_elo71_air.py` |
 | OpenRazer, Razer Viper Mini DPI (1532:008a) | 90-byte HID feature reports over SET_REPORT (`21 09 00 03`): class `04` id `05`, transaction id `ff`, DPI X and Y as `u16be`, `xor8` of bytes 2-87 at byte 88 as in `razer_chroma_misc_set_dpi_xy()` / `razer_calculate_crc()`; driver sends byte-identical reports for unseen DPI pairs. With X = Y (the vendor app default) the xor never changes and the report says the constant byte 88 may be a checksum | `tests/test_case_razer_dpi.py` |
 | ASUS TUF Gaming LC III LCD (0b05:1c7b) | real USBPcap capture: brightness on EP 0x01 (byte 4 = percent), 320x320 JPEG stream on EP 0x03 with `08 nn 00 80` / `08 ii 00 00`, ack `08 81` on EP 0x84, VID:PID from USBPcap stage-3 GET_DESCRIPTOR; [case study](case-studies/asus-tuf-lc3.md) | `tests/test_user_capture_lc3.py` |
+| SayoDevice O3C (8089:0009) | brightness and speed writes from a real unit ([sayo-rea](https://github.com/storagebits/sayo-rea), MIT): 16-bit word-sum checksum stored mid-frame, driver checked on values never captured | `tests/test_case_sayo_o3c.py` |
 | CRC catalogue | CRC8/CRC16 variants match the standard `123456789` check values | `tests/test_checksums.py` |
 | Wireshark dissector | generated Lua plugin labels every command in tshark 4.4, values match, checksums verify, a corrupted checksum is flagged; Lua checksum helpers match the Python ones | `tests/test_dissector.py` |
 | Real captures | parser handles public usbmon/USBPcap captures (downloaded on demand) | `tests/test_public_pcaps.py` |
@@ -61,4 +65,6 @@ It prints `gadget e2e OK` and the temp directory with the capture and report, an
 
 ## Not yet covered
 * Emulated USB gadget in CI (see above, needs a runner kernel with `dummy_hcd`).
-* Real hardware. Captures + action labels from users are very welcome (open an issue).
+* Generated drivers run against a mocked device in CI, not against physical hardware.
+* More real devices. Captures with action labels are very welcome in
+  [Discussions](https://github.com/emirmrkaljevic/usb-rea/discussions/1).

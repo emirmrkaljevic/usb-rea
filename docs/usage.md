@@ -53,6 +53,28 @@ usb-rea lookup "ID 1e71:170e"   # lsusb form
 ```
 An unknown ID stays `unknown`. `--json` prints the same as JSON; the MCP tool is `lookup_device`.
 
+## Safety and permissions
+
+Capturing only listens. `replay` and a generated driver write to the device, so:
+
+- Capture first and read the report before you send anything.
+- Send only packets you understand. A wrong byte or an unknown command id can change saved settings or write to flash.
+- `Device()` replays the captured handshake as soon as it is created. Check the Handshake section of the report first, or pass `handshake=False`.
+- Do not replay firmware update or "save to flash" traffic to see what it does.
+
+A generated driver needs write access to the USB device. Instead of running it as root, add a udev rule with your own IDs from `lsusb` (here `1234:abcd`):
+
+```
+# /etc/udev/rules.d/70-usb-rea-device.rules
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="1234", ATTR{idProduct}=="abcd", TAG+="uaccess"
+```
+
+```bash
+sudo udevadm control --reload-rules && sudo udevadm trigger
+```
+
+Then replug the device. `uaccess` gives the logged-in user access; on a system without systemd-logind use `MODE="0660", GROUP="plugdev"` instead.
+
 ## Real device workflow (Linux)
 
 On Arch Linux, install with `pipx install usb-rea` and `pacman -S wireshark-cli` so `dumpcap` is on your PATH. Details are in the [FAQ](faq.md).
