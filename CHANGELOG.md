@@ -1,6 +1,11 @@
 # Changelog
 
 ## Unreleased
+- Background: a repeated run of channel writes whose byte counts up by one (Gigabyte RGB Fusion 2.0
+  reset, `cc 20 00` ... `cc 27 00`) is no longer taken for a poll with a sequence number.
+- Case study: Gigabyte RGB Fusion 2.0 (`048d:5702`, `048d:8297`), written from liquidctl
+  (`rgb_fusion2.py`). 64-byte HID feature reports, channel address and bit mask, BGR color bytes,
+  the `cc 28 ff` apply report and the 9-report reset.
 
 ## v0.7.27 (2026-12-23)
 16-bit word-sum checksums, non-adjacent split-decimal readings, zero-length vendor control OUT in handshakes, a fix for long descriptor hex passed to `usb-rea hid`, the Asetek 690LC case study, and docs updates (safety and udev notes, validation, FAQ, press, TensorBlock badge).

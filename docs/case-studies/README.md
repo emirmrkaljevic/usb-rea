@@ -24,6 +24,14 @@ and `+12V`/`+5V`/`+3.3V` rails). Two fixes came out of it: preferring exact read
 earlier correlated linear fits in `name_readings()`, and preserving multi-packet steps for
 single-sample fixed commands.
 
+## [Gigabyte RGB Fusion 2.0 (048d:5702, 048d:8297)](rgb-fusion2.md)
+
+Packets were written from liquidctl's `rgb_fusion2.py` driver. usb-rea recovered the `cc 60` /
+`GET_REPORT` initialization handshake, the 2-report fixed color and pulse transactions (channel as
+`0x20 + ch - 1` and `1 << (ch - 1)`, color as blue, green, red, then the `cc 28 ff` apply report),
+and the 9-report reset. One fix came out of it: a repeated run of channel writes whose byte counts
+up (`cc 20 00` ... `cc 27 00`) is no longer taken for a background poll with a sequence number.
+
 ## [Corsair HX1200i HID PSU (1b1c:1c08)](corsair-hid-psu.md)
 
 Packets were written from liquidctl's `corsair_hid_psu.py` and `pmbus.py` drivers. usb-rea
