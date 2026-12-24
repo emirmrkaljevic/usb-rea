@@ -156,7 +156,28 @@ def _command_step(ts: list[Transfer], outs: list[Transfer], acts: list[Action]) 
         if a is None or any(a is b for b in mine):
             return False
         mine.append(a)
-    if len({a.name for a in mine}) != 1 or len(mine) != sum(a.name == mine[0].name for a in acts):
+    if len({a.name for a in mine}) != 1:
+        # a commit, apply or mode packet shared by several commands (X-39 PRO: commit and leave
+        # around every write): keep it when every action sends it once, at the same step, and the
+        # packet before it is the same every time
+        if len(mine) != len(acts):
+            return False
+        places, prevs = set(), set()
+        for a, t in zip(mine, ts):
+            sent = [o for o in outs if a.start <= o.ts <= a.end]
+            i = next(i for i, o in enumerate(sent) if o is t)
+            if len(sent) < 2 or i == 0:
+                return False
+            places.add(len(sent) - i)
+            prevs.add((sent[i - 1].key(), sent[i - 1].data))
+        # the packet right before it follows within a short, steady delay, as a commit follows a write
+        gaps = []
+        for a, t in zip(mine, ts):
+            sent = [o for o in outs if a.start <= o.ts <= a.end]
+            i = next(i for i, o in enumerate(sent) if o is t)
+            gaps.append(t.ts - sent[i - 1].ts)
+        return len(places) == 1 and max(gaps) <= 0.25 and max(gaps) - min(gaps) <= 0.05
+    if len(mine) != sum(a.name == mine[0].name for a in acts):
         return False
     places = set()
     for a, t in zip(mine, ts):

@@ -496,7 +496,15 @@ def infer(actions: list[Action], vid: int | None = None, pid: int | None = None,
     # ...unless it is a save/apply trailer or a begin-transaction prefix: every copy comes
     # straight after (or before) another packet of its action, within the same short delay.
     # A keep-alive lands anywhere.
-    bg -= _trailers(actions, bg) | _leaders(actions, bg)
+    fixed = bg - _trailers(actions, bg) - _leaders(actions, bg)
+    # a commit followed by another fixed packet (X-39 PRO: commit, then leave configuration mode)
+    # is still a trailer: rescue chains from the end of the action inwards
+    while True:
+        more = _trailers(actions, fixed)
+        if not more:
+            break
+        fixed -= more
+    bg = fixed
 
     groups: dict[str, list[tuple[Action, list[Transfer]]]] = defaultdict(list)
     unmatched = []
@@ -558,7 +566,46 @@ def infer(actions: list[Action], vid: int | None = None, pid: int | None = None,
         commands.append(head)
 
     mark_command_ids(commands)
+    for c in commands:
+        note = register_write_note(c)
+        if note:
+            c.notes.append(note)
     return Protocol(vid, pid, commands, unmatched)
+
+
+def register_write_note(c: Command) -> str | None:
+    """Register-block writes: an opcode, a register address, a length and that many payload bytes.
+
+    Two layouts seen on budget mice:
+    * Redragon / E-YOOSO X-39 PRO short writes, 16-byte feature report
+      `02 f3 <addr lo> <addr hi> <len> 00 00 00 <payload>` (payload starts at byte 8)
+    * Redragon M693-RGB WriteEEPROM, 17-byte feature report
+      `08 07 00 <addr hi> <addr lo> <len> <payload...>` with a trailing checksum
+    Returns a note naming the address, length and payload bytes, or None.
+    """
+    ds = [bytes.fromhex(h.replace(" ", "")) for _, h, _ in c.samples]
+    if len(ds) < 1 or len({len(d) for d in ds}) != 1:
+        return None
+    d0 = ds[0]
+    if len(d0) == 16 and all(d[:2] == b"\x02\xf3" and d[5:8] == bytes(3) and 1 <= d[4] <= 8
+                             and not any(d[8 + d[4]:]) for d in ds):
+        addrs = sorted({d[2] | d[3] << 8 for d in ds})
+        lens = sorted({d[4] for d in ds})
+        where, addr_at, len_at, pay_at, order = "X-39 PRO layout", "2-3", 4, 8, "little-endian"
+    elif len(d0) == 17 and all(d[:3] == b"\x08\x07\x00" and 1 <= d[5] <= 10
+                               and not any(d[6 + d[5]:16]) for d in ds):
+        addrs = sorted({d[3] << 8 | d[4] for d in ds})
+        lens = sorted({d[5] for d in ds})
+        where, addr_at, len_at, pay_at, order = "M693-RGB layout", "3-4", 5, 6, "big-endian"
+    else:
+        return None
+    addr = f"0x{addrs[0]:04x}" if len(addrs) == 1 else "0x" + ", 0x".join(f"{a:04x}" for a in addrs)
+    ln = str(lens[0]) if len(lens) == 1 else "/".join(map(str, lens))
+    span = f"byte {pay_at}" if max(lens) == 1 else f"bytes {pay_at}-{pay_at + max(lens) - 1}"
+    tail = ("; the address changes between samples, so a byte of it that follows a label value "
+            "selects the register, not the value" if len(addrs) > 1 else "")
+    return (f"register-block write ({where}): {order} address at bytes {addr_at} = {addr}, "
+            f"length at byte {len_at} = {ln}, payload at {span}{tail}")
 
 
 MIN_WAIT = 0.05   # a shorter pause is just how fast the app writes (a few USB polling intervals)
@@ -775,6 +822,11 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
         for off in range(length):
             if off in copies:
                 continue
+            # a byte that is the bitwise complement of another varying byte (Attack Shark X11
+            # polling rate `06 09 01 <rate> <~rate>`) only fits a sum by accident
+            if any(j != off and len(set(cols[j])) > 1 and all(x ^ y == 0xFF for x, y in zip(cols[off], cols[j]))
+                   for j in range(length)):
+                continue
             done = False
             # Try standard whole-packet spans first, then an inner payload starting after a longer
             # outer header (e.g. HID + vendor/HCI framing) when >= 3 distinct checksums are seen.
@@ -785,6 +837,10 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                     words = algo == "sum16w_le"
                     # a word sum can have one constant byte: the values captured may never reach it
                     mixed = words and off % 2 == 0 and off + w <= length                         and {fields[off].kind, fields[off + 1].kind} == {"unknown", "const"}
+                    # a big-endian sum whose high byte stayed constant in a short capture
+                    # (Attack Shark X11: active DPI stage 1..6 moves only the low checksum byte)
+                    mixed = mixed or (algo == "sum16" and off + w <= length and fields[off].kind == "const" and fields[off].const != 0
+                                      and fields[off + 1].kind in ("unknown", "lookup", "value"))
                     if done or not (free(off, w) or mixed):
                         continue
                     spans = tuple((a, off) for a in range(3, off - 1)) if inner else ((0, off), (1, off), (2, off), (off + w, length))

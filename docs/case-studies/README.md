@@ -4,6 +4,25 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [Attack Shark X11 (1d57:fa55, 1d57:fa60)](attack-shark-x11.md)
+
+Packets were written from attackshark-x11-linux's protocol notes. usb-rea recovered the polling
+rate with its complement byte, the active DPI stage with its 16-bit big-endian sum checksum,
+lighting colour and brightness, and grouped the stage colour and button remap writes.
+
+## [Redragon M693-RGB (25a7:fa7b, 25a7:fa7c)](redragon-m693.md)
+
+Packets were written from redragon-mouse-linux's PROTOCOL.md. usb-rea recovered register writes to
+configuration memory: polling rate divisor, 0-based active DPI stage, the 5-packet DPI table,
+lighting and button slots whose address follows the slot number.
+
+## [Redragon / E-YOOSO X-39 PRO (36b7:fd13)](redragon-x39-pro.md)
+
+Packets were written from x39ctl's protocol notes. usb-rea recovered register-block writes
+(`02 f3 <addr le> <len>`, payload at byte 8), the DPI stage address following the stage number,
+0-based active stage, inverted LED brightness, and the commit and leave packets shared by the
+commands.
+
 ## [NZXT Kraken X42 / X52 / X62 / X72 (1e71:170e)](nzxt-kraken-x2.md)
 
 Packets were written from liquidctl's `kraken2.py` (`Kraken2`) driver. usb-rea recovered the
