@@ -1,6 +1,16 @@
 # Changelog
 
 ## Unreleased
+- Replies: match exact word-mode readings (e.g. `pump_mode` quiet/balanced/performance) before
+  fallback nonzero-bias linear numeric fits, so a correlated sensor such as `pump_rpm` does not
+  steal a mode byte.
+- Labels: accept `#RRGGBB` hex color tokens in action labels (`color #ff0000`, `led 1 #00ff88`).
+- Background: `Action.name` now uses `split_values()` so fixed steps of multi-value commands
+  (such as the trailing `52 01` commit packet of a `pulse` RGB transaction) are recognized by
+  `_command_step()` and not dropped as periodic background polls.
+- Case study: Corsair Hydro H100i/H115i/H150i Pro (`1b1c:0c15`, `0c13`, `0c12`), written from
+  liquidctl (`asetek_pro.py`). USBXpress handshake, five bulk status polls, per-channel fan duty,
+  duplicated-RGB fixed color and 3-packet pulse color.
 - Background: a repeated run of channel writes whose byte counts up by one (Gigabyte RGB Fusion 2.0
   reset, `cc 20 00` ... `cc 27 00`) is no longer taken for a poll with a sequence number.
 - Case study: Gigabyte RGB Fusion 2.0 (`048d:5702`, `048d:8297`), written from liquidctl

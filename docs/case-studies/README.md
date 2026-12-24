@@ -4,6 +4,16 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [Corsair Hydro H100i / H115i / H150i Pro (1b1c:0c15, 0c13, 0c12)](corsair-hydro-pro.md)
+
+Packets were written from liquidctl's `asetek_pro.py` (`HydroPro`) driver. usb-rea recovered the
+USBXpress control handshake and `0xaa` firmware query, per-channel fan duty, 2-packet fixed color
+with duplicated RGB bytes, 3-packet pulse color, and all five bulk status polls (split-decimal
+`liquid_temp`, `u16be` `fan1_rpm`/`fan2_rpm`/`pump_rpm`, and the 3-state `pump_mode` enum).
+Three fixes came out of it: matching word modes before fallback linear numeric fits, using
+`split_values()` for `Action.name` so fixed steps of multi-value commands are not dropped as
+background polls, and accepting `#RRGGBB` hex colors in action labels.
+
 ## [Asetek 690LC / EVGA CLC (2433:b200)](asetek-690lc.md)
 
 Packets were written from liquidctl's `asetek.py` (`Modern690Lc`) driver. usb-rea recovered the
