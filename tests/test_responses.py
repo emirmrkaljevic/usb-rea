@@ -937,3 +937,39 @@ def test_non_adjacent_split_decimal_reading(tmp_path):
     parsed = mod.parse(mod.POLL_1_REPLY, bytes(rep))
     assert parsed["liquid_temp"] == 33.8
     assert parsed["ambient_temp"] == 29.5
+
+def test_word_mode_beats_correlated_linear_fit(tmp_path):
+    """A discrete word mode (0=quiet, 1=balanced, 2=performance) must not be stolen by a correlated
+    numeric sensor (e.g. pump_rpm) via an approximate nonzero-bias linear fit."""
+    import struct
+    from usb_rea.synth import UsbmonWriter
+
+    desc = struct.pack("<BBHBBBBHHHBBBB", 18, 1, 0x0200, 0, 0, 0, 64, 0x1B1C, 0x0C15, 0x0100, 1, 2, 3, 1)
+    w = UsbmonWriter()
+    w.control_in(0.0, b"\x80\x06\x00\x01\x00\x00\x12\x00", desc)
+    marks = []
+    t = 1.0
+    pnames = ["quiet", "balanced", "performance"]
+    for pm, pr in [(1, 2160), (0, 1140), (2, 2850), (1, 2180), (2, 2910)]:
+        w.out(t, 0x01, b"\x33", 3)
+        w.in_(t + 0.003, 0x81, bytes([0x33, 0x12, 0x34, pm]), 3)
+        w.out(t + 0.015, 0x01, b"\x31", 3)
+        w.in_(t + 0.018, 0x81, bytes([0x31, 0x12, 0x34, pr >> 8, pr & 0xFF]), 3)
+        marks.append({"label": f"seen pump_mode {pnames[pm]}", "start": t + 0.025, "end": t + 0.025})
+        marks.append({"label": f"seen pump_rpm {pr}", "start": t + 0.030, "end": t + 0.030})
+        t += 0.6
+
+    cap = tmp_path / "mode_vs_rpm.pcap"
+    w.save(cap)
+    (tmp_path / "mode_vs_rpm.pcap.actions.json").write_text(json.dumps(marks))
+
+    proto = analyze(cap)
+    by_name = {f.name: (r, f) for r in proto.responses for f in r.fields if f.name}
+    assert set(by_name) == {"pump_mode", "pump_rpm"}
+    r_mode, f_mode = by_name["pump_mode"]
+    assert r_mode.query_payload == "33"
+    assert f_mode.offset == 3
+    assert f_mode.table == {0: "quiet", 1: "balanced", 2: "performance"}
+    r_rpm, f_rpm = by_name["pump_rpm"]
+    assert r_rpm.query_payload == "31"
+    assert (f_rpm.offset, f_rpm.width, f_rpm.endian) == (3, 2, "be")

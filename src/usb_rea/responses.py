@@ -566,17 +566,18 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                 and len({o["value"] for o in obs} - words) > 2:
             blanks[name] = [o for o in obs if isinstance(o["value"], str)]
             by_name[name] = [o for o in obs if not isinstance(o["value"], str)]
-    # Two passes for numeric observations: exact zero-bias / split-decimal / LINEAR11 matches first,
-    # then arbitrary linear fits / clamped / level / curve fallbacks. Otherwise an earlier correlated
-    # sensor (e.g. +12V) can steal a byte via a nonzero-bias line before the sensor that actually owns
-    # that reply (+3.3V as exact u16be / 1000) is checked.
+    # Match in order of specificity: on/off flags, then exact numeric readings (zero-bias /
+    # split-decimal / LINEAR11), then exact word modes (1-to-1 bijection), and only last arbitrary
+    # linear / clamped / level / curve fallbacks. Otherwise a correlated sensor (e.g. pump_rpm
+    # rising from quiet -> balanced -> performance) can steal a mode byte via a nonzero-bias line
+    # before the mode that actually owns that reply is checked.
     ordered = sorted(by_name.items(), key=order)
     done_num: set[str] = set()
     passes = (
         [(n, o, False) for n, o in ordered if order((n, o)) == 0]
         + [(n, o, True) for n, o in ordered if order((n, o)) == 1]
-        + [(n, o, False) for n, o in ordered if order((n, o)) == 1]
         + [(n, o, False) for n, o in ordered if order((n, o)) == 2]
+        + [(n, o, False) for n, o in ordered if order((n, o)) == 1]
     )
     for name, obs, exact_pass in passes:
         if name in done_num:
