@@ -161,11 +161,23 @@ def main(argv=None) -> int:
                   f"{'OUT' if t.is_out else 'IN '} {(t.setup.hex() + ' | ') if t.setup else ''}{t.data.hex(' ')}")
         return 0
 
-    from .pipeline import analyze, sha256
+    from .pipeline import analyze, default_markers, sha256
     labels = None
     if getattr(a, "labels", None):
         from .actions import read_labels
         labels = read_labels(a.labels)
+    if a.cmd in ("infer", "report") and not labels and not a.markers \
+            and not default_markers(a.capture).exists():
+        # no markers and no labels: structural overview instead of an error about the missing file
+        from .blind import blind, render_blind
+        d = blind(a.capture, a.device)
+        text = json.dumps(d, indent=1, default=str) if a.cmd == "infer" else render_blind(d, a.capture)
+        if a.out:
+            Path(a.out).write_text(text)
+            print(f"wrote {a.out}")
+        else:
+            print(text)
+        return 0
     proto = analyze(a.capture, a.markers, a.device, labels)
     if a.cmd == "infer":
         text = json.dumps(proto.to_dict(), indent=1, default=str)

@@ -34,7 +34,7 @@ It is aimed at gadgets with a vendor-specific or HID command protocol: coolers, 
 
 ## What does it not handle?
 
-- **Unlabelled traffic.** It needs to know which action produced which packets: timestamped markers or `--labels`.
+- **Unlabelled traffic.** Naming commands needs to know which action produced which packets: timestamped markers or `--labels`. Without either, `usb-rea report` and `usb-rea infer` give a blind overview instead: host-to-device messages grouped by channel and first bytes, constant and varying bytes, candidate rolling counters and checksums, and repeated periodic polls. These are hypotheses, and nothing is named after a setting.
 - **Encryption and challenge-response.** A captured handshake can be replayed and session tokens copied from replies, but a cipher or a computed response cannot be recovered from a capture.
 - **Complex state machines and error recovery.** Handshakes and some state-gated commands are inferred; retries and error paths the capture never showed are not.
 - **Firmware and hardware revisions.** A protocol is inferred from the unit you captured. Another firmware version or revision with the same USB ID may differ.
