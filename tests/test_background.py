@@ -181,3 +181,30 @@ def test_padded_hid_poll_with_shared_counter_and_mid_checksum(tmp_path):
     bg = find_background(read_transfers(cap))
     assert sorted(b["data"][9] for b in bg) == [0x04, 0x22]
     assert all(b["mask"] == [11, 13] and b["count"] == 10 for b in bg)
+
+
+def test_repeated_channel_burst_is_not_a_counter_poll(tmp_path):
+    # Gigabyte RGB Fusion 2.0 reset: cc 20 00, cc 21 00, ... cc 27 00 (one per LED channel), the same
+    # run every time. Byte 1 counts up by one inside a run, which looks like a poll's sequence number.
+    w = UsbmonWriter()
+    desc = bytearray(device_descriptor())
+    desc[8:12] = struct.pack("<HH", 0x048D, 0x5702)
+    w.control_in(0.0, b"\x80\x06\x00\x01\x00\x00\x12\x00", bytes(desc))
+    setup = bytes([0x21, 0x09, 0xCC, 0x03, 0x00, 0x00]) + struct.pack("<H", 64)
+    marks, t = [], 1.0
+    for k, level in enumerate((10, 20, 30, 40, 50, 60)):
+        if k % 2 == 0:
+            marks.append({"start": t, "end": t + 0.5, "label": f"brightness {level}"})
+            w.control_out(t + 0.05, setup, bytes([0xCC, 0x30, level]).ljust(64, b"\0"))
+        else:
+            marks.append({"start": t, "end": t + 0.5, "label": "reset"})
+            for c in range(8):
+                w.control_out(t + 0.05 + 0.01 * c, setup, bytes([0xCC, 0x20 + c, 0]).ljust(64, b"\0"))
+        t += 1.3
+    cap = tmp_path / "burst.pcap"
+    w.save(cap)
+    (tmp_path / "burst.pcap.actions.json").write_text(json.dumps(marks))
+    p = analyze(cap)
+    assert p.background == []
+    reset = {c.name: c for c in p.commands}["reset"]
+    assert len(reset.steps) == 7

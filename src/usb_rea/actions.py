@@ -167,6 +167,19 @@ def _command_step(ts: list[Transfer], outs: list[Transfer], acts: list[Action]) 
     return len(places) == 1
 
 
+def _repeated_burst(ts: list[Transfer], acts: list[Action], mask) -> bool:
+    """The copies are a fixed run of messages one command sends every time, not a counter poll: two
+    or more actions of one name each hold the same run of two or more values of the varying byte, in
+    the same order (Gigabyte RGB Fusion 2.0 reset: cc 20 00, cc 21 00, ... cc 27 00 for its eight LED
+    channels). A poll's counter keeps counting up from one action to the next, so its runs differ."""
+    runs: dict[str, list[tuple[int, ...]]] = {}
+    for a in acts:
+        run = tuple(t.data[i] for t in ts if a.start <= t.ts <= a.end for i in sorted(mask)[:1])
+        if len(run) >= 2:
+            runs.setdefault(a.name, []).append(run)
+    return any(len(v) >= 2 and len(set(v)) < len(v) for v in runs.values())
+
+
 def find_background(transfers: list[Transfer], min_count: int = 4, marks: list[dict] | None = None) -> list[dict]:
     """Host->device messages the vendor app sends on its own (status polls, keep-alives).
 
@@ -221,7 +234,7 @@ def find_background(transfers: list[Transfer], min_count: int = 4, marks: list[d
         cyc = {id(t) for h, rp in rhythms.items() if rp and abs(rp - p) <= 0.1 * p for t in groups[h]}
         cyc |= {id(t) for _, _, _, ots, op in ccands if ots is not ts and abs(op - p) <= 0.1 * p for t in ots}
         period = _periodic(ts, outs, cyc)
-        if period is None or (acts and _command_step(ts, outs, acts)):
+        if period is None or (acts and (_command_step(ts, outs, acts) or _repeated_burst(ts, acts, mask))):
             continue
         claimed |= {id(t) for t in ts}
         found.append({"key": key, "data": tpl, "mask": list(mask), "count": len(ts),
