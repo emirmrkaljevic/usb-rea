@@ -4,6 +4,14 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [NZXT Kraken X42 / X52 / X62 / X72 (1e71:170e)](nzxt-kraken-x2.md)
+
+Packets were written from liquidctl's `kraken2.py` (`Kraken2`) driver. usb-rea recovered the
+unsolicited 500 ms HID IN status report stream (split-decimal `liquid_temp`, `u16be` `fan_rpm`
+and `pump_rpm`), instantaneous fan and pump duty commands, fixed lighting across sync/logo/ring
+preserving the mixed GRB logo (bytes 5-7) and 8x RGB ring (bytes 8-31) layout, 2-packet `fading`
+with `#RRGGBB` hex labels, `spectrum_wave` speed, and `off`.
+
 ## [Corsair Hydro H100i / H115i / H150i Pro (1b1c:0c15, 0c13, 0c12)](corsair-hydro-pro.md)
 
 Packets were written from liquidctl's `asetek_pro.py` (`HydroPro`) driver. usb-rea recovered the

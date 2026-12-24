@@ -98,6 +98,8 @@ KNOWN: dict[tuple[int, int], dict] = {}
 _dev(0x1E71, 0x170E, "NZXT Kraken X (X42, X52, X62 or X72)", [
     _liq("kraken2.py", "fan/pump duty, lighting, status"),
     _rgb("NZXTKrakenController/NZXTKrakenControllerDetect.cpp"),
+    _p("usb-rea case study", DOCS + "case-studies/nzxt-kraken-x2.md",
+       "unsolicited status reports, fan/pump duty, GRB logo + 8x RGB ring, 2-packet fading"),
     _p("usb-rea validation", DOCS + "VALIDATION.md", "fan duty command recovered byte for byte")])
 _dev(0x1E71, 0x1715, "NZXT Kraken M22", [_liq("kraken2.py"), _rgb("NZXTKrakenController/NZXTKrakenControllerDetect.cpp")])
 

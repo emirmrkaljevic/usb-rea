@@ -1,6 +1,9 @@
 # Changelog
 
 ## Unreleased
+- Case study: NZXT Kraken X42/X52/X62/X72 (`1e71:170e`), written from liquidctl (`kraken2.py`).
+  Unsolicited 500 ms HID IN status reports, instantaneous fan/pump duty, mixed GRB logo + 8x RGB
+  ring lighting, 2-packet `fading` with `#RRGGBB` labels, and `spectrum_wave` speed.
 - Replies: match exact word-mode readings (e.g. `pump_mode` quiet/balanced/performance) before
   fallback nonzero-bias linear numeric fits, so a correlated sensor such as `pump_rpm` does not
   steal a mode byte.
