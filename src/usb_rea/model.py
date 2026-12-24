@@ -55,7 +55,7 @@ class Action:
 
     @property
     def name(self) -> str:
-        return split_label(self.label)[0]
+        return split_values(self.label)[0]
 
     @property
     def value(self) -> float | None:

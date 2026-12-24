@@ -208,3 +208,21 @@ def test_repeated_channel_burst_is_not_a_counter_poll(tmp_path):
     assert p.background == []
     reset = {c.name: c for c in p.commands}["reset"]
     assert len(reset.steps) == 7
+
+def test_multivalue_command_fixed_step_not_background():
+    """A fixed commit packet at the end of a multi-value command (e.g. 'pulse 255 0 0') must not be
+    dropped as a background poll when the user clicks at a steady pace."""
+    from usb_rea.actions import find_background
+    from usb_rea.model import Transfer
+
+    transfers, marks = [], []
+    t, f = 1.0, 1
+    for r, g, b in [(255, 0, 0), (0, 255, 0), (0, 0, 255), (100, 200, 50)]:
+        marks.append({"label": f"pulse {r} {g} {b}", "start": t, "end": t + 0.3})
+        transfers.append(Transfer(f, t + 0.005, 1, 1, 0x01, 3, None, bytes([0x56, 0x01, r, g, b]))); f += 1
+        transfers.append(Transfer(f, t + 0.023, 1, 1, 0x01, 3, None, bytes([0x53, 0x37]))); f += 1
+        transfers.append(Transfer(f, t + 0.041, 1, 1, 0x01, 3, None, bytes([0x52, 0x01]))); f += 1
+        t += 0.36
+
+    bg = find_background(transfers, marks=marks)
+    assert [b["payload"] for b in bg] == []
