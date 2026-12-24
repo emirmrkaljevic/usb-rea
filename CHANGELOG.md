@@ -6,6 +6,7 @@
 - Case study: Gigabyte RGB Fusion 2.0 (`048d:5702`, `048d:8297`), written from liquidctl
   (`rgb_fusion2.py`). 64-byte HID feature reports, channel address and bit mask, BGR color bytes,
   the `cc 28 ff` apply report and the 9-report reset.
+- Case study: SayoDevice O3C (`8089:0009`), the real capture behind the `sum16w_le` checksum.
 
 ## v0.7.27 (2026-12-23)
 16-bit word-sum checksums, non-adjacent split-decimal readings, zero-length vendor control OUT in handshakes, a fix for long descriptor hex passed to `usb-rea hid`, the Asetek 690LC case study, and docs updates (safety and udev notes, validation, FAQ, press, TensorBlock badge).

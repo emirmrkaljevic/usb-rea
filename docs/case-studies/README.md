@@ -32,6 +32,14 @@ Packets were written from liquidctl's `rgb_fusion2.py` driver. usb-rea recovered
 and the 9-report reset. One fix came out of it: a repeated run of channel writes whose byte counts
 up (`cc 20 00` ... `cc 27 00`) is no longer taken for a background poll with a sequence number.
 
+## [SayoDevice O3C (8089:0009)](sayodevice-o3c.md)
+
+Eight brightness and speed writes from a real unit, shared by @storagebits (sayo-rea, recorded from
+the WebHID configurator). usb-rea recovered brightness at byte 15 and speed at byte 14 of the
+1024-byte frames, and the `u16le` checksum at bytes 2-3 as the sum of the 16-bit little-endian
+words of the whole frame except the checksum itself. That capture is what added `sum16w_le`
+checksums, including one stored in the middle of the frame it covers.
+
 ## [Corsair HX1200i HID PSU (1b1c:1c08)](corsair-hid-psu.md)
 
 Packets were written from liquidctl's `corsair_hid_psu.py` and `pmbus.py` drivers. usb-rea
