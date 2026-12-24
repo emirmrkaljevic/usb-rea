@@ -1,6 +1,33 @@
 # Changelog
 
 ## Unreleased
+
+## v0.7.28 (2026-12-24)
+Budget gaming mouse case studies and register-block write notes, blind analysis for captures without markers or labels, 15 lookup IDs, and the NZXT Kraken X2, Corsair Hydro Pro, Gigabyte RGB Fusion 2.0 and SayoDevice O3C case studies.
+- Blind analysis: `usb-rea report` and `usb-rea infer` without a markers sidecar and without
+  `--labels` give a structural overview instead of an error: host-to-device messages grouped by
+  channel and first bytes, constant and varying bytes, candidate rolling counters and checksums,
+  and repeated periodic polls, all labelled as hypotheses. An explicit missing `--markers` file
+  still fails.
+- Case study: Redragon / E-YOOSO X-39 PRO (`36b7:fd13`), written from x39ctl (`protocol.md`).
+  Register-block writes `02 f3 <addr le> <len>` with the payload at byte 8, DPI stage address
+  following the stage number, 0-based active stage, inverted LED brightness.
+- Case study: Redragon M693-RGB (`25a7:fa7b`, `25a7:fa7c`), written from redragon-mouse-linux
+  (`PROTOCOL.md`). 17-byte WriteEEPROM frames, polling rate divisor, 0-based active DPI stage,
+  5-packet DPI table write, lighting, button slots whose address follows the slot number.
+- Case study: Attack Shark X11 (`1d57:fa55`, `1d57:fa60`), written from attackshark-x11-linux
+  (`docs/PROTOCOL.md`). Polling rate with its complement byte, active DPI stage with a 16-bit
+  big-endian sum checksum, lighting colour and brightness.
+- Inference: note register-block writes (address, length, payload) on the command.
+- Background: a fixed step sent once per action, at the same position from the end, by several
+  commands (such as the X-39 PRO commit and leave packets) is kept instead of being dropped as a
+  periodic poll, and a trailer that follows such a step is recovered too.
+- Checksums: a byte that is the bitwise complement of another varying byte is not taken for a
+  checksum, and a 16-bit big-endian sum checksum whose high byte is constant and nonzero is
+  recognised.
+- Lookup: add Attack Shark X6/X11/X11 SE, Ajazz AJ159/AJ159P and Redragon M693-RGB / X-39 PRO IDs
+  (15 IDs, 346 in total).
+
 - Case study: NZXT Kraken X42/X52/X62/X72 (`1e71:170e`), written from liquidctl (`kraken2.py`).
   Unsolicited 500 ms HID IN status reports, instantaneous fan/pump duty, mixed GRB logo + 8x RGB
   ring lighting, 2-packet `fading` with `#RRGGBB` labels, and `spectrum_wave` speed.
