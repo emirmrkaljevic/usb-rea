@@ -609,6 +609,59 @@ _dev(0x33C3, 0x7788, "Jungle Leopard HD 9.16\" panel", [
        "CDC serial protocol; info reply has no status field; not a full driver")],
      limits="the same ID is used by the JL Chill Arc 360 (480x960); this entry is the 9.16\" unit, which reports 1920x462 in its info reply")
 
+# budget gaming mice: protocol notes in each project's repository
+X39CTL = "https://github.com/DeoMatiz/x39ctl"
+SHARKX11 = "https://github.com/MiguelSanzBr/attackshark-x11-linux"
+ATKSOFT = "https://github.com/grivia0/ATKsoft"
+MOUSEHUB = "https://github.com/N1xUser/attack-shark-ajazz-mouse-hub"
+M693 = "https://github.com/rajchauhan28/redragon-mouse-linux"
+
+_dev(0x36B7, 0xFD13, "Redragon / E-YOOSO X-39 PRO", [
+    _p("x39ctl", X39CTL + "/blob/main/docs/protocol.md",
+       "DPI, lighting, button maps, macros; register-block writes 02 f3 <addr le> <len> with the payload at byte 8, "
+       "enter/leave configuration mode 02 f5 and commit packets 02 f1 02 <mask>"),
+    _p("usb-rea case study", DOCS + "case-studies/redragon-x39-pro.md",
+       "ground truth: register-block writes, DPI stage address following the stage number, inverted LED brightness, "
+       "commit and leave packets shared by several commands")],
+     limits="writing an active stage index above 4 or a wrong button map entry can make the mouse stop responding "
+            "or disable a button until it is restored (see x39ctl's safety note)")
+
+X11 = [_p("attackshark-x11-linux", SHARKX11 + "/blob/main/docs/PROTOCOL.md",
+          "DPI stages, polling rate, lighting, buttons, battery; HID feature reports with a 16-bit big-endian sum"),
+       _p("ATKsoft", ATKSOFT, "Linux driver and software for Attack Shark X6 and X11"),
+       _p("usb-rea case study", DOCS + "case-studies/attack-shark-x11.md",
+          "ground truth: polling rate with its complement byte, active DPI stage, lighting colour and brightness, "
+          "16-bit big-endian sum checksums")]
+_dev(0x1D57, 0xFA60, "Attack Shark X11 (2.4 GHz receiver, shared with X6, X1, X11 Pro and X11 SE)", X11 + [
+    _p("OpenMouse HUB", MOUSEHUB, "supported models and their USB IDs")],
+     limits="the receiver is shared by several Attack Shark models; the model comes from byte 1 of input report 0x03")
+_dev(0x1D57, 0xFA55, "Attack Shark X11 (USB cable)", X11)
+_dev(0x1D57, 0xFA61, "Attack Shark X6 (USB cable)", [
+    _p("ATKsoft", ATKSOFT, "Linux driver and software for Attack Shark X6 and X11"),
+    _p("OpenMouse HUB", MOUSEHUB, "supported models and their USB IDs")])
+_dev(0x1D57, 0x2055, "Attack Shark X6 (USB cable, second ID)", [
+    _p("OpenMouse HUB", MOUSEHUB, "supported models and their USB IDs")])
+_dev(0x1D57, 0x2125, "Attack Shark X11 SE (USB cable)", [
+    _p("OpenMouse HUB", MOUSEHUB, "supported models and their USB IDs")])
+
+M693P = [_p("redragon-mouse-linux", M693 + "/blob/master/PROTOCOL.md",
+            "DPI, polling rate, lighting, button map, macros, battery; 17-byte feature reports "
+            "08 07 00 <addr be> <len> <data> with a checksum that makes the frame sum to 0x55"),
+         _p("usb-rea case study", DOCS + "case-studies/redragon-m693.md",
+            "ground truth: register writes to configuration memory, polling rate divisor, 0-based active DPI stage, "
+            "button slot address following the slot number")]
+_dev(0x25A7, 0xFA7B, "Redragon M693-RGB (USB cable)", M693P)
+_dev(0x25A7, 0xFA7C, "Redragon M693-RGB (2.4 GHz receiver)", M693P)
+
+AJ159 = [_p("OpenMouse HUB", MOUSEHUB, "supported models and their USB IDs")]
+_dev(0x248A, 0x5C2E, "Ajazz AJ159 / AJ159P (USB cable)", AJ159)
+_dev(0x248A, 0x5D2E, "Ajazz AJ159 / AJ159P (USB cable)", AJ159)
+_dev(0x248A, 0x5E2E, "Ajazz AJ159 / AJ159P (USB cable)", AJ159)
+_dev(0x248A, 0x5B2E, "Ajazz AJ159 / AJ159P (USB cable)", AJ159)
+_dev(0x248A, 0x5C2F, "Ajazz AJ159 / AJ159P (2.4 GHz receiver)", AJ159)
+_dev(0x249A, 0x5C2F, "Ajazz AJ159 / AJ159P (2.4 GHz receiver)", AJ159)
+_dev(0x248A, 0x5B2F, "Ajazz AJ159 / AJ159P (2.4 GHz receiver)", AJ159)
+
 NOTE = "A matching USB ID alone does not prove your unit speaks the same protocol; check the project's notes."
 
 USB_IDS_PATHS = ("/usr/share/hwdata/usb.ids", "/usr/share/misc/usb.ids", "/usr/share/usb.ids",
