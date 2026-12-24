@@ -80,9 +80,18 @@ def split_label(label: str) -> tuple[str, float | None]:
 
 
 def split_values(label: str) -> tuple[str, list[float]]:
-    """'color 255, 24, 0' -> ('color', [255, 24, 0]); falls back to split_label for one/zero values."""
+    """'color 255, 24, 0' or 'color #ff1800' -> ('color', [255, 24, 0]); falls back to split_label."""
     import re
-    toks = [t for t in re.split(r"[\s,=:;/]+", label.strip()) if t]
+    toks = []
+    for t in re.split(r"[\s,=:;/]+", label.strip()):
+        if not t:
+            continue
+        hx = re.fullmatch(r"#([0-9a-fA-F]{6})", t)
+        if hx and toks:
+            h = hx.group(1)
+            toks.extend(str(int(h[i:i + 2], 16)) for i in (0, 2, 4))
+        else:
+            toks.append(t)
     name, nums = [], []
     for t in toks:
         m = re.fullmatch(r"(-?\d+(?:\.\d+)?)%?", t)

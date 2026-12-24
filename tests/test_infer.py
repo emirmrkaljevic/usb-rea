@@ -329,3 +329,14 @@ def test_vendor_control_out_begin_transaction_prefix_is_kept():
         assert c.xfer_type == 2 and c.length == 0 and c.setup == flush
         assert len(c.steps) == 1
         assert c.steps[0].endpoint == 0x02 and c.steps[0].fields[1].kind == "value"
+
+def test_split_values_hex_color():
+    from usb_rea.model import split_values
+
+    assert split_values("color #ff0000") == ("color", [255.0, 0.0, 0.0])
+    assert split_values("color=#123456") == ("color", [18.0, 52.0, 86.0])
+    assert split_values("led 1 #00ff88") == ("led", [1.0, 0.0, 255.0, 136.0])
+    assert split_values("led 1 color #00ff88") == ("led color", [1.0, 0.0, 255.0, 136.0])
+    assert split_values("gradient #ff0000 #0000ff") == ("gradient", [255.0, 0.0, 0.0, 0.0, 0.0, 255.0])
+    assert split_values("profile #1") == ("profile #1", [])
+    assert split_values("#ff0000") == ("#ff0000", [])
