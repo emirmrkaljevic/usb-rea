@@ -128,3 +128,21 @@ def test_device_to_host_groups_and_in_only_capture(tmp_path):
     md = render_blind(d, str(cap))
     assert "## Device-to-host message groups" in md
     assert "prefix `55 04`" in md
+
+
+def test_commit_and_leave_burst_not_flagged_as_periodic_polls(tmp_path):
+    """A chain of fixed enter/commit/leave packets attached to a varying write burst is not a poll."""
+    w = UsbmonWriter()
+    t = 1_760_000_000.0
+    enter = b"\x02\xf5\x00" + bytes(13)
+    commit = b"\x02\xf1\x02\x10" + bytes(12)
+    leave = b"\x02\xf5\x01" + bytes(13)
+    for i in range(6):
+        write = bytes([0x02, 0xF3, 0x46, 0x00, 0x01, 0, 0, 0, i + 1]) + bytes(7)
+        for k, pkt in enumerate((enter, write, commit, leave)):
+            w.out(t + 0.06 * k, 0x01, pkt)
+        t += 1.0
+    cap = tmp_path / "burst.pcap"
+    w.save(cap)
+    d = blind(str(cap))
+    assert d["periodic_polls"] == []

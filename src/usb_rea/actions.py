@@ -77,14 +77,23 @@ def _periodic(ts: list[Transfer], outs: list[Transfer], cycle: set | None = None
     """Median period if `ts` is sent at a steady rhythm and mostly on its own, else None.
     `cycle` holds the ids of other polls sent at the same rhythm: an app that asks several
     questions in a row each cycle (connected?, charging?, battery level) sends them close together,
-    and those do not count as company."""
+    and those do not count as company. A chain of same-rhythm packets attached to a non-periodic
+    write (enter -> write -> commit -> leave) shares a burst with that write and is not alone."""
     period = _rhythm(ts)
     if period is None:
         return None
     window = 0.1 * period
     mine = {id(t) for t in ts} | (cycle or set())
-    others = [t.ts for t in outs if id(t) not in mine]
-    alone = sum(not any(abs(o - t.ts) <= window for o in others) for t in ts)
+    # partition outs into bursts separated by > window; a copy is alone iff its burst has no outsiders
+    burst_has_other: dict[int, bool] = {}
+    start = 0
+    for i in range(len(outs)):
+        if i + 1 == len(outs) or outs[i + 1].ts - outs[i].ts > window:
+            dirty = any(id(outs[k]) not in mine for k in range(start, i + 1))
+            for k in range(start, i + 1):
+                burst_has_other[id(outs[k])] = dirty
+            start = i + 1
+    alone = sum(not burst_has_other.get(id(t), False) for t in ts)
     return period if alone >= 0.5 * len(ts) else None
 
 
