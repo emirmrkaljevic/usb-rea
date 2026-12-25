@@ -176,7 +176,10 @@ _dev(0x1B1C, 0x0C10, "Corsair Commander Pro", CPRO)
 _dev(0x1B1C, 0x0C0B, "Corsair Lighting Node Pro", LN)
 _dev(0x1B1C, 0x0C1A, "Corsair Lighting Node Core", LN)
 _dev(0x1B1C, 0x1D00, "Corsair Obsidian 1000D", LN)
-_dev(0x1B1C, 0x0C1C, "Corsair Commander Core", [_liq("commander_core.py")],
+_dev(0x1B1C, 0x0C1C, "Corsair Commander Core", [
+     _liq("commander_core.py"),
+     _p("usb-rea case study", DOCS + "case-studies/corsair-commander-core.md",
+        "wake/firmware handshake, 3-packet open/write/close duty/mode transactions and u16le RPM polls")],
      limits="liquidctl marks this match as broken")
 _dev(0x1B1C, 0x0C2A, "Corsair Commander Core XT", [_liq("commander_core.py")],
      limits="liquidctl marks this match as broken")

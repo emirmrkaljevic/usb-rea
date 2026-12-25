@@ -51,6 +51,13 @@ non-adjacent split-decimal `liquid_temp = byte 10 + byte 14 / 10`). Two fixes ca
 non-adjacent split-decimal decoding in replies/reports/drivers, and keeping zero-length vendor
 control OUT transfers in handshakes and command transactions.
 
+## [Corsair Commander Core (1b1c:0c1c)](corsair-commander-core.md)
+
+Packets were written from liquidctl's `commander_core.py` (`CommanderCore`) driver. usb-rea
+recovered the wake and firmware handshake, 3-packet open/write/close HID transactions for
+hardware speed mode and per-channel `u16le` pump/fan fixed duties, the `sleep` command, and
+periodic `u16le` RPM polls (`pump_rpm`, `fan1_rpm`, `fan2_rpm`).
+
 ## [Corsair Commander Pro (1b1c:0c10)](corsair-commander-pro.md)
 
 Packets were written from liquidctl's `commander_pro.py` driver. usb-rea recovered the 4-step
