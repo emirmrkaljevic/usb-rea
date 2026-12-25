@@ -8,7 +8,7 @@ import pytest
 
 from usb_rea.blind import blind, render_blind
 from usb_rea.cli import main
-from usb_rea.synth import capture_from_messages
+from usb_rea.synth import UsbmonWriter, capture_from_messages
 
 DATA = Path(__file__).parent / "data" / "asus-tuf-lc3-lcd.pcap.gz"
 
@@ -101,3 +101,30 @@ def test_mcp_report_and_diff_actions_without_labels(tmp_path):
     parsed = json.loads(diff_text)
     assert parsed["mode"] == "blind"
     assert any(g["prefix"] == "aa 01" for g in parsed["groups"])
+
+
+def test_device_to_host_groups_and_in_only_capture(tmp_path):
+    # Passive sensor capture with only device->host IN reports (counter + sum8 checksum)
+    import struct
+
+    w = UsbmonWriter(bus=1, dev=5)
+    desc = struct.pack("<BBHBBBBHHHBBBB", 18, 1, 0x0200, 0, 0, 0, 64, 0x2345, 0x6789, 0x0100, 1, 2, 0, 1)
+    w.control_in(0.0, b"\x80\x06\x00\x01\x00\x00\x12\x00", desc)
+    for i, val in enumerate((25, 28, 31, 35, 40)):
+        body = bytes([0x55, 0x04, val, i])
+        w.in_(0.5 * (i + 1), 0x01, body + bytes([sum(body) & 0xFF]), xtype=1)
+    cap = tmp_path / "sensor.pcap"
+    w.save(cap)
+
+    d = blind(str(cap))
+    assert (d["vid"], d["pid"], d["device"]) == (0x2345, 0x6789, 5)
+    assert d["host_to_device_messages"] == 0 and d["device_to_host_messages"] == 6
+    assert len(d["device_groups"]) == 1
+    ig = d["device_groups"][0]
+    assert ig["prefix"] == "55 04" and ig["varying"] == [2, 3, 4]
+    assert [c["offset"] for c in ig["counters"]] == [3]
+    assert any(c["offset"] == 4 and c["algo"] == "sum8" for c in ig["checksums"])
+
+    md = render_blind(d, str(cap))
+    assert "## Device-to-host message groups" in md
+    assert "prefix `55 04`" in md

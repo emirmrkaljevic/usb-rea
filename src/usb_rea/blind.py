@@ -19,6 +19,20 @@ PREFIX = 2          # messages on one channel that share this many first bytes f
 MAX_GROUPS = 40
 
 
+def _std_descriptor_ids(ts: list[Transfer]) -> set[int]:
+    """Transfer ids of standard USB GET_DESCRIPTOR IN completions (enumeration noise)."""
+    pending: dict[int, bool] = {}
+    out: set[int] = set()
+    for t in ts:
+        if t.xfer_type != 2 or not t.is_in:
+            continue
+        if t.setup:
+            pending[t.device] = (t.setup[0] & 0x60) == 0 and t.setup[1] == 6
+        elif t.data and pending.pop(t.device, False):
+            out.add(id(t))
+    return out
+
+
 def _channel(t: Transfer) -> tuple:
     return (t.endpoint, t.xfer_type, t.setup[:4] if t.setup else None)
 
@@ -84,23 +98,9 @@ def _checksums(datas: list[bytes], skip: set[int]) -> list[dict]:
     return out
 
 
-def blind(capture: str, device: int | None = None) -> dict:
-    ts = read_transfers(capture)
-    ids = find_ids(ts)
-    if device is None:
-        counts: dict[int, int] = {}
-        for t in ts:
-            if t.is_out and t.data and t.device != 0:
-                counts[t.device] = counts.get(t.device, 0) + 1
-        device = max(counts, key=counts.get) if counts else None
-    ts = [t for t in ts if device is None or t.device == device]
-    vid, pid = ids.get(device, (None, None))
-    outs = sorted((t for t in ts if t.is_out and (t.data or t.is_vendor_control_out)), key=lambda t: t.ts)
-    polls = find_background(ts)
-    poll_ids = set().union(*(b["ids"] for b in polls)) if polls else set()
-
+def _group_messages(msgs: list[Transfer], poll_ids: set[int] | frozenset[int] = frozenset()) -> list[dict]:
     groups: dict[tuple, list[Transfer]] = defaultdict(list)
-    for t in outs:
+    for t in msgs:
         groups[(_channel(t), t.data[:PREFIX])].append(t)
 
     result = []
@@ -131,6 +131,33 @@ def blind(capture: str, device: int | None = None) -> dict:
             "frames": [t.frame for t in g[:5]],
             "examples": [d.hex(" ") for d in list(dict.fromkeys(t.data for t in g))[:3]],
         })
+    return result
+
+
+def blind(capture: str, device: int | None = None) -> dict:
+    ts = read_transfers(capture)
+    ids = find_ids(ts)
+    desc_ids = _std_descriptor_ids(ts)
+    if device is None:
+        counts: dict[int, int] = {}
+        for t in ts:
+            if t.is_out and t.data and t.device != 0:
+                counts[t.device] = counts.get(t.device, 0) + 1
+        if not counts:
+            for t in ts:
+                if t.is_in and t.data and t.device != 0 and id(t) not in desc_ids:
+                    counts[t.device] = counts.get(t.device, 0) + 1
+        device = max(counts, key=counts.get) if counts else None
+    ts = [t for t in ts if device is None or t.device == device]
+    vid, pid = ids.get(device, (None, None))
+    outs = sorted((t for t in ts if t.is_out and (t.data or t.is_vendor_control_out)), key=lambda t: t.ts)
+    ins_all = [t for t in ts if t.is_in and t.data]
+    ins = sorted((t for t in ins_all if id(t) not in desc_ids), key=lambda t: t.ts)
+    polls = find_background(ts)
+    poll_ids = set().union(*(b["ids"] for b in polls)) if polls else set()
+
+    out_groups = _group_messages(outs, poll_ids)
+    in_groups = _group_messages(ins)
     return {
         "mode": "blind",
         "note": "No action markers or labels were given, so this is a structural overview only. "
@@ -139,9 +166,11 @@ def blind(capture: str, device: int | None = None) -> dict:
         "pid": pid,
         "device": device,
         "host_to_device_messages": len(outs),
-        "device_to_host_messages": sum(1 for t in ts if t.is_in and t.data),
-        "groups": result[:MAX_GROUPS],
-        "groups_total": len(result),
+        "device_to_host_messages": len(ins_all),
+        "groups": out_groups[:MAX_GROUPS],
+        "groups_total": len(out_groups),
+        "device_groups": in_groups[:MAX_GROUPS],
+        "device_groups_total": len(in_groups),
         "periodic_polls": [{"channel": _chan_text((b["key"][1], b["key"][2],
                                                     bytes.fromhex(b["key"][3]) if b["key"][3] else None)),
                             "payload": pattern(b["data"], b["mask"]), "count": b["count"],
@@ -204,30 +233,37 @@ def render_blind(d: dict, capture: str = "") -> str:
               "## Message groups", "",
               "Grouped by channel and first bytes. To name these groups, capture again with markers "
               "(`usb-rea mark`) or pass `--labels`.", ""]
-    for i, g in enumerate(d["groups"], 1):
-        lens = ", ".join(f"{k} bytes x{v}" for k, v in g["lengths"].items())
-        lines += [f"### Group {i}: prefix `{g['prefix'] or '(no data)'}` on {g['channel']}", "",
-                  f"- Messages: {g['count']} ({g['distinct']} distinct); length: {lens}",
-                  f"- First frames: {', '.join(map(str, g['frames']))}"]
-        if g["constant"]:
-            lines.append("- Constant bytes: " + _constant_text(g["constant"]))
-        if g["varying"]:
-            lines.append(f"- Varying bytes: {_ranges(g['varying'])}")
-        for c in g["counters"]:
-            lines.append(f"- Candidate rolling counter: byte {c['offset']} changes by {c['step']:+d} "
-                         "on most consecutive messages")
-        for c in g["checksums"]:
-            at = f"byte {c['offset']}" if c["width"] == 1 else \
-                f"bytes {c['offset']}-{c['offset'] + 1} ({c['endian']})"
-            lines.append(f"- Candidate checksum: {at} = {c['algo']} over bytes "
-                         f"{c['covers'][0]}-{c['covers'][1] - 1}")
-        if g["periodic_poll_copies"]:
-            lines.append(f"- {g['periodic_poll_copies']} of these are part of a repeated periodic poll")
-        for ex in g["examples"]:
-            lines.append(f"- Example: `{_short(ex)}`")
-        lines.append("")
-    if d["groups_total"] > len(d["groups"]):
-        lines += [f"{d['groups_total'] - len(d['groups'])} smaller groups not shown.", ""]
+    def _add_groups(groups: list[dict], total: int) -> None:
+        for i, g in enumerate(groups, 1):
+            lens = ", ".join(f"{k} bytes x{v}" for k, v in g["lengths"].items())
+            lines.extend([f"### Group {i}: prefix `{g['prefix'] or '(no data)'}` on {g['channel']}", "",
+                          f"- Messages: {g['count']} ({g['distinct']} distinct); length: {lens}",
+                          f"- First frames: {', '.join(map(str, g['frames']))}"])
+            if g["constant"]:
+                lines.append("- Constant bytes: " + _constant_text(g["constant"]))
+            if g["varying"]:
+                lines.append(f"- Varying bytes: {_ranges(g['varying'])}")
+            for c in g["counters"]:
+                lines.append(f"- Candidate rolling counter: byte {c['offset']} changes by {c['step']:+d} "
+                             "on most consecutive messages")
+            for c in g["checksums"]:
+                at = f"byte {c['offset']}" if c["width"] == 1 else \
+                    f"bytes {c['offset']}-{c['offset'] + 1} ({c['endian']})"
+                lines.append(f"- Candidate checksum: {at} = {c['algo']} over bytes "
+                             f"{c['covers'][0]}-{c['covers'][1] - 1}")
+            if g["periodic_poll_copies"]:
+                lines.append(f"- {g['periodic_poll_copies']} of these are part of a repeated periodic poll")
+            for ex in g["examples"]:
+                lines.append(f"- Example: `{_short(ex)}`")
+            lines.append("")
+        if total > len(groups):
+            lines.extend([f"{total - len(groups)} smaller groups not shown.", ""])
+
+    _add_groups(d["groups"], d["groups_total"])
+    if d.get("device_groups"):
+        lines += ["## Device-to-host message groups", "",
+                  "Replies and unsolicited status reports grouped by channel and first bytes.", ""]
+        _add_groups(d["device_groups"], d.get("device_groups_total", len(d["device_groups"])))
     if d["periodic_polls"]:
         lines += ["## Repeated periodic polls", "",
                   "| Channel | Payload | Count | Every | First frames |", "|---|---|---|---|---|"]
