@@ -33,6 +33,7 @@ CHECKSUMS = {
     "xor8": (1, _xor),
     "neg_sum8": (1, lambda b: (-sum(b)) & 0xFF),
     "inv_sum8": (1, lambda b: (~sum(b)) & 0xFF),
+    "sub55_sum8": (1, lambda b: (0x55 - sum(b)) & 0xFF),
     "crc8": (1, lambda b: _crc(b, 8, 0x07, 0x00, False, False, 0x00)),
     "crc8_maxim": (1, lambda b: _crc(b, 8, 0x31, 0x00, True, True, 0x00)),
     "sum16": (2, lambda b: sum(b) & 0xFFFF),

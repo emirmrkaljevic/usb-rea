@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Checksums: add `sub55_sum8` (`(0x55 - sum(data)) & 0xff`, used by Compx / Redragon M693-RGB frames and records), including generated drivers and Wireshark Lua dissectors.
 
 ## v0.7.28 (2026-12-24)
 Budget gaming mouse case studies and register-block write notes, blind analysis for captures without markers or labels, 15 lookup IDs, and the NZXT Kraken X2, Corsair Hydro Pro, Gigabyte RGB Fusion 2.0 and SayoDevice O3C case studies.

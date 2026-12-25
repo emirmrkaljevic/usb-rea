@@ -147,13 +147,15 @@ def test_lighting_group_and_button_addresses(tmp_path):
     assert (f[4].const, f[5].const) == (0xA0, 0x07)
     assert f[6].kind == "value" and f[6].index == 3           # mode
     assert [(f[7 + i].kind, f[7 + i].index) for i in range(3)] == [("value", i) for i in range(3)]
-    # the group's own checksum (byte 12) and the frame checksum (byte 16) follow the values
+    # the lighting group checksum (byte 12) is sub55_sum8 over bytes 6..12, so unseen values match in full
+    assert f[12].kind == "checksum" and f[12].algo == "sub55_sum8" and f[12].covers == (6, 12)
     for rgb, mode in (((1, 2, 3), 2), ((9, 99, 199), 1)):    # never captured
-        got, want = c.encode(*rgb, mode), lighting(rgb, mode)
-        assert got[:12] == want[:12] and got[13:16] == want[13:16]
+        assert c.encode(*rgb, mode) == lighting(rgb, mode)
     b = cs["button"]
     fb = {x.offset: x for x in b.fields}
     # the slot number moves the big-endian address: slot 1 -> 0x60, 4 bytes per slot
     assert fb[4].kind == "value" and fb[4].index == 0 and (fb[4].scale, fb[4].bias) == (4.0, 92.0)
+    assert fb[9].kind == "checksum" and fb[9].algo == "sub55_sum8" and fb[9].covers == (6, 9)
+    assert fb[16].kind == "checksum" and fb[16].algo == "sub55_sum8" and fb[16].covers == (0, 16)
     note = next(n for n in b.notes if n.startswith("register-block write"))
     assert "big-endian address at bytes 3-4 = 0x0060, 0x0064, 0x0068, 0x006c, 0x0070, 0x0074" in note

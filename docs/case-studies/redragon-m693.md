@@ -38,19 +38,19 @@ followed by the stage count.
 - `dpi <stage> <dpi>`: one command with 5 packets, writing `0x0c`, `0x16`, `0x20`, `0x2a` and the
   stage count at `0x02`. The sensor register bytes are left unexplained, because they come from a
   lookup table.
-- `lighting #<rrggbb> <mode>`: mode at byte 6, R, G, B at bytes 7-9.
-- `button <slot> <type> <p1>`: the slot moves the address byte 4 (`4 * slot + 92`), and type and
-  p1 are at bytes 6 and 7.
+- `lighting #<rrggbb> <mode>`: mode at byte 6, R, G, B at bytes 7-9, and the group checksum at
+  byte 12 as `sub55_sum8(bytes[6:12])`; generated packets for unseen colors and modes match in full.
+- `button <slot> <type> <p1>`: the slot moves the address byte 4 (`4 * slot + 92`), type and p1
+  are at bytes 6 and 7, the group checksum at byte 9 is `sub55_sum8(bytes[6:9])`, and the frame
+  checksum at byte 16 is `sub55_sum8(bytes[0:16])`.
 - The writes get the note `register-block write (M693-RGB layout): big-endian address at bytes
   3-4 = ..., length at byte 5 = ..., payload at bytes 6-...`.
 
 ## Limits
 
-- The checksum `(0x55 - sum) & 0xff` is not one of the checksum algorithms usb-rea knows. For the
-  polling rate and active stage the stored complement is recovered as a lookup or a fitted value,
-  but for lighting the group checksum at byte 12 and for buttons the group checksum at byte 9 stay
-  unexplained, so a generated packet for new lighting values can carry the wrong group checksum.
-- The button remap bytes that depend on the slot stay partly unexplained.
+- The DPI table's sensor register bytes come from a sensor lookup table and stay unexplained,
+  though each 4-byte stage record's `sub55_sum8` checksum is recognised.
+- The button remap `p2` byte stays unexplained where it depends on the action.
 
 ## Run it yourself
 

@@ -818,7 +818,7 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
     copies = {i for i in range(length) if len(set(cols[i])) > 1 and cols.count(cols[i]) > 1}
     has_values = any(len({v[j] for v in vals if j < len(v)}) > 1 for j in range(arity))
     if len(set(datas)) >= 2:
-        linear1 = {"sum8", "xor8", "neg_sum8", "inv_sum8"}
+        linear1 = {"sum8", "xor8", "neg_sum8", "inv_sum8", "sub55_sum8"}
         for off in range(length):
             if off in copies:
                 continue

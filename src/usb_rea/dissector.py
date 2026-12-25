@@ -17,6 +17,7 @@ _LUA_CHECKSUMS = {
     "xor8": "xorall(d)",
     "neg_sum8": "(256 - sum(d) % 256) % 256",
     "inv_sum8": "255 - sum(d) % 256",
+    "sub55_sum8": "(85 - sum(d) % 256) % 256",
     "sum16": "sum(d) % 65536",
     "crc8": "crc(d, 8, 0x07, 0x00, false, false, 0x00)",
     "crc8_maxim": "crc(d, 8, 0x31, 0x00, true, true, 0x00)",
