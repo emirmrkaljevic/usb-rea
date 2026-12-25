@@ -226,3 +226,35 @@ def test_multivalue_command_fixed_step_not_background():
 
     bg = find_background(transfers, marks=marks)
     assert [b["payload"] for b in bg] == []
+
+def test_poll_reused_inside_read_modify_write_command():
+    """A status poll that is also sent inside read-modify-write commands (e.g. ASUS Ryujin
+    0xec 0x9a before 0xec 0x1a) must still be recovered from its outside-action copies, without
+    breaking the other polls in the same status cycle or stripping the in-action copy."""
+    from usb_rea.actions import find_background
+    from usb_rea.model import Transfer
+
+    transfers, marks = [], []
+    t, f = 1.0, 1
+
+    def pad(b):
+        return bytes(b).ljust(65, b"\x00")
+
+    for k, val in enumerate([30, 50, 70, 90, 100]):
+        # periodic 2-query status sweep outside actions
+        transfers.append(Transfer(f, t, 1, 1, 0x02, 1, None, pad([0xEC, 0x9A]))); f += 1
+        transfers.append(Transfer(f, t + 0.02, 1, 1, 0x02, 1, None, pad([0xEC, 0x99]))); f += 1
+        t += 0.9
+        # read-modify-write action reuses 0xec 0x9a right before writing 0xec 0x1a
+        start = t
+        transfers.append(Transfer(f, t + 0.05, 1, 1, 0x02, 1, None, pad([0xEC, 0x9A]))); f += 1
+        transfers.append(Transfer(f, t + 0.07, 1, 1, 0x02, 1, None, pad([0xEC, 0x1A, 0x00, val, 45]))); f += 1
+        marks.append({"label": f"pump {val}", "start": start, "end": t + 0.12})
+        t += 0.9
+
+    bg = find_background(transfers, marks=marks)
+    assert sorted(b["data"][1] for b in bg) == [0x99, 0x9A]
+    by_cmd = {b["data"][1]: b for b in bg}
+    # only the 5 outside-action copies of 0x9a are claimed as background; the 5 inside-action copies stay
+    assert by_cmd[0x9A]["count"] == 5
+    assert by_cmd[0x99]["count"] == 5
