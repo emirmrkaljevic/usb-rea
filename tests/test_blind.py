@@ -1,7 +1,10 @@
 """Blind analysis: report/infer on a capture without markers or labels."""
+import asyncio
 import gzip
 import json
 from pathlib import Path
+
+import pytest
 
 from usb_rea.blind import blind, render_blind
 from usb_rea.cli import main
@@ -79,3 +82,22 @@ def test_real_capture_without_labels(tmp_path, capsys):
     assert "brightness" not in text.lower()
     assert main(["report", str(cap)]) == 0
     assert "blind analysis" in capsys.readouterr().out
+
+
+def test_mcp_report_and_diff_actions_without_labels(tmp_path):
+    pytest.importorskip("mcp")
+    from usb_rea.mcp_server import build
+
+    cap = lamp_like(tmp_path)
+    app = build()
+
+    rep = asyncio.run(app.call_tool("report", {"capture": str(cap)}))
+    rep_text = str(rep)
+    assert "usb-rea blind analysis (no labels)" in rep_text
+    assert "Candidate rolling counter: byte 3" in rep_text
+
+    diff = asyncio.run(app.call_tool("diff_actions", {"capture": str(cap)}))
+    diff_text = diff[0].text if isinstance(diff, list) else diff.content[0].text
+    parsed = json.loads(diff_text)
+    assert parsed["mode"] == "blind"
+    assert any(g["prefix"] == "aa 01" for g in parsed["groups"])

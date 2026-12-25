@@ -116,11 +116,16 @@ def build():
         shows the screen reads its pixels column by column or from another corner); those packets
         are kept out of the commands.
 
-        Read-only analysis: does not write files or talk to hardware. Requires either markers from
-        mark_action or `labels` for a finished capture with pauses between clicks. Prefer report
-        when the human wants a Markdown evidence write-up; prefer scaffold_driver /
+        Read-only analysis: does not write files or talk to hardware. Uses markers from mark_action
+        or `labels` for a finished capture with pauses between clicks; when neither is given and no
+        <capture>.actions.json exists, falls back to blind structural analysis (mode "blind": message
+        groups, constant/varying bytes, candidate counters, checksums and periodic polls). Prefer
+        report when the human wants a Markdown evidence write-up; prefer scaffold_driver /
         wireshark_dissector when they want generated code.
         """
+        if not labels and not markers and not default_markers(capture).exists():
+            from .blind import blind
+            return json.dumps(blind(capture, device), default=str)
         return json.dumps(analyze(capture, markers, device, _labels(labels)).to_dict(), default=str)
 
     @app.tool()
@@ -137,10 +142,15 @@ def build():
         section for messages sent once before the first action (session setup, tokens), and an
         'Observations' section for 'seen' markers (named readings and unmatched observations).
 
-        Read-only: returns Markdown text (does not write a file). Same inputs as diff_actions.
+        Read-only: returns Markdown text (does not write a file). Same inputs as diff_actions;
+        when neither markers nor labels is given and no <capture>.actions.json exists, returns a
+        blind structural overview instead of failing on the missing markers file.
         Use after capture_stop (or on an existing pcap). Choose this over diff_actions when the
         human should read the protocol; choose scaffold_driver when they need a pyusb driver.
         """
+        if not labels and not markers and not default_markers(capture).exists():
+            from .blind import blind, render_blind
+            return render_blind(blind(capture, device), capture)
         return render(analyze(capture, markers, device, _labels(labels)), capture, sha256(capture))
 
     @app.tool()
