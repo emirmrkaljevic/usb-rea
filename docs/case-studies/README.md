@@ -4,6 +4,14 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [ASUS ROG Ryujin II / III (0b05:1988, 1bcb, 1aa2, 1ade, 1ada)](asus-ryujin.md)
+
+Packets were written from liquidctl's `asus_ryujin.py` (`AsusRyujin`) driver. usb-rea recovered
+the firmware query handshake, all four periodic status polls and all ten sensor readings (including
+split-decimal `liquid_temp`, `0..255` scaled `external_fan_duty`, and out-of-order fan 4 RPM)
+even while `ec 9a` is reused inside read-modify-write `pump` and `pump_fan` commands, plus
+`external_fans` duty scaling.
+
 ## [ASUS Aura LED Controller (0b05:19af, 0b05:1939, 0b05:18f3)](asus-aura-led.md)
 
 Packets were written from liquidctl's `aura_led.py` (`AuraLed`) driver. usb-rea recovered the

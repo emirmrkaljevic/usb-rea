@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Case study: ASUS ROG Ryujin II / III (`0b05:1988`, `1bcb`, `1aa2`, `1ade`, `1ada`), written from liquidctl (`asus_ryujin.py`). Firmware handshake, 4 periodic status polls with 10 decoded sensor readings, read-modify-write `pump` / `pump_fan` duty, and `0..255` scaled `external_fans` duty.
+- Background detection: recover periodic status polls that are also reused inside read-modify-write commands by checking outside-action copies when the combined rhythm is disturbed, keeping the in-action copies attached to the command.
 - Case study: ASUS Aura LED Controller (`0b05:19af`, `0b05:1939`, `0b05:18f3`), written from liquidctl (`aura_led.py`). Firmware handshake, 5-packet effect-mode transactions with repeated commit trailer, one-hot channel IDs, and stride-3 per-channel RGB slots.
 - Inference: rescue repeated trailing commit packets anchored to a command packet (such as `end_seq2 -> end_seq1 -> end_seq2` on ASUS Aura LED), and generalize per-channel slot detection to multi-byte records such as per-channel RGB triplets.
 - Background / blind analysis: treat consecutive host->device packets within the poll window as one burst so chains of fixed commit/leave packets attached to a varying write are not flagged as periodic polls.
