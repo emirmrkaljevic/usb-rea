@@ -373,33 +373,36 @@ def _slots(vals, datas, arity, free, frames) -> list[tuple[Field, list[int]]]:
         if any(x is None or not float(x).is_integer() for x in xs) or len(set(xs)) < 2:
             continue
         chans = sorted(set(xs))
-        where = {}
+        where_all = {}
         for c in chans:
             mine = [d for x, d in zip(xs, datas) if x == c]
             rest = [d for x, d in zip(xs, datas) if x != c]
             offs = [o for o in range(n) if o not in used and free(o) and any(d[o] for d in mine)
                     and all(d[o] == 0 for d in rest)]
-            if len(offs) != 1:
+            if not offs:
                 break
-            where[c] = offs[0]
-        if len(where) != len(chans):
+            where_all[c] = offs
+        if len(where_all) != len(chans) or len({len(v) for v in where_all.values()}) != 1:
             continue
-        c0, o0 = chans[0], where[chans[0]]
-        stride = (where[chans[1]] - o0) / (chans[1] - c0)
-        if not stride.is_integer() or stride == 0 or any(where[c] != o0 + stride * (c - c0) for c in chans):
-            continue
-        for k in range(arity):
-            if k == j:
+        width = len(where_all[chans[0]])
+        for r in range(width):
+            where = {c: where_all[c][r] for c in chans}
+            c0, o0 = chans[0], where[chans[0]]
+            stride = (where[chans[1]] - o0) / (chans[1] - c0)
+            if not stride.is_integer() or stride == 0 or any(where[c] != o0 + stride * (c - c0) for c in chans):
                 continue
-            ks = [v[k] if k < len(v) else None for v in vals]
-            if any(x is None for x in ks):
-                continue
-            fit = _fit_linear(ks, [d[where[x]] for x, d in zip(xs, datas)])
-            if fit:
-                out.append((Field(o0, "value", index=k, scale=fit[0], bias=fit[1], select=j, stride=int(stride),
-                                  origin=float(c0), frames=frames), sorted(where.values())))
-                used |= set(where.values())
-                break
+            for k in range(arity):
+                if k == j:
+                    continue
+                ks = [v[k] if k < len(v) else None for v in vals]
+                if any(x is None for x in ks):
+                    continue
+                fit = _fit_linear(ks, [d[where[x]] for x, d in zip(xs, datas)])
+                if fit:
+                    out.append((Field(o0, "value", index=k, scale=fit[0], bias=fit[1], select=j, stride=int(stride),
+                                      origin=float(c0), frames=frames), sorted(where.values())))
+                    used |= set(where.values())
+                    break
     return out
 
 
@@ -626,7 +629,9 @@ def _waits(steps: list[Command], items: list) -> None:
 
 
 def _trailers(actions: list[Action], bg: set) -> set:
-    """Payloads in `bg` that always directly follow a packet of the action that is not in `bg`."""
+    """Payloads in `bg` that always directly follow a non-`bg` packet of the action (or a short
+    chain of `bg` trailers anchored to one, e.g. repeated commit packets like Aura LED's
+    end_seq2 -> end_seq1 -> end_seq2)."""
     out = set()
     for p in bg:
         gaps = []
@@ -635,11 +640,16 @@ def _trailers(actions: list[Action], bg: set) -> set:
             for i, t in enumerate(ms):
                 if (t.key(), t.data) != p:
                     continue
-                prev = ms[i - 1] if i else None
-                if prev is None or (prev.key(), prev.data) in bg:
+                if i == 0:
                     gaps = None
                     break
-                gaps.append(t.ts - prev.ts)
+                j = i - 1
+                while j > 0 and (ms[j].key(), ms[j].data) in bg and ms[j].ts - ms[j - 1].ts <= 0.25:
+                    j -= 1
+                if (ms[j].key(), ms[j].data) in bg:
+                    gaps = None
+                    break
+                gaps.append(t.ts - ms[i - 1].ts)
             if gaps is None:
                 break
         if gaps and len(gaps) >= 3 and max(gaps) <= 0.25 and max(gaps) - min(gaps) <= 0.05:

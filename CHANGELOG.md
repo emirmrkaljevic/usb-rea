@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Inference: rescue repeated trailing commit packets anchored to a command packet (such as `end_seq2 -> end_seq1 -> end_seq2` on ASUS Aura LED), and generalize per-channel slot detection to multi-byte records such as per-channel RGB triplets.
 - Background / blind analysis: treat consecutive host->device packets within the poll window as one burst so chains of fixed commit/leave packets attached to a varying write are not flagged as periodic polls.
 - Background / inference: keep shared leading enter/unlock packets (such as X-39 PRO `02 f5 00`) across bracketed multi-command transactions, and attach `register-block write` notes on later steps of multi-packet commands too.
 - Checksums: add `sub55_sum8` (`(0x55 - sum(data)) & 0xff`, used by Compx / Redragon M693-RGB frames and records), including generated drivers and Wireshark Lua dissectors.
