@@ -496,11 +496,14 @@ def infer(actions: list[Action], vid: int | None = None, pid: int | None = None,
     # ...unless it is a save/apply trailer or a begin-transaction prefix: every copy comes
     # straight after (or before) another packet of its action, within the same short delay.
     # A keep-alive lands anywhere.
-    fixed = bg - _trailers(actions, bg) - _leaders(actions, bg)
+    trailers = _trailers(actions, bg)
+    fixed = bg - trailers - _leaders(actions, bg, bool(trailers))
     # a commit followed by another fixed packet (X-39 PRO: commit, then leave configuration mode)
-    # is still a trailer: rescue chains from the end of the action inwards
+    # is still a trailer: rescue chains from the end of the action inwards (and enter packets at the start)
     while True:
-        more = _trailers(actions, fixed)
+        more_t = _trailers(actions, fixed)
+        trailers |= more_t
+        more = more_t | _leaders(actions, fixed, bool(trailers))
         if not more:
             break
         fixed -= more
@@ -567,9 +570,10 @@ def infer(actions: list[Action], vid: int | None = None, pid: int | None = None,
 
     mark_command_ids(commands)
     for c in commands:
-        note = register_write_note(c)
-        if note:
-            c.notes.append(note)
+        for step in (c, *c.steps):
+            note = register_write_note(step)
+            if note and note not in c.notes:
+                c.notes.append(note)
     return Protocol(vid, pid, commands, unmatched)
 
 
@@ -643,28 +647,30 @@ def _trailers(actions: list[Action], bg: set) -> set:
     return out
 
 
-def _leaders(actions: list[Action], bg: set) -> set:
+def _leaders(actions: list[Action], bg: set, has_trailers: bool = False) -> set:
     """Payloads in `bg` that always directly precede a packet of the action that is not in `bg`
-    (such as a begin-transaction / flush-buffers vendor control request)."""
+    (such as a begin-transaction / flush-buffers vendor control request, or an enter-config packet
+    shared across multiple commands in a bracketed enter/write/leave transaction)."""
     out = set()
     for p in bg:
-        gaps = []
+        gaps, names, vendor = [], set(), True
         for a in actions:
             ms = commands_of(a)
             for i, t in enumerate(ms):
                 if (t.key(), t.data) != p:
                     continue
-                if not t.is_vendor_control_out:
-                    gaps = None
-                    break
+                vendor &= t.is_vendor_control_out
                 nxt = ms[i + 1] if i + 1 < len(ms) else None
                 if nxt is None or (nxt.key(), nxt.data) in bg:
                     gaps = None
                     break
+                names.add(a.name)
                 gaps.append(nxt.ts - t.ts)
             if gaps is None:
                 break
-        if gaps and len(gaps) >= 3 and max(gaps) <= 0.25 and max(gaps) - min(gaps) <= 0.05:
+        if not (gaps and len(gaps) >= 3 and max(gaps) <= 0.25 and max(gaps) - min(gaps) <= 0.05):
+            continue
+        if vendor or (has_trailers and len(names) >= 2):
             out.add(p)
     return out
 

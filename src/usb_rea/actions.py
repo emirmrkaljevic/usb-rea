@@ -162,21 +162,26 @@ def _command_step(ts: list[Transfer], outs: list[Transfer], acts: list[Action]) 
         # packet before it is the same every time
         if len(mine) != len(acts):
             return False
-        places, prevs = set(), set()
+        # trailing step (commit / leave) at the same position from the end, or leading step
+        # (enter / unlock) at the same position from the start, tightly coupled to its neighbour
+        trail_places, trail_gaps = set(), []
+        lead_places, lead_gaps = set(), []
         for a, t in zip(mine, ts):
             sent = [o for o in outs if a.start <= o.ts <= a.end]
-            i = next(i for i, o in enumerate(sent) if o is t)
-            if len(sent) < 2 or i == 0:
+            if len(sent) < 2:
                 return False
-            places.add(len(sent) - i)
-            prevs.add((sent[i - 1].key(), sent[i - 1].data))
-        # the packet right before it follows within a short, steady delay, as a commit follows a write
-        gaps = []
-        for a, t in zip(mine, ts):
-            sent = [o for o in outs if a.start <= o.ts <= a.end]
             i = next(i for i, o in enumerate(sent) if o is t)
-            gaps.append(t.ts - sent[i - 1].ts)
-        return len(places) == 1 and max(gaps) <= 0.25 and max(gaps) - min(gaps) <= 0.05
+            if i > 0:
+                trail_places.add(len(sent) - i)
+                trail_gaps.append(t.ts - sent[i - 1].ts)
+            if i + 1 < len(sent):
+                lead_places.add(i)
+                lead_gaps.append(sent[i + 1].ts - t.ts)
+        trailing = (len(trail_gaps) == len(mine) and len(trail_places) == 1
+                    and max(trail_gaps) <= 0.25 and max(trail_gaps) - min(trail_gaps) <= 0.05)
+        leading = (len(lead_gaps) == len(mine) and len(lead_places) == 1
+                   and max(lead_gaps) <= 0.25 and max(lead_gaps) - min(lead_gaps) <= 0.05)
+        return trailing or leading
     if len(mine) != sum(a.name == mine[0].name for a in acts):
         return False
     places = set()

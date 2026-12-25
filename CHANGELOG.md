@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Background / inference: keep shared leading enter/unlock packets (such as X-39 PRO `02 f5 00`) across bracketed multi-command transactions, and attach `register-block write` notes on later steps of multi-packet commands too.
 - Checksums: add `sub55_sum8` (`(0x55 - sum(data)) & 0xff`, used by Compx / Redragon M693-RGB frames and records), including generated drivers and Wireshark Lua dissectors.
 
 ## v0.7.28 (2026-12-24)

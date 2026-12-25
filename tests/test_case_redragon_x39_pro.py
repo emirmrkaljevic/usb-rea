@@ -106,43 +106,50 @@ def packets(c):
 
 def test_dpi_stage_register_write_and_commits(tmp_path):
     c = commands(tmp_path)["dpi stage"]
-    f = {x.offset: x for x in c.fields}
+    # full 5-packet transaction: enter, write, commit 0x02, commit 0x10, leave
+    assert c.samples[0][1][:11] == "02 f5 00 00"
+    w = c.steps[0]
+    f = {x.offset: x for x in w.fields}
     assert [f[i].const for i in (0, 1, 4, 8)] == [0x02, 0xF3, 0x05, 0x01]
     # the stage number picks the register address: stage 1 -> 0x46, stage 2 -> 0x4c
     assert f[2].kind == "value" and f[2].index == 0 and (f[2].scale, f[2].bias) == (6.0, 64.0)
     # DPI / 50 in both the X and Y low bytes
     for off in (9, 11):
         assert f[off].kind == "value" and f[off].index == 1 and f[off].scale == 0.02
-    assert [p.samples[0][1][:11] for p in packets(c)[1:]] == [
+    assert [p.samples[0][1][:11] for p in packets(c)[2:]] == [
         "02 f1 02 02", "02 f1 02 10", "02 f5 01 00"]
     note = next(n for n in c.notes if n.startswith("register-block write"))
     assert "little-endian address at bytes 2-3 = 0x0046, 0x004c" in note
     assert "length at byte 4 = 5, payload at bytes 8-12" in note
     for stage, dpi in ((1, 1200), (2, 2400)):   # never captured
         code = dpi // 50
-        assert c.encode(stage, dpi) == dpi_write(stage, dpi)
-        assert code == c.encode(stage, dpi)[9]
+        assert c.encode_all(stage, dpi) == [ENTER, dpi_write(stage, dpi), commit(0x02), commit(0x10), LEAVE]
+        assert code == w.encode(stage, dpi)[9]
 
 
 def test_active_stage_is_zero_based(tmp_path):
     c = commands(tmp_path)["active stage"]
-    f = {x.offset: x for x in c.fields}
+    assert c.samples[0][1][:11] == "02 f5 00 00"
+    w = c.steps[0]
+    f = {x.offset: x for x in w.fields}
     assert f[2].const == DPI_BLOCK and f[4].const == 1
     assert f[8].kind == "value" and (f[8].scale, f[8].bias) == (1.0, -1.0)
     for s in (1, 2, 4, 5):
-        assert c.encode(s) == write_short(DPI_BLOCK, [s - 1])
+        assert c.encode_all(s) == [ENTER, write_short(DPI_BLOCK, [s - 1]), commit(0x02), commit(0x10), LEAVE]
     note = next(n for n in c.notes if n.startswith("register-block write"))
     assert "address at bytes 2-3 = 0x0042, length at byte 4 = 1, payload at byte 8" in note
 
 
 def test_lighting_record_and_shared_commit(tmp_path):
     c = commands(tmp_path)["lighting"]
-    f = {x.offset: x for x in c.fields}
+    assert c.samples[0][1][:11] == "02 f5 00 00"
+    w = c.steps[0]
+    f = {x.offset: x for x in w.fields}
     assert (f[2].const, f[3].const, f[4].const) == (0x49, 0x04, 0x07)
     assert [(f[8 + i].kind, f[8 + i].index) for i in range(3)] == [("value", i) for i in range(3)]
     # brightness is stored inverted: level = 9 - brightness
     assert f[12].kind == "value" and f[12].index == 3 and (f[12].scale, f[12].bias) == (-1.0, 9.0)
-    # the commit 02 f1 02 10 and the leave packet are shared with the DPI commands and were kept
-    assert [p.samples[0][1][:11] for p in packets(c)[1:]] == ["02 f1 02 10", "02 f5 01 00"]
+    # the enter packet, commit 02 f1 02 10 and leave packet are shared across commands and were kept
+    assert [p.samples[0][1][:11] for p in packets(c)[2:]] == ["02 f1 02 10", "02 f5 01 00"]
     for rgb, br in (((10, 20, 30), 4), ((1, 2, 3), 7)):   # never captured
-        assert c.encode(*rgb, br) == led_write(rgb, br)
+        assert c.encode_all(*rgb, br) == [ENTER, led_write(rgb, br), commit(0x10), LEAVE]

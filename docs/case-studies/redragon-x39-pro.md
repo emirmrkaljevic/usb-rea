@@ -34,8 +34,8 @@ Every action in the test is `enter`, the write, the commit packets, `leave`.
 - `active stage <n>`: byte 8 = stage - 1.
 - `lighting #<rrggbb> <brightness>`: R, G, B at bytes 8-10 and the inverted brightness
   `9 - brightness` at byte 12.
-- The commit packets `02 f1 02 02`, `02 f1 02 10` and the leave packet `02 f5 01` are kept as
-  later packets of each command.
+- The enter packet `02 f5 00`, commit packets `02 f1 02 02` / `02 f1 02 10`, and leave packet
+  `02 f5 01` are all kept, so each command encodes the full enter/write/commit/leave transaction.
 - Each write gets a note such as: `register-block write (X-39 PRO layout): little-endian address
   at bytes 2-3 = 0x0046, 0x004c, length at byte 4 = 5, payload at bytes 8-12`.
 
@@ -52,8 +52,6 @@ Every action in the test is `enter`, the write, the commit packets, `leave`.
 
 ## Limits
 
-- The enter packet `02 f5 00` at the start of every action is not part of the recovered
-  commands.
 - Only profile 0 and DPI values up to 16000 are in the test. Above 16000 the X-39 PRO stores
   `0x8000 | (code - 0xa0)`, which is not covered.
 - Button maps and macros use the larger report `04` with 16-bit length fields and are not covered.
