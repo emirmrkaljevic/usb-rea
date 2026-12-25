@@ -4,6 +4,13 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [ASUS Aura LED Controller (0b05:19af, 0b05:1939, 0b05:18f3)](asus-aura-led.md)
+
+Packets were written from liquidctl's `aura_led.py` (`AuraLed`) driver. usb-rea recovered the
+firmware query handshake, 5-packet effect-mode lighting transactions including the repeated
+`end_seq2 -> end_seq1 -> end_seq2` commit trailer, one-hot `channel_id` (`1 << (ch - 1)`), and
+stride-3 per-channel RGB slots across `led2`..`led4`.
+
 ## [Attack Shark X11 (1d57:fa55, 1d57:fa60)](attack-shark-x11.md)
 
 Packets were written from attackshark-x11-linux's protocol notes. usb-rea recovered the polling
