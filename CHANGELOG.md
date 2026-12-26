@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Case study: Aquacomputer Octo (`0c70:f011`), written from liquidctl (`aquacomputer.py`). Eight fixed fan speeds as `u16be` centi-percent in a 1631-byte Feature report with CRC-16/USB, and the 327-byte status report with 36 named sensors.
 - Case study: SteelSeries Rival 300 / Rival (`1038:1710` and the Rival 300 family), written from rivalcfg (`rival300.py`). Sensitivity presets as `dpi / 50`, polling rate lookup, logo and wheel colours, logo light effect and save.
 - Case study: Aquacomputer Quadro (`0c70:f00d`), written from liquidctl (`aquacomputer.py`). Four fixed fan speeds as `u16be` centi-percent in a 961-byte Feature report with CRC-16/USB, and the 220-byte status report with 21 named sensors including flow.
 - Inference: a byte of a 16-bit value that keeps some bits constant over the captured range (Aquacomputer Quadro fan duty * 100 as u16be) is no longer taken for a packed bitfield, and when both byte orders follow the value exactly (the swapped bytes of duty * 100 fall on `65535 - 614 * duty` for duties that are multiples of 5), the order whose high byte moves less is chosen.

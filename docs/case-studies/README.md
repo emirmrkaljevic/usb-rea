@@ -19,6 +19,13 @@ presets as `dpi / 50`, the polling rate as a lookup table, logo and wheel colour
 effect and the save command. The generated driver matches rivalcfg for every DPI step from 50 to
 6500.
 
+## [Aquacomputer Octo (0c70:f011)](aquacomputer-octo.md)
+
+Packets were written from liquidctl's `aquacomputer.py` (Octo entry) driver. usb-rea recovered the
+eight fixed fan speeds in the 1631-byte Feature report `0x03` (`duty * 100` as `u16be` plus
+`CRC-16/USB`), including fans captured only at multiples of 5 without duty 0, and all 36 labelled
+sensors of the 327-byte status report.
+
 ## [NZXT E-series PSU (7793:5911, 5912, 2500)](nzxt-epsu.md)
 
 Packets were written from liquidctl's `nzxt_epsu.py` (`NzxtEPsu`, E500 / E650 / E850) driver.
