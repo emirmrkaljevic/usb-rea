@@ -256,7 +256,9 @@ _dev(0x0C70, 0xF00E, "Aquacomputer D5 Next", [_liq("aquacomputer.py")])
 _dev(0x0C70, 0xF00A, "Aquacomputer Farbwerk", [_liq("aquacomputer.py")])
 _dev(0x0C70, 0xF010, "Aquacomputer Farbwerk 360", [_liq("aquacomputer.py")])
 _dev(0x0C70, 0xF011, "Aquacomputer Octo", [_liq("aquacomputer.py")])
-_dev(0x0C70, 0xF00D, "Aquacomputer Quadro", [_liq("aquacomputer.py")])
+_dev(0x0C70, 0xF00D, "Aquacomputer Quadro", [_liq("aquacomputer.py"),
+     _p("usb-rea case study", DOCS + "case-studies/aquacomputer-quadro.md",
+        "four fan duties as u16be centi-percent with CRC-16/USB, 220-byte status report with 21 sensors")])
 FUSION = [_liq("rgb_fusion2.py"), _rgb("GigabyteRGBFusion2USBController/GigabyteRGBFusion2USBControllerDetect.cpp"), _p("usb-rea case study", DOCS + "case-studies/rgb-fusion2.md",
                     "64-byte feature reports, BGR color bytes, channel address and bit mask, apply report")]
 _dev(0x048D, 0x5702, "Gigabyte RGB Fusion 2.0 5702 Controller", FUSION)

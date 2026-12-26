@@ -4,6 +4,14 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [Aquacomputer Quadro (0c70:f00d)](aquacomputer-quadro.md)
+
+Packets were written from liquidctl's `aquacomputer.py` (Quadro entry) driver. usb-rea recovered
+the four fixed fan speeds in the 961-byte Feature report `0x03` (`duty * 100` as `u16be` plus
+`CRC-16/USB`) and all 21 labelled sensors of the 220-byte status report, including the flow sensor.
+The capture exposed a 16-bit value whose high byte looked like a packed bitfield, and a byte swap
+that fit the same duties exactly.
+
 ## [NZXT E-series PSU (7793:5911, 5912, 2500)](nzxt-epsu.md)
 
 Packets were written from liquidctl's `nzxt_epsu.py` (`NzxtEPsu`, E500 / E650 / E850) driver.
