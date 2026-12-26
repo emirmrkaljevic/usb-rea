@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+- Case study: NZXT E-series PSU (`7793:5911`, `5912`, `2500`), written from liquidctl (`nzxt_epsu.py`). 23 periodic PMBus/HID polls across 5 rails with 17 decoded sensor readings (LINEAR11 temp/fan/current/power and ULINEAR16 rail voltages).
+- Responses: recognize 16-bit power-of-two fixed-point / PMBus ULINEAR16 scales (`2^4..2^14`, e.g. `raw / 4096`) in the exact zero-bias pass, including readings whose high byte stays constant across a narrow voltage band.
 - Case study: ASUS ROG Ryujin II / III (`0b05:1988`, `1bcb`, `1aa2`, `1ade`, `1ada`), written from liquidctl (`asus_ryujin.py`). Firmware handshake, 4 periodic status polls with 10 decoded sensor readings, read-modify-write `pump` / `pump_fan` duty, and `0..255` scaled `external_fans` duty.
 - Background detection: recover periodic status polls that are also reused inside read-modify-write commands by checking outside-action copies when the combined rhythm is disturbed, keeping the in-action copies attached to the command.
 - Case study: ASUS Aura LED Controller (`0b05:19af`, `0b05:1939`, `0b05:18f3`), written from liquidctl (`aura_led.py`). Firmware handshake, 5-packet effect-mode transactions with repeated commit trailer, one-hot channel IDs, and stride-3 per-channel RGB slots.

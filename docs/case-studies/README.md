@@ -4,6 +4,14 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [NZXT E-series PSU (7793:5911, 5912, 2500)](nzxt-epsu.md)
+
+Packets were written from liquidctl's `nzxt_epsu.py` (`NzxtEPsu`, E500 / E650 / E850) driver.
+usb-rea recovered all 23 periodic PMBus/HID polls across all 5 rails and all 17 sensor readings:
+temperature, fan speed, rail currents and rail powers as PMBus LINEAR11, and all five rail
+voltages as 16-bit PMBus ULINEAR16 (`raw / 4096`), including the +3.3V rail whose high byte stayed
+constant at `0x34`.
+
 ## [ASUS ROG Ryujin II / III (0b05:1988, 1bcb, 1aa2, 1ade, 1ada)](asus-ryujin.md)
 
 Packets were written from liquidctl's `asus_ryujin.py` (`AsusRyujin`) driver. usb-rea recovered

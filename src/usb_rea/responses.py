@@ -672,12 +672,13 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                 same = sorted((sum(abs(y - x * k) for x, y in zip(xs, ys)) / k, k, i, pts)
                               for k in scales for i, (xs, ys, pts) in enumerate(xy)
                               if len(pts) >= 2 and all(abs(y - x * k) <= _tol(x * k) for x, y in zip(xs, ys)))
+                pow2_tol = 0.0055 if any(round(o["value"] * 10) != o["value"] * 10 for o in obs) else 0.055
                 pow2_same = sorted(
                     (sum(abs(y / k - x) for x, y in zip(xs, ys)), k, i, pts)
                     for k in pow2_scales for i, (xs, ys, pts) in enumerate(xy)
                     if not same and w == 2 and trim is None
                     and len(pts) >= 2 and len(set(xs)) >= 2 and len(set(ys)) >= 2
-                    and all(abs(y / k - x) <= min(0.05, max(0.005, 0.002 * abs(x))) for x, y in zip(xs, ys))
+                    and all(abs(y / k - x) <= pow2_tol for x, y in zip(xs, ys))
                 )
                 if c in exact_only:
                     if same:
