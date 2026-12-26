@@ -4,6 +4,13 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [SteelSeries Rival 600 (1038:1724, 172e)](steelseries-rival-600.md)
+
+Packets were written from the Rival 600 profile in rivalcfg. usb-rea recovered both sensitivity
+presets as `dpi / 100 - 1` with the fixed `00 42` suffix, the polling rate lookup, wheel and logo
+solid colours in the 37-byte `rgbgradient` Feature report (with the RGB triplet repeated at offsets
+30..32 and 33..35), and the save command.
+
 ## [Aquacomputer Quadro (0c70:f00d)](aquacomputer-quadro.md)
 
 Packets were written from liquidctl's `aquacomputer.py` (Quadro entry) driver. usb-rea recovered
@@ -351,3 +358,4 @@ CDC serial ID as the JL Chill Arc 360, but its getDeviceInfo reply is a `{"cmd":
 object with no `status` field, and the panel reports 1920x462, not 1920x480. Firmware 2.2 also
 sends raw JPEGs with no size wrapper. That is why InfoPanel's handshake failed. The captures
 are not stored here.
+

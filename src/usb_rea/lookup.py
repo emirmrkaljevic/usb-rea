@@ -339,7 +339,9 @@ _dev(0x1038, 0x1872, "SteelSeries Rival 3 Wireless Gen 2 (2.4 GHz mode)", [_riv(
 _dev(0x1038, 0x183C, "SteelSeries Rival 5", [_riv("rival5.py")])
 _dev(0x1038, 0x183E, "SteelSeries Rival 5 Destiny Edition", [_riv("rival5.py")])
 _dev(0x1038, 0x170E, "SteelSeries Rival 500", [_riv("rival500.py")])
-_dev(0x1038, 0x1724, "SteelSeries Rival 600", [_riv("rival600.py")])
+_dev(0x1038, 0x1724, "SteelSeries Rival 600", [_riv("rival600.py"),
+     _p("usb-rea case study", DOCS + "case-studies/steelseries-rival-600.md",
+        "sensitivity as dpi / 100 - 1 with fixed suffix, polling rate lookup, 37-byte RGB Feature reports")])
 _dev(0x1038, 0x172E, "SteelSeries Rival 600 Dota 2 Edition", [_riv("rival600.py")])
 _dev(0x1038, 0x172B, "SteelSeries Rival 650 Wireless (wired mode)", [_riv("rival650.py")])
 _dev(0x1038, 0x1726, "SteelSeries Rival 650 Wireless (2.4 GHz wireless mode)", [_riv("rival650.py")])
@@ -805,3 +807,4 @@ def render(info: dict) -> str:
     if info["projects"] or (odb and odb["records"]):
         L.append(f"  note: {info['note']}")
     return "\n".join(L)
+
