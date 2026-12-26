@@ -11,3 +11,4 @@ Published articles about usb-rea.
 - ilSoftware.it (Italian), [Un nuovo strumento crea driver Linux per dispositivi USB senza supporto](https://www.ilsoftware.it/un-nuovo-strumento-crea-driver-linux-per-dispositivi-usb-senza-supporto/), 29 November 2026
 - Foro3D (translated from Spanish), [usb-rea automates reverse engineering of USB peripherals](https://foro3d.com/en/2026/diciembre/usb-rea-automatiza-el-reverse-engineering-de-perifericos-usb.html), 2 December 2026
 - systemadministration.net, [usb-rea: build a Linux driver for a USB gadget that only works on Windows](https://systemadministration.net/usb-rea-linux-driver-windows-only-usb-device/), 4 December 2026
+- OneDigital (Spanish), [usb-rea convierte capturas USB en controladores abiertos](https://onedigital.mx/2026/12/23/usb-rea-capturas-usb-controladores-abiertos/), 23 December 2026
