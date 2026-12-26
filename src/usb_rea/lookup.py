@@ -306,7 +306,9 @@ _dev(0x1038, 0x1840, "SteelSeries Prime Wireless (2.4 GHz wireless mode)", [_riv
 _dev(0x1038, 0x1848, "SteelSeries Prime Mini Wireless (2.4 GHz wireless mode)", [_riv("prime_wireless_wireless.py")])
 _dev(0x1038, 0x1702, "SteelSeries Rival 100", [
     _riv("rival100.py"),
-    _p("usb-rea validation", DOCS + "VALIDATION.md", "DPI/polling lookup tables recovered")])
+    _p("usb-rea validation", DOCS + "VALIDATION.md", "DPI/polling lookup tables recovered"),
+    _p("usb-rea case study", DOCS + "case-studies/steelseries-rival-100.md",
+       "8-step non-linear DPI lookup, polling rate, LED colour, light effect and btn6 mode")])
 _dev(0x1038, 0x170A, "SteelSeries Rival 100 (Dell China)", [_riv("rival100.py")])
 _dev(0x1038, 0x170B, "SteelSeries Rival 100 Dota 2 Edition (retail)", [_riv("rival100.py")])
 _dev(0x1038, 0x170C, "SteelSeries Rival 100 Dota 2 Edition (Lenovo)", [_riv("rival100.py")])
@@ -807,4 +809,5 @@ def render(info: dict) -> str:
     if info["projects"] or (odb and odb["records"]):
         L.append(f"  note: {info['note']}")
     return "\n".join(L)
+
 
