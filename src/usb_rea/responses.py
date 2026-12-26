@@ -648,6 +648,8 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                             cands.append((o, 2 if fo == o + 1 else 1, "le", False, k, fo))
         # a value shown with decimals ('seen temp 41.5') is often sent as tenths, hundredths or thousandths
         scales = (1.0,) + ((10.0, 100.0, 1000.0) if decimals else ())
+        # 16-bit binary fixed-point / PMBus ULINEAR16 (raw = value * 2^n, e.g. Q4.12 voltages at 4096)
+        pow2_scales = tuple(float(1 << n) for n in range(4, 15)) if decimals else ()
         # PMBus LINEAR11 (16-bit LE float: 5-bit signed exp, 11-bit signed mantissa): also allow
         # a constant high byte when the reading stayed in one exponent/mantissa band during capture.
         lin11_offs = sorted({o for o in fb if o + 1 in fb or o + 1 in consts})
@@ -655,7 +657,7 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
         def find(tries, trim=None):
             """Readings that fit the observations; with trim, each byte is also tried with the app
             holding its top (or bottom) value: see _clamped."""
-            exact, fitted, split = [], [], []
+            exact, pow2, fitted, split = [], [], [], []
             for c in cands:
                 off, w, end, sg, frac, frac_off = c
                 xy = [([o["value"] for o, _ in pts], [_reading(r.data, c) for _, r in pts], pts) for pts in tries]
@@ -670,9 +672,18 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                 same = sorted((sum(abs(y - x * k) for x, y in zip(xs, ys)) / k, k, i, pts)
                               for k in scales for i, (xs, ys, pts) in enumerate(xy)
                               if len(pts) >= 2 and all(abs(y - x * k) <= _tol(x * k) for x, y in zip(xs, ys)))
+                pow2_same = sorted(
+                    (sum(abs(y / k - x) for x, y in zip(xs, ys)), k, i, pts)
+                    for k in pow2_scales for i, (xs, ys, pts) in enumerate(xy)
+                    if not same and w == 2 and trim is None
+                    and len(pts) >= 2 and len(set(xs)) >= 2 and len(set(ys)) >= 2
+                    and all(abs(y / k - x) <= min(0.05, max(0.005, 0.002 * abs(x))) for x, y in zip(xs, ys))
+                )
                 if c in exact_only:
                     if same:
                         exact.append((off, w, end, sg, same[0][1], 0.0, same[0][3], 0, None, None))
+                    elif pow2_same:
+                        pow2.append((off, w, end, sg, pow2_same[0][1], 0.0, pow2_same[0][3], 0, None, None))
                     continue
                 # a line through raw values of only two kinds is a threshold, not a reading: a 0/1 charging
                 # flag splits the battery levels shown at some point, and a rounded line can always put
@@ -694,6 +705,8 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                                                                  [_reading(r.data, c) for _, r in f[2]]))]
                 if same:
                     exact.append((off, w, end, sg, same[0][1], 0.0, same[0][3], 0, None, None))  # the closer pairing and scale
+                elif pow2_same:
+                    pow2.append((off, w, end, sg, pow2_same[0][1], 0.0, pow2_same[0][3], 0, None, None))
                 elif floors and not rounds:
                     (x0, n, d), pts = floors[0]
                     fitted.append((off, w, end, sg, d / n, float(x0), pts, 0, (n, d), None))
@@ -725,8 +738,8 @@ def name_readings(fields: list[Field], replies: list[Transfer], seen: list[dict]
                 split = adj_split
             hits = split[:1] if len(split) == 1 or len({h[7] for h in split}) == len(split) else split
             if exact_pass:
-                return hits or exact or lin11
-            return hits or exact or lin11 or fitted
+                return hits or exact or pow2 or lin11
+            return hits or exact or pow2 or lin11 or fitted
 
         held = {}
         hits = find(tries)

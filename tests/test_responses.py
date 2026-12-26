@@ -973,3 +973,51 @@ def test_word_mode_beats_correlated_linear_fit(tmp_path):
     r_rpm, f_rpm = by_name["pump_rpm"]
     assert r_rpm.query_payload == "31"
     assert (f_rpm.offset, f_rpm.width, f_rpm.endian) == (3, 2, "be")
+
+def test_pow2_fixed_point_ulinear16_readings(tmp_path):
+    """16-bit binary fixed-point / PMBus ULINEAR16 readings (raw = value * 2^n, e.g. Q4.12 at 4096)
+    are recovered with exact power-of-two scale and zero bias, including when the high byte stays
+    constant across a narrow voltage range (e.g. a 3.3V rail)."""
+    import importlib.util
+    import struct
+    import sys
+    from usb_rea.scaffold import generate
+    from usb_rea.synth import UsbmonWriter
+
+    desc = struct.pack("<BBHBBBBHHHBBBB", 18, 1, 0x0200, 0, 0, 0, 64, 0x7793, 0x5912, 0x0100, 1, 2, 3, 1)
+    w = UsbmonWriter()
+    w.control_in(0.0, b"\x80\x06\x00\x01\x00\x00\x12\x00", desc)
+    marks = []
+    t = 1.0
+    for v12, v33 in [(12.05, 3.31), (12.02, 3.30), (11.98, 3.29), (11.94, 3.27), (11.91, 3.26)]:
+        r12 = round(v12 * 4096).to_bytes(2, "little")
+        r33 = round(v33 * 4096).to_bytes(2, "little")
+        w.out(t, 0x01, bytes([0xAD, 0x00, 0x04, 0x04, 0x60, 0xD4, 0x02, 0x00, 0x8B]), 1)
+        w.in_(t + 0.003, 0x81, bytes([0xAA, 0x04, 0x02]) + r12 + b"\x00", 1)
+        marks.append({"label": f"seen v12_volts {v12}", "start": t + 0.005, "end": t + 0.005})
+        w.out(t + 0.015, 0x01, bytes([0xAD, 0x00, 0x04, 0x04, 0x60, 0xD4, 0x02, 0x04, 0x8B]), 1)
+        w.in_(t + 0.018, 0x81, bytes([0xAA, 0x04, 0x02]) + r33 + b"\x00", 1)
+        marks.append({"label": f"seen v33_volts {v33}", "start": t + 0.020, "end": t + 0.020})
+        t += 1.0
+
+    cap = tmp_path / "ulinear16.pcap"
+    w.save(cap)
+    (tmp_path / "ulinear16.pcap.actions.json").write_text(json.dumps(marks))
+
+    proto = analyze(cap)
+    by_name = {f.name: f for r in proto.responses for f in r.fields if f.name}
+    assert set(by_name) == {"v12_volts", "v33_volts"}
+    for name in ("v12_volts", "v33_volts"):
+        f = by_name[name]
+        assert (f.offset, f.width, f.endian, f.scale, f.bias) == (3, 2, "le", 4096.0, 0.0)
+
+    drv_path = tmp_path / "driver.py"
+    drv_path.write_text(generate(proto))
+    spec = importlib.util.spec_from_file_location("drv_ulin16", drv_path)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["drv_ulin16"] = mod
+    spec.loader.exec_module(mod)
+    rep12 = bytes([0xAA, 0x04, 0x02]) + round(12.00 * 4096).to_bytes(2, "little") + b"\x00"
+    rep33 = bytes([0xAA, 0x04, 0x02]) + round(3.30 * 4096).to_bytes(2, "little") + b"\x00"
+    assert abs(mod.parse(mod.POLL_1_REPLY, rep12)["v12_volts"] - 12.00) < 0.001
+    assert abs(mod.parse(mod.POLL_2_REPLY, rep33)["v33_volts"] - 3.30) < 0.001
