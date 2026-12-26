@@ -12,6 +12,13 @@ the four fixed fan speeds in the 961-byte Feature report `0x03` (`duty * 100` as
 The capture exposed a 16-bit value whose high byte looked like a packed bitfield, and a byte swap
 that fit the same duties exactly.
 
+## [SteelSeries Rival 300 / Rival (1038:1710 and the Rival 300 family)](steelseries-rival-300.md)
+
+Packets were written from the Rival 300 profile in rivalcfg. usb-rea recovered both sensitivity
+presets as `dpi / 50`, the polling rate as a lookup table, logo and wheel colours, the logo light
+effect and the save command. The generated driver matches rivalcfg for every DPI step from 50 to
+6500.
+
 ## [NZXT E-series PSU (7793:5911, 5912, 2500)](nzxt-epsu.md)
 
 Packets were written from liquidctl's `nzxt_epsu.py` (`NzxtEPsu`, E500 / E650 / E850) driver.

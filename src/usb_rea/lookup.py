@@ -317,7 +317,9 @@ _dev(0x1038, 0x1824, "SteelSeries Rival 3", RIVAL3)
 _dev(0x1038, 0x184C, "SteelSeries Rival 3 (firmware v0.37.0.0)", RIVAL3)
 _dev(0x1038, 0x1384, "SteelSeries Rival", [_riv("rival300.py")])
 _dev(0x1038, 0x1392, "SteelSeries Rival Dota 2 Edition", [_riv("rival300.py")])
-_dev(0x1038, 0x1710, "SteelSeries Rival 300", [_riv("rival300.py")])
+_dev(0x1038, 0x1710, "SteelSeries Rival 300", [_riv("rival300.py"),
+     _p("usb-rea case study", DOCS + "case-studies/steelseries-rival-300.md",
+        "sensitivity presets as dpi / 50, polling rate lookup, logo and wheel colours")])
 _dev(0x1038, 0x1712, "SteelSeries Rival 300 Fallout 4 Edition", [_riv("rival300.py")])
 _dev(0x1038, 0x171C, "SteelSeries Rival 300 Evil Geniuses Edition", [_riv("rival300.py")])
 _dev(0x1038, 0x1394, "SteelSeries Rival 300 CS:GO Fade Edition", [_riv("rival300.py")])

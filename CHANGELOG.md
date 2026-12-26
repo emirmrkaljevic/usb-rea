@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Case study: SteelSeries Rival 300 / Rival (`1038:1710` and the Rival 300 family), written from rivalcfg (`rival300.py`). Sensitivity presets as `dpi / 50`, polling rate lookup, logo and wheel colours, logo light effect and save.
 - Case study: Aquacomputer Quadro (`0c70:f00d`), written from liquidctl (`aquacomputer.py`). Four fixed fan speeds as `u16be` centi-percent in a 961-byte Feature report with CRC-16/USB, and the 220-byte status report with 21 named sensors including flow.
 - Inference: a byte of a 16-bit value that keeps some bits constant over the captured range (Aquacomputer Quadro fan duty * 100 as u16be) is no longer taken for a packed bitfield, and when both byte orders follow the value exactly (the swapped bytes of duty * 100 fall on `65535 - 614 * duty` for duties that are multiples of 5), the order whose high byte moves less is chosen.
 - Case study: NZXT E-series PSU (`7793:5911`, `5912`, `2500`), written from liquidctl (`nzxt_epsu.py`). 23 periodic PMBus/HID polls across 5 rails with 17 decoded sensor readings (LINEAR11 temp/fan/current/power and ULINEAR16 rail voltages).
