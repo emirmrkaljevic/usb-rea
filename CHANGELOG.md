@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Case study & pipeline: Aquacomputer Farbwerk 360 (`0c70:f010`), written from liquidctl (`aquacomputer.py`), with 182-byte periodic status report and 20 temperature sensors (4 hardware, 16 software). Fixed `pipeline.analyze()` device selection to fall back to IN traffic on read-only captures with no OUT packets so `VID:PID` is preserved.
 - Case study: SteelSeries Rival 100 / Rival 105 (`1038:1702` and family), written from rivalcfg (`rival100.py`). 8-step non-linear DPI lookup tables for both presets, polling rate lookup, LED colour, light effect, button 6 mode and save.
 - Case study: SteelSeries Rival 600 (`1038:1724`, `172e`), written from rivalcfg (`rival600.py`). Sensitivity presets as `dpi / 100 - 1` with fixed `00 42` suffix, polling rate lookup, wheel and logo 37-byte `rgbgradient` Feature reports with duplicated RGB triplets, and save.
 - Case study: Aquacomputer Octo (`0c70:f011`), written from liquidctl (`aquacomputer.py`). Eight fixed fan speeds as `u16be` centi-percent in a 1631-byte Feature report with CRC-16/USB, and the 327-byte status report with 36 named sensors.
@@ -618,4 +619,5 @@ Raw pixel streams to a screen.
   of the "Image stream" section.
 - 16-bit header fields: a packet count or index above 255 in a per-packet header is read as a u16
   (`nn nn`, `ii ii`, with `count_width`/`count_endian`, `index_width`/`index_endian`); the driver
+
 

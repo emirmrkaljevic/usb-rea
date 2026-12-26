@@ -19,12 +19,17 @@ def analyze(capture: str | Path, markers: str | Path | None = None, device: int 
     t0 = min((t.ts for t in ts), default=0.0)
     ids = find_ids(ts)
     if device is None:
-        # the device with the most host->device data is almost always the target
+        # the device with the most host->device data is almost always the target;
+        # for read-only / unsolicited-report devices with no OUT data, fall back to IN traffic
         counts: dict[int, int] = {}
         for t in ts:
             if t.is_out and t.data and t.device != 0:
                 counts[t.device] = counts.get(t.device, 0) + 1
-        device = max(counts, key=counts.get) if counts else None
+        if not counts:
+            for t in ts:
+                if not t.is_out and t.data and t.device != 0:
+                    counts[t.device] = counts.get(t.device, 0) + 1
+        device = max(counts, key=counts.get) if counts else (next(iter(ids)) if len(ids) == 1 else None)
     ts = [t for t in ts if device is None or t.device == device]
     vid, pid = ids.get(device, (None, None))
     from .streams import drop_streams, find_streams
@@ -127,3 +132,4 @@ def hid_summary(transfers, proto: Protocol) -> list[dict]:
 
 def sha256(path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+

@@ -4,6 +4,12 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [Aquacomputer Farbwerk 360 (0c70:f010)](aquacomputer-farbwerk360.md)
+
+Packets were written from liquidctl's `aquacomputer.py` (Farbwerk 360 entry) driver. usb-rea
+recovered the 182-byte status report and all 20 labelled `u16be` temperature sensors (4 hardware
+and 16 software sensors, `* 0.01 C`).
+
 ## [SteelSeries Rival 100 / Rival 105 (1038:1702 and family)](steelseries-rival-100.md)
 
 Packets were written from the Rival 100 / Rival 105 profile in rivalcfg. usb-rea recovered the
@@ -364,5 +370,6 @@ CDC serial ID as the JL Chill Arc 360, but its getDeviceInfo reply is a `{"cmd":
 object with no `status` field, and the panel reports 1920x462, not 1920x480. Firmware 2.2 also
 sends raw JPEGs with no size wrapper. That is why InfoPanel's handshake failed. The captures
 are not stored here.
+
 
 
