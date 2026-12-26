@@ -799,6 +799,20 @@ def _bit_run(cols: list[int], nbits: int = 8, shifted: bool = False) -> tuple[in
     return lo, bw, mask
 
 
+def _wider_exact(xs, datas, off, length, free) -> bool:
+    """True when `off` is one byte of a free 16-bit LE/BE number (starting at off or off - 1) whose
+    both bytes vary and that follows the labelled value exactly."""
+    for start in (off, off - 1):
+        if start < 0 or not free(start, 2) or not all(len({d[i] for d in datas}) > 1 for i in (start, start + 1)):
+            continue
+        for end in ("le", "be"):
+            ys = [_get(d, start, 2, end) for d in datas]
+            fit = _fit_linear(xs, ys)
+            if fit and all(round(x * fit[0] + fit[1] + 1e-9) == y for x, y in zip(xs, ys)):
+                return True
+    return False
+
+
 def _infer_command(name, items, length, notes, counters, lookups: bool = True, preset: dict | None = None) -> Command:
     t0 = items[0][1]
     frames = [t.frame for _, t in items]
@@ -907,6 +921,11 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                     # neither are values that only sit near an offset (EQ gains -2..4 sent as 20 + gain
                     # are 0x12..0x18: four low bits above a constant 0x10, which breaks for gain -5)
                     continue
+                if fit and width == 1 and _wider_exact(xs, datas, off, length, free):
+                    # one byte of a 16-bit number can keep some bits constant over the captured
+                    # range (Aquacomputer Quadro fan duty * 100 as u16be, duties 10..100: the high
+                    # byte 0x03..0x27 always has bits 0-1 set) and look like a packed bitfield
+                    continue
                 if fit:
                     bg = _get(datas[0], off, width, "le") & ~_mask
                     claim(Field(off, "bitfield", width, "le", const=bg, index=j,
@@ -915,12 +934,27 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
             for off in range(length - width + 1):
                 if not free(off, width) or len({cols[i] for i in range(off, off + width)}) < width:
                     continue
+                if not all(len({d[i] for d in datas}) > 1 for i in range(off, off + width)):
+                    continue
+                fits = []
                 for end in ends:
                     ys = [_get(d, off, width, end) for d in datas]
                     fit = _fit_linear(xs, ys)
-                    if fit and all(len({d[i] for d in datas}) > 1 for i in range(off, off + width)):
-                        claim(Field(off, "value", width, end, index=j, scale=fit[0], bias=fit[1], frames=frames))
-                        break
+                    if fit:
+                        fits.append((end, fit))
+                if width == 2 and len(fits) == 2 and all(
+                        all(round(x * f[0] + f[1] + 1e-9) == _get(d, off, 2, e)
+                            for x, d in zip(xs, datas)) for e, f in fits):
+                    # both byte orders follow the value exactly (Aquacomputer Quadro fan duty * 100 as
+                    # u16be, duties 10, 30, 60, 90: the swapped bytes fall on 65535 - 614 * duty).
+                    # The high byte of the real order moves less than its low byte
+                    spans = {e: max(d[off + (1 if e == "le" else 0)] for d in datas)
+                             - min(d[off + (1 if e == "le" else 0)] for d in datas) for e, _ in fits}
+                    if spans[fits[0][0]] != spans[fits[1][0]]:
+                        fits.sort(key=lambda ef: spans[ef[0]])
+                if fits:
+                    end, fit = fits[0]
+                    claim(Field(off, "value", width, end, index=j, scale=fit[0], bias=fit[1], frames=frames))
         # a number packed across two bytes at a bit shift, the rest of both bytes zero: seen bytewise it
         # looks like one 8-bit value plus a byte that cannot be explained
         for off in range(length - 1):

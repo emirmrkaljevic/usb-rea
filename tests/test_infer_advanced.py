@@ -327,3 +327,41 @@ def test_crc16_usb_recognition_and_scaffold(tmp_path):
     fake.write.side_effect = lambda ep, data: sent.append(bytes(data)) or len(data)
     drv.Device(fake).set_pump(67)
     assert sent == [pkt(67)]
+
+
+def _u16be_duty(duties, little=False):
+    """Aquacomputer Quadro style: mode byte, duty * 100 as a 16-bit number (centi-percent)."""
+    from usb_rea.infer import infer
+    from usb_rea.model import Action, Transfer
+    acts = []
+    for i, d in enumerate(duties):
+        raw = (d * 100).to_bytes(2, "little" if little else "big")
+        t = Transfer(i + 1, float(i), 1, 3, 0x01, 3, None, bytes([0x03, 0x00, 0x8B]) + raw + bytes(4))
+        acts.append(Action(f"fan2 {d}", i - 0.1, i + 0.1, [t]))
+    return infer(acts).commands[0]
+
+
+def test_high_byte_of_u16_with_constant_bits_is_not_a_bitfield():
+    """Duties 10, 30, 60 and 90 sent as duty * 100 (u16be) give high bytes 0x03, 0x0b, 0x17 and
+    0x23, which always have bits 0-1 set: not a bitfield packed beside constant bits."""
+    c = _u16be_duty([10, 30, 60, 90])
+    f = {x.offset: x for x in c.fields}
+    assert f[3].kind == "value" and (f[3].width, f[3].endian) == (2, "be")
+    assert (f[3].scale, f[3].bias) == (100, 0)
+    assert 4 not in f or f[4].kind != "value"
+    assert c.encode(45)[3:5] == (4500).to_bytes(2, "big")
+    assert c.encode(100)[3:5] == (10000).to_bytes(2, "big")
+
+
+def test_swapped_bytes_that_also_fit_do_not_flip_the_byte_order():
+    """For duties that are multiples of 5 (except 0), the byte-swapped duty * 100 is exactly
+    65535 - 614 * duty, so both byte orders fit. The real order has the slower high byte."""
+    c = _u16be_duty([10, 30, 60, 90, 100])
+    f = {x.offset: x for x in c.fields}
+    assert (f[3].width, f[3].endian, f[3].scale, f[3].bias) == (2, "be", 100, 0)
+    assert c.encode(45)[3:5] == (4500).to_bytes(2, "big")
+
+    c = _u16be_duty([10, 30, 60, 90, 100], little=True)
+    f = {x.offset: x for x in c.fields}
+    assert (f[3].width, f[3].endian, f[3].scale, f[3].bias) == (2, "le", 100, 0)
+    assert c.encode(45)[3:5] == (4500).to_bytes(2, "little")
