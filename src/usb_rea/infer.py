@@ -50,6 +50,7 @@ class Field:
     stride: int | None = None       #   byte = offset + stride * (value[select] - origin)
     origin: float | None = None
     cap: int | None = None          # value: the device stops at this byte; the formula never sends more
+    wrap: tuple[int, int] | None = None  # counter: (lowest, highest) byte it cycles through, e.g. 1..31
     observed: list = field(default_factory=list)
     frames: list[int] = field(default_factory=list)
 
@@ -94,6 +95,9 @@ class Field:
                 return "steps " + ", ".join(f"{a:g}..{b:g}→0x{v:02x}" for a, b, v in _step_runs(self.table))
             return "lookup " + ", ".join(f"{k:g}→0x{v:02x}" for k, v in sorted(self.table.items()))
         if self.kind == "counter":
+            if self.wrap:
+                off = f", offset {self.bias:+g}" if self.bias else ""
+                return f"counter (+{self.step} per message{off}, wraps {self.wrap[0]}..{self.wrap[1]})"
             return f"counter (+{self.step} per message)"
         if self.kind == "echo":
             return f"= query byte {self.echo}" + (f" (0x{self.const:02x})" if self.const is not None else "")
@@ -297,7 +301,7 @@ class Command:
                 _put(b, f, f.table.get(float(values[f.index]), f.other) if f.other is not None
                      else f.table[float(values[f.index])])
             elif f.kind == "counter":
-                _put(b, f, seq * f.step)
+                _put(b, f, _counter_value(seq, f.step, f.bias, f.wrap))
         for f in self.fields:
             if f.kind == "checksum":
                 src = b if f.source is None else prev[f.source]
@@ -528,6 +532,7 @@ def infer(actions: list[Action], vid: int | None = None, pid: int | None = None,
             counters.setdefault(key, {}).setdefault(off, val)
 
     commands = []
+    transactions_by_name = {}
     for name, items in groups.items():
         # transaction shape: how many packets this action sends, and on which channels
         shapes = Counter(tuple((t.key(), len(t.data)) for t in ms) for _, ms in items)
@@ -553,6 +558,8 @@ def infer(actions: list[Action], vid: int | None = None, pid: int | None = None,
             steps.append(_infer_command(name if j == 0 else f"{name} [packet {j + 1}]", sub, length,
                                         notes if j == 0 else [], counters.get(key, {})))
         _cross_packet_checksums(steps, [[t.data for t in ms] for _, ms in ok])
+        _wrapping_counters(steps, [[t.data for t in ms] for _, ms in ok])
+        transactions_by_name[name] = ok
         _waits(steps, ok + short)
         cut = min((len(ms) for _, ms in short), default=len(shape))
         for c in steps[cut:]:
@@ -571,6 +578,7 @@ def infer(actions: list[Action], vid: int | None = None, pid: int | None = None,
             head.confidence = round(min(c.confidence for c in steps), 2)
         commands.append(head)
 
+    _align_counters(commands, transactions_by_name)
     mark_command_ids(commands)
     for c in commands:
         for step in (c, *c.steps):
@@ -742,6 +750,114 @@ def _ranges(offs: list[int]) -> str:
 def _name(a: Action) -> str:
     from .model import split_values
     return split_values(a.label)[0]
+
+
+def _counter_value(seq, step, bias, wrap):
+    """Counter byte for message number `seq`: seq * step, plus the offset of a counter that does not
+    start at `step`, wrapped into [lo, hi] when the counter rolls over early (1..31 on Corsair)."""
+    v = seq * step + int(bias or 0)
+    if wrap:
+        lo, hi = wrap
+        span = hi - lo + step
+        if span > 0 and v >= lo:
+            v = lo + (v - lo) % span
+    return v
+
+
+def _wrapping_counters(steps, transactions):
+    """Mark sequence bytes that count up by one from packet to packet and roll over early (1..31).
+
+    Looks at consecutive packets of one transaction, where such a counter advances by its step
+    (or wraps from its highest to its lowest value), and at further sequence bytes inside one
+    packet (a packet that carries two sub-commands). Only bytes left unknown are claimed.
+    """
+    if len(steps) < 2 or len(transactions) < 2:
+        return
+    # positions: (packet index, offset)
+    cols = {}
+    for j, c in enumerate(steps):
+        for f in c.fields:
+            if f.kind == "unknown" and f.width == 1:
+                vals = [pk[j][f.offset] for pk in transactions if len(pk) > j and len(pk[j]) > f.offset]
+                if len(vals) == len(transactions):
+                    cols[(j, f.offset)] = vals
+    if not cols:
+        return
+
+    def transitions(a_vals, b_vals):
+        return [(a, b) for a, b in zip(a_vals, b_vals)]
+
+    # chain positions that follow each other by +1 (wrapping) inside every transaction
+    order = sorted(cols)
+    claimed = set()
+    for start in order:
+        if start in claimed:
+            continue
+        chain = [start]
+        while True:
+            j, off = chain[-1]
+            nxt = None
+            for cand in order:
+                if cand in claimed or cand in chain or cand <= (j, off):
+                    continue
+                pairs = transitions(cols[chain[-1]], cols[cand])
+                if all((b - a) % 256 == 1 or (a == 31 and b == 1) for a, b in pairs) and len({a for a, _ in pairs}) > 1:
+                    nxt = cand
+                    break
+            if nxt is None:
+                break
+            chain.append(nxt)
+        if len(chain) < 3:
+            continue
+        values = [v for pos in chain for v in cols[pos]]
+        wraps = [(a, b) for pos_a, pos_b in zip(chain, chain[1:]) for a, b in transitions(cols[pos_a], cols[pos_b]) if b < a]
+        if not wraps or any((a, b) != (31, 1) for a, b in wraps):
+            continue
+        if min(values) < 1 or max(values) > 31 or len(set(values)) < 8:
+            continue
+        # the counter must not follow the labelled value: it changes between packets of one action
+        for k, (j, off) in enumerate(chain):
+            f = steps[j].fields[off]
+            if f.kind != "unknown":
+                continue
+            # encode_all numbers packet j of a transaction as seq + j; the driver's seq counts the
+            # packets it sent, so the offset is taken from the first transaction of this command
+            # and corrected afterwards against the first transaction in the capture (_align_counters)
+            bias = cols[(j, off)][0] - (1 + k)
+            f.kind, f.step, f.wrap, f.bias = "counter", 1, (1, 31), bias
+            claimed.add((j, off))
+
+
+def _align_counters(commands, transactions_by_name):
+    """Give every wrapping sequence counter the offset of the first transaction in the capture.
+
+    The generated driver counts the packets it sends from 1 across all commands, so a counter
+    that started at 2 in the capture is seq + 1 everywhere, not seq plus whatever the first
+    sample of a later command happened to be.
+    """
+    best = None
+    for c in commands:
+        steps = [c, *c.steps]
+        marked = [(j, f) for j, st in enumerate(steps) for f in st.fields if f.kind == "counter" and f.wrap]
+        if not marked:
+            continue
+        trs = transactions_by_name.get(c.name)
+        if not trs:
+            continue
+        first_frame = min(t.frame for t in trs[0][1])
+        if best is None or first_frame < best[0]:
+            j, f = marked[0]
+            pk = trs[0][1][j].data
+            best = (first_frame, pk[f.offset] - (1 + j) if j == 0 else None, marked)
+    if best is None or best[1] is None:
+        return
+    base = best[1]
+    for c in commands:
+        steps = [c, *c.steps]
+        chain = [(j, f) for j, st in enumerate(steps) for f in st.fields if f.kind == "counter" and f.wrap]
+        chain.sort(key=lambda x: (x[0], x[1].offset))
+        for k, (j, f) in enumerate(chain):
+            f.bias = base + (k - j)
 
 
 def _find_counters(msgs: list[tuple[str, Transfer]]) -> dict:

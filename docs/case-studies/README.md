@@ -4,6 +4,12 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [Corsair H110i GT (1b1c:0c04)](corsair-h110i-gt.md)
+
+Packets were written from liquidctl's `coolit.py` (`Coolit`) driver. usb-rea recovered the 7-packet
+fan duty transactions, the duty bytes, and the sequence counter in byte 1 that counts up by one per
+packet and rolls over from 31 to 1. That rollover used to leave the sequence byte unknown.
+
 ## [Aquacomputer Farbwerk 360 (0c70:f010)](aquacomputer-farbwerk360.md)
 
 Packets were written from liquidctl's `aquacomputer.py` (Farbwerk 360 entry) driver. usb-rea

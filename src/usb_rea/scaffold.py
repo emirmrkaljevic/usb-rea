@@ -66,7 +66,13 @@ def encode(spec, values, seq=0, prev=(), session=()):
                 raise ValueError(f"value {{v:g}} was never captured; known: {{sorted(f['table'])}}")
             _put(b, off, w, end, f["table"][v])
         elif kind == "counter":
-            _put(b, off, w, end, seq * f["step"])
+            v = seq * f["step"] + int(f.get("bias") or 0)
+            if f.get("wrap"):
+                lo, hi = f["wrap"]
+                span = hi - lo + f["step"]
+                if span > 0 and v >= lo:
+                    v = lo + (v - lo) % span
+            _put(b, off, w, end, v)
         elif kind == "session" and len(session) > f["step"] and session[f["step"]]:
             # bytes copied from a handshake reply of this session (else the captured ones stay)
             b[off:off + w] = session[f["step"]][f["at"]:f["at"] + w]
@@ -476,6 +482,7 @@ def generate(proto: Protocol) -> str:
                        **({"stepwise": True} if f.stepwise else {}),
                        **({"snap": f.snap} if f.snap else {}),
                        **({"cap": f.cap} if f.cap is not None else {}),
+                       **({"wrap": list(f.wrap)} if f.wrap else {}),
                        **({"select": f.select, "stride": f.stride, "origin": f.origin} if f.select is not None else {}))
                   for f in c.fields if f.kind in ("value", "bitfield", "lookup", "counter", "checksum")]
         return dict(template=c.template().hex(), endpoint=c.endpoint, setup=setup, fields=fields,

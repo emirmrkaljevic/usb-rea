@@ -150,7 +150,9 @@ _dev(0x1B1C, 0x0C0A, "Corsair Hydro H115i", [_liq("asetek.py")])
 _dev(0x1B1C, 0x0C12, "Corsair Hydro H150i Pro", [_liq("asetek_pro.py")])
 _dev(0x1B1C, 0x0C13, "Corsair Hydro H115i Pro", [_liq("asetek_pro.py")])
 _dev(0x1B1C, 0x0C15, "Corsair Hydro H100i Pro", [_liq("asetek_pro.py")])
-_dev(0x1B1C, 0x0C04, "Corsair H110i GT", [_liq("coolit.py")])
+_dev(0x1B1C, 0x0C04, "Corsair H110i GT", [_liq("coolit.py"),
+     _p("usb-rea case study", DOCS + "case-studies/corsair-h110i-gt.md",
+        "7-packet fan duty transactions with a sequence counter that wraps 1..31")])
 
 # liquidctl asus_ryuo.py, asus_ryujin.py, aura_led.py
 _dev(0x0B05, 0x1887, "ASUS Ryuo I 240", [_liq("asus_ryuo.py")])
