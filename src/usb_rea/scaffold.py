@@ -453,6 +453,12 @@ QUERY = '''
 '''
 
 
+def _safe_doc(text) -> str:
+    """Label-derived text placed in a generated docstring: no quotes, backslashes or line breaks,
+    so a crafted label cannot end the docstring and add code."""
+    return "".join(" " if (ch in '"\\' or not ch.isprintable()) else ch for ch in str(text))
+
+
 def _field(name: str) -> str:
     """Key of a named reading in parse() output."""
     return _ident(name) + ("_value" if _ident(name) in ("raw", "ok", "error", "checksum_ok", "absent") else "")
@@ -592,7 +598,7 @@ def generate(proto: Protocol) -> str:
         ident = _ident(r.query)
         const = ident.upper() + "_REPLY"
         specs.append(f"{const} = {reply_of(r, ident)!r}\n")
-        lines = "; ".join(f"byte {f.offset}: {f.describe()}" for f in r.fields if f.kind != "const")
+        lines = _safe_doc("; ".join(f"byte {f.offset}: {f.describe()}" for f in r.fields if f.kind != "const"))
         frames = ", ".join(str(s[3]) for s in r.samples[:8])
         doc = f"reply {r.length} bytes; evidence frames {frames}).\n\n        {lines}"
         if r.source == "command":
@@ -601,14 +607,14 @@ def generate(proto: Protocol) -> str:
             sig = f"self, {args}" if args else "self"
             call = f"{ident.upper()}, {const}" + (f", {args}" if args else "")
             queries.append(QUERY.format(name=f"query_{ident}", sig=sig, call=call,
-                                        doc=f"Send {r.query} and decode the device's reply ({doc}"))
+                                        doc=f"Send {_safe_doc(r.query)} and decode the device's reply ({doc}"))
             continue
         qname = f"query_{ident}" if ident not in names else f"query_{ident}_reply"
         if r.source == "report":
             qname = f"read_{ident}"
         qnames[r.query] = qname
         if r.source == "report":
-            how, qarg = (f"Read the next {r.query} (the device sends one about every {r.period_ms:g} ms on its "
+            how, qarg = (f"Read the next {_safe_doc(r.query)} (the device sends one about every {r.period_ms:g} ms on its "
                          "own, no query)"), "None"
         elif r.request is not None:
             q = r.request
@@ -622,7 +628,7 @@ def generate(proto: Protocol) -> str:
             specs.append(f"{ident.upper()} = {qspec!r}\n")
             how, qarg = f"Send background poll {sent}", ident.upper()
         else:
-            how, qarg = f"Read {r.query} (control IN, setup {r.query_setup.hex(' ')})", "None"
+            how, qarg = f"Read {_safe_doc(r.query)} (control IN, setup {r.query_setup.hex(' ')})", "None"
         queries.append(QUERY.format(name=qname, sig="self", call=f"{qarg}, {const}",
                                     doc=f"{how} and decode the reply ({doc}"))
 
@@ -636,7 +642,7 @@ def generate(proto: Protocol) -> str:
         args = ", ".join(f"v{i}" for i in range(c.arity))
         sig = f"self, {args}" if args else "self"
         frames = ", ".join(map(str, c.frames[:8]))
-        lines = "; ".join(f"byte {f.offset}: {f.describe()}" for f in c.fields if f.kind not in ("const",))
+        lines = _safe_doc("; ".join(f"byte {f.offset}: {f.describe()}" for f in c.fields if f.kind not in ("const",)))
         send = f"self._send({const}{', ' + args if args else ''})"
         body = f"return {send}"
         if c.name in setters:
@@ -652,24 +658,24 @@ def generate(proto: Protocol) -> str:
             pre += f"self._require_reported(self.{qnames[r['reply']]}, {_field(r['state'])!r}, {want!r}, {how})\n        "
         if own:
             lines += "\n\n        Only sent by the vendor app while " + ", ".join(
-                f"{r['state']} was {r['value']:g} (frames {', '.join(map(str, r['frames'][:8]))})" for r in own
+                f"{_safe_doc(r['state'])} was {r['value']:g} (frames {', '.join(map(str, r['frames'][:8]))})" for r in own
             ) + ": sets that first, or raises StateError with Device(auto_state=False)."
         for r in rep:
             st = r["setter"]
-            lines += (f"\n\n        Only sent by the vendor app while the device reported {r['state']} {fmt(r['value'])} "
-                      f"({r['reply']} {r['where']}, replies in frames {', '.join(map(str, r['reply_frames'][:8]))}): "
-                      f"{qnames[r['reply']]}() is read first" + (
+            lines += (f"\n\n        Only sent by the vendor app while the device reported {_safe_doc(r['state'])} {fmt(r['value'])} "
+                      f"({_safe_doc(r['reply'])} {r['where']}, replies in frames {', '.join(map(str, r['reply_frames'][:8]))}): "
+                      f"{_safe_doc(qnames[r['reply']])}() is read first" + (
                           f", and set_{_ident(st['command'])}({fmt(st['value'])}) switches it when it differs"
                           if st else ", and StateError is raised when it differs (no command changed it in the capture)") + ".")
         sw = c.switch
         if sw:
             setter = f"self.set_{_ident(sw['state'])}"
-            back = (f"if prev is not None:   # put back the {sw['state']} the device was in, as the app did\n"
+            back = (f"if prev is not None:   # put back the {_safe_doc(sw['state'])} the device was in, as the app did\n"
                     f"            {setter}(prev)\n        " if sw["restore"] == "previous" else
                     f"{setter}({sw['restore']!r})\n        " if sw["restore"] is not None else "")
             pre += (f"prev = self.state.get({sw['state']!r})\n        {setter}({sw['enter']!r})\n        ")
             body = f"r = {send}\n        {back}return r"
-            lines += (f"\n\n        The vendor app switched {sw['state']} to {fmt(sw['enter'])} inside this action "
+            lines += (f"\n\n        The vendor app switched {_safe_doc(sw['state'])} to {fmt(sw['enter'])} inside this action "
                       f"(frames {', '.join(map(str, sw['enter_frames'][:8]))})" + (
                           f" and back afterwards (frames {', '.join(map(str, sw['restore_frames'][:8]))}); the driver "
                           "puts back the value it last set (none: the device stays in the new one)"
@@ -677,7 +683,7 @@ def generate(proto: Protocol) -> str:
                           f" and then to {fmt(sw['restore'])}" if sw["restore"] is not None else "") + ".")
         out.append(f'''
     def set_{_ident(c.name)}({sig}):
-        """{c.name} ({c.confidence:.0%} confidence; evidence frames {frames}).
+        """{_safe_doc(c.name)} ({c.confidence:.0%} confidence; evidence frames {frames}).
 
         {lines}
         """

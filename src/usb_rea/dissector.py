@@ -100,7 +100,12 @@ def _ident(name: str) -> str:
 
 
 def _lua_str(s: str) -> str:
-    return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ") + '"'
+    return '"' + str(s).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ").replace("\r", " ") + '"'
+
+
+def _lua_comment(s: str) -> str:
+    """Label-derived text placed in a Lua '--' comment: line breaks would end the comment."""
+    return "".join(" " if ch in "\n\r" or (not ch.isprintable() and ch != "\t") else ch for ch in str(s))
 
 
 def generate(proto: Protocol, name: str = "usbrea") -> str:
@@ -200,7 +205,7 @@ local function pf(f) fields[#fields + 1] = f; return f end
     out.append("\nlocal COMMANDS = {\n")
     for c, cid, roles, consts, masked, setup in cmds:
         frames = ", ".join(map(str, c.frames[:8]))
-        out.append(f"    -- {c.name}: {c.confidence:.0%} confidence, evidence frames {frames}\n")
+        out.append(f"    -- {_lua_comment(c.name)}: {c.confidence:.0%} confidence, evidence frames {frames}\n")
         cs = ", ".join(f"{{{o}, 0x{v:02x}}}" for o, v in consts)
         ms = ", ".join(f"{{{o}, 0x{m:02x}, 0x{v:02x}}}" for o, m, v in masked)
         su = f"{{0x{setup[0]:02x}, 0x{setup[1]:02x}, 0x{setup[2]:04x}}}" if setup else "nil"

@@ -8,34 +8,47 @@ def _requires(r: dict) -> str:
     from .states import fmt
     if r.get("source") == "reply":
         st = r["setter"]
-        how = (f"switches it with `{st['command']} {fmt(st['value'])}` (the reply showed `{fmt(r['value'])}` after it "
+        how = (f"switches it with `{_md_code(st['command'])} {fmt(st['value'])}` (the reply showed `{fmt(r['value'])}` after it "
                f"each time, frames {', '.join(map(str, st['frames'][:8]))}) and reads it again" if st else
                "raises `StateError` when it reports another value (no command in the capture changed it)")
-        return (f"- Only sent while the device reported `{r['state']} {fmt(r['value'])}` ({r['reply']} {r['where']}): "
+        return (f"- Only sent while the device reported `{_md_code(r['state'])} {fmt(r['value'])}` ({_md(r['reply'])} {r['where']}): "
                 f"{r['count']}x, the last reply before it in frame(s) {', '.join(map(str, r['reply_frames']))}; other "
                 f"commands were used while it reported {', '.join(f'`{fmt(v)}`' for v in r['other_values'])}. The "
                 f"driver reads it first and {how}")
-    return (f"- Only sent while `{r['state']} {r['value']:g}`: {r['count']}x, each after the `{r['state']}` "
+    return (f"- Only sent while `{_md_code(r['state'])} {r['value']:g}`: {r['count']}x, each after the `{_md_code(r['state'])}` "
             f"command in frame(s) {', '.join(map(str, r['setter_frames']))}; other commands were used with "
-            f"`{r['state']}` {', '.join(f'{v:g}' for v in r['other_values'])}. The driver sets "
-            f"`{r['state']} {r['value']:g}` first (or raises `StateError` with `auto_state=False`)")
+            f"`{_md_code(r['state'])}` {', '.join(f'{v:g}' for v in r['other_values'])}. The driver sets "
+            f"`{_md_code(r['state'])} {r['value']:g}` first (or raises `StateError` with `auto_state=False`)")
 
 
 def _switch(sw: dict) -> str:
     from .states import fmt
     back = (f", then back to the value from before ({', '.join(fmt(v) for v in sw['restore_values'])}; frames "
             f"{', '.join(map(str, sw['restore_frames'][:8]))})" if sw["restore"] == "previous" else
-            f", then to `{sw['state']} {fmt(sw['restore'])}` (frames {', '.join(map(str, sw['restore_frames'][:8]))})"
+            f", then to `{_md_code(sw['state'])} {fmt(sw['restore'])}` (frames {', '.join(map(str, sw['restore_frames'][:8]))})"
             if sw["restore"] is not None else ", and left it there")
-    return (f"- Switches `{sw['state']}` inside the action: {sw['count']}x the app sent `{sw['state']} "
+    return (f"- Switches `{_md_code(sw['state'])}` inside the action: {sw['count']}x the app sent `{_md_code(sw['state'])} "
             f"{fmt(sw['enter'])}` first (frames {', '.join(map(str, sw['enter_frames'][:8]))}){back}. The rows below "
-            f"are the action's own packets; the driver sends the `{sw['state']}` command around them")
+            f"are the action's own packets; the driver sends the `{_md_code(sw['state'])}` command around them")
 
+
+
+def _md(text) -> str:
+    """Untrusted text (labels, file names) placed in Markdown: one line, no raw HTML, links or code spans."""
+    s = "".join(" " if not ch.isprintable() else ch for ch in str(text))
+    for ch in "\\`<>[]|!*_":
+        s = s.replace(ch, "\\" + ch)
+    return s
+
+
+def _md_code(text) -> str:
+    """Untrusted text placed inside a Markdown code span."""
+    return "".join(" " if (ch == "`" or not ch.isprintable()) else ch for ch in str(text))
 
 def render(proto: Protocol, capture: str = "", sha256: str = "") -> str:
     L = ["# usb-rea protocol report", ""]
     if capture:
-        L.append(f"Capture: `{capture}`" + (f" (sha256 `{sha256[:16]}…`)" if sha256 else ""))
+        L.append(f"Capture: `{_md_code(capture)}`" + (f" (sha256 `{sha256[:16]}…`)" if sha256 else ""))
     ids = f"{proto.vid:04x}:{proto.pid:04x}" if proto.vid is not None else "unknown (no GET_DESCRIPTOR in capture)"
     L += [f"Device: `{ids}`", "",
           "Frame numbers match Wireshark's `frame.number`; open the capture and jump to them to verify each claim.", ""]
@@ -48,7 +61,7 @@ def render(proto: Protocol, capture: str = "", sha256: str = "") -> str:
         chan = f"{XFER_NAMES.get(c.xfer_type)} EP 0x{c.endpoint:02x}"
         if c.setup:
             chan += f", setup `{c.setup.hex(' ')}`"
-        L += [f"## `{c.name}`", "", f"- Channel: {chan}", f"- Length: {c.length} bytes",
+        L += [f"## `{_md_code(c.name)}`", "", f"- Channel: {chan}", f"- Length: {c.length} bytes",
               f"- Confidence: {c.confidence:.0%}"] + [_requires(r) for r in c.requires or []] + (
               [_switch(c.switch)] if c.switch else []) + ([f"- HID: {hid_by_cmd[c.name]}"] if c.name in hid_by_cmd else []) + ["", "| Byte | Role | Encoding |", "|---|---|---|"]
         fields = list(c.fields)
@@ -65,7 +78,7 @@ def render(proto: Protocol, capture: str = "", sha256: str = "") -> str:
                 L += [f"| {x.offset} | {x.kind} | `{x.describe()}` |" for x in run]
         L += ["", "Evidence:", "", "| Action | Payload | Frame |", "|---|---|---|"]
         for label, hx, fr in c.samples:
-            L.append(f"| {label} | `{hx}` | {fr} |")
+            L.append(f"| {_md(label)} | `{hx}` | {fr} |")
         for n in c.notes:
             L.append(f"\n> Note: {n}")
         L.append("")
@@ -99,7 +112,7 @@ def render(proto: Protocol, capture: str = "", sha256: str = "") -> str:
     if proto.observations:
         L += _observations(proto)
     if proto.unmatched:
-        L += ["## Actions with no host→device data", ""] + [f"- {u}" for u in proto.unmatched] + [""]
+        L += ["## Actions with no host→device data", ""] + [f"- {_md(u)}" for u in proto.unmatched] + [""]
     return "\n".join(L)
 
 
@@ -240,7 +253,7 @@ def _handshake(proto: Protocol) -> list[str]:
         for t in s["tokens"]:
             for u in (u for u in t["used_by"] if "command" in u):
                 pk = f" (packet {u['packet'] + 1})" if u["packet"] else ""
-                L.append(f"- Command `{u['command']}`{pk} bytes {u['offset']}-{u['offset'] + t['width'] - 1} "
+                L.append(f"- Command `{_md_code(u['command'])}`{pk} bytes {u['offset']}-{u['offset'] + t['width'] - 1} "
                          f"repeat bytes {t['reply_offset']}-{t['reply_offset'] + t['width'] - 1} of the reply "
                          f"to step {s['step']}; the driver fills them in from the live reply.")
         for e in s["echoes"]:
@@ -286,7 +299,7 @@ def _observations(proto: Protocol) -> list[str]:
          "an unmatched one had no reply within 1 s, or fits no reading (or several).", "",
          "| Marker | At | Name | Value | Matched |", "|---|---|---|---|---|"]
     for o in obs:
-        L.append(f"| {o['label']} | {o['time']:g} s | {o['name']} | {_shown(o['value'])} | "
+        L.append(f"| {_md(o['label'])} | {o['time']:g} s | {_md(o['name'])} | {_md(_shown(o['value']))} | "
                  f"{', '.join(o['matched']) or 'no'} |")
     return L + [""]
 
@@ -313,7 +326,7 @@ def _chan(endpoint: int, xfer_type: int, setup: bytes | None = None) -> str:
 
 def _reply_head(r) -> list[str]:
     what = {"command": "command", "background": "background poll", "control read": "control read"}[r.source]
-    L = [f"### Reply to `{r.query}` ({what})", ""]
+    L = [f"### Reply to `{_md_code(r.query)}` ({what})", ""]
     if r.query_payload:
         L.append(f"- Query: {_chan(r.query_endpoint, r.query_xfer_type, r.query_setup)}, `{r.query_payload}`"
                  + (f" (packet {r.packet + 1} of the transaction)" if r.packet else ""))
@@ -343,7 +356,7 @@ def _responses(proto: Protocol) -> list[str]:
          "own: only its observed range is claimed.", ""]
     for r in proto.responses:
         if r.source == "report":
-            L += [f"### Status report {r.query.rsplit(' ', 1)[-1]} (sent by the device on its own)", "",
+            L += [f"### Status report {_md(r.query.rsplit(' ', 1)[-1])} (sent by the device on its own)", "",
                   f"- Channel: {_chan(r.endpoint, r.xfer_type)}, {r.length} bytes, about every {r.period_ms:g} ms, "
                   "with no query before it",
                   f"- Reports: {r.answered}",
@@ -379,7 +392,7 @@ def _responses(proto: Protocol) -> list[str]:
             if f.table is not None:
                 bits = f", bits {f.bit_offset}-{f.bit_offset + f.bit_width - 1}" if f.bit_width else ""
                 what = (f"(byte {f.offset}{bits}) is a mode, one raw value per label the app showed: `"
-                        + ", ".join(f"0x{k:02x} = {v}" for k, v in f.table.items()) + "`")
+                        + ", ".join(f"0x{k:02x} = {_md_code(v)}" for k, v in f.table.items()) + "`")
             elif f.bit_width == 1:
                 what = f"(byte {f.offset}, bit {f.bit_offset}) is on when the bit is 1"
             elif f.bit_width:
@@ -409,10 +422,10 @@ def _responses(proto: Protocol) -> list[str]:
                          "the driver returns None there" if lo is not None else
                          f"; the app showed `{word}` instead above {hi:g}, the highest raw it showed a number for, "
                          "and the driver returns None there")
-            L += ["", f"`{f.name}` {what}, "
+            L += ["", f"`{_md_code(f.name)}` {what}, "
                   f"from {len(f.observed)} observation(s) of the vendor app's display:", "",
                   "| App showed | Marker at | Raw | Reply frame |", "|---|---|---|---|"]
-            L += [f"| {f.name} {('off', 'on')[int(v)] if f.bit_width == 1 else _shown(v)} | {t:g} s | "
+            L += [f"| {_md(f.name)} {('off', 'on')[int(v)] if f.bit_width == 1 else _md(_shown(v))} | {t:g} s | "
                   f"{f'0x{raw:02x}' if f.table is not None else raw} | {fr} |"
                   for v, raw, fr, t in _evidence(f)]
         shown = r.samples[:8]
@@ -421,7 +434,7 @@ def _responses(proto: Protocol) -> list[str]:
         if r.source == "report":
             L[-2:] = ["| Reply | Frame |", "|---|---|"]
         for label, qf, hx, rf in shown:
-            L.append(f"| `{hx}` | {rf} |" if r.source == "report" else f"| {label or '-'} | {qf} | `{hx}` | {rf} |")
+            L.append(f"| `{hx}` | {rf} |" if r.source == "report" else f"| {_md(label) if label else '-'} | {qf} | `{hx}` | {rf} |")
         for n in r.notes:
             L.append(f"\n> Note: {n}")
         L.append("")

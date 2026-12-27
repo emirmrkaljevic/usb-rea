@@ -14,6 +14,7 @@ from .actions import find_background, pattern
 from .checksums import CHECKSUMS, compute, covered
 from .model import Transfer
 from .pcap import find_ids, read_transfers
+from .report import _md_code
 
 PREFIX = 2          # messages on one channel that share this many first bytes form a group
 MAX_GROUPS = 40
@@ -224,7 +225,7 @@ def _short(hexs: str, limit: int = 32) -> str:
 def render_blind(d: dict, capture: str = "") -> str:
     lines = ["# usb-rea blind analysis (no labels)", ""]
     if capture:
-        lines += [f"Capture: `{capture}`", ""]
+        lines += [f"Capture: `{_md_code(capture)}`", ""]
     dev = f"{d['vid']:04x}:{d['pid']:04x}" if d["vid"] is not None else "unknown"
     lines += [f"Device: `{dev}`", "", f"> {d['note']}", "",
               f"Host-to-device messages: {d['host_to_device_messages']}; "
