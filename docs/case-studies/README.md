@@ -10,6 +10,12 @@ Packets were written from liquidctl's `ga2_lcd.py` (`GA2LCD`) driver. usb-rea re
 and pump duty in framed commands, and the handshake status with fan rpm, pump rpm and liquid
 temperature.
 
+## [SteelSeries Aerox 3 (1038:1836)](steelseries-aerox-3.md)
+
+Packets were written from the SteelSeries Aerox 3 profile in rivalcfg. usb-rea recovered the
+TrueMove Core sensitivity, the polling rate lookup, the three LED zones at different offsets,
+LED brightness and save.
+
 ## [NZXT Control Hub (1e71:2022)](nzxt-control-hub.md)
 
 Packets were written from liquidctl's `control_hub.py` (`ControlHub`) driver. usb-rea recovered the

@@ -284,7 +284,9 @@ _dev(0x7793, 0x5912, "NZXT E650", [_liq("nzxt_epsu.py")])
 _dev(0x7793, 0x2500, "NZXT E850", [_liq("nzxt_epsu.py")])
 
 # rivalcfg device modules: https://github.com/flozz/rivalcfg/blob/master/rivalcfg/devices/
-_dev(0x1038, 0x1836, "SteelSeries Aerox 3", [_riv("aerox3.py")])
+_dev(0x1038, 0x1836, "SteelSeries Aerox 3", [_riv("aerox3.py"),
+     _p("usb-rea case study", DOCS + "case-studies/steelseries-aerox-3.md",
+        "TrueMove Core sensitivity, polling rate lookup, three LED zones at different offsets, brightness and save")])
 _dev(0x1038, 0x183A, "SteelSeries Aerox 3 Wireless (wired mode)", [_riv("aerox3_wireless_wired.py")])
 _dev(0x1038, 0x187A, "SteelSeries Aerox 3 Wireless CS2 Dragon Lore Edition (wired mode)", [_riv("aerox3_wireless_wired.py")])
 _dev(0x1038, 0x1838, "SteelSeries Aerox 3 Wireless (2.4 GHz wireless mode)", [_riv("aerox3_wireless_wireless.py")])
