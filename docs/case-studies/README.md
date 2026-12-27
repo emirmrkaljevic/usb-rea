@@ -4,6 +4,12 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [NZXT Control Hub (1e71:2022)](nzxt-control-hub.md)
+
+Packets were written from liquidctl's `control_hub.py` (`ControlHub`) driver. usb-rea recovered the
+fan duty with its channel bit, the 76-byte fixed colour packet with the channel lookup and 24 GRB
+repeats, the apply packet, and the status report with fan rpm, fan duty and noise.
+
 ## [SteelSeries Prime (1038:182e and family)](steelseries-prime.md)
 
 Packets were written from the SteelSeries Prime profile in rivalcfg. usb-rea recovered the

@@ -217,7 +217,9 @@ _dev(0x1E71, 0x2015, "NZXT H1 V2", [_liq("smart_device.py")])
 _dev(0x1E71, 0x2012, "NZXT 2023 RGB Controller", HUE)
 _dev(0x1E71, 0x2021, "NZXT 2023 RGB Controller", HUE)
 _dev(0x1E71, 0x2022, "NZXT Control Hub", [_liq("control_hub.py"),
-     _rgb("NZXTHue2Controller/NZXTHue2ControllerDetect.cpp")])
+     _rgb("NZXTHue2Controller/NZXTHue2ControllerDetect.cpp"),
+     _p("usb-rea case study", DOCS + "case-studies/nzxt-control-hub.md",
+        "fan duty with a channel bit, 76-byte fixed colour with 24 GRB repeats, status sensors")])
 # OpenRGB Hue 2 family IDs that smart_device.py does not list
 _dev(0x1E71, 0x2005, "NZXT motherboard RGB device",
      [_rgb("NZXTHue2Controller/NZXTHue2ControllerDetect.cpp")])
