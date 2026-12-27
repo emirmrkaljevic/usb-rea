@@ -255,7 +255,9 @@ _dev(0x0DB0, 0xCA00, "Suspected MSI MPG Coreliquid", [_liq("msi.py")],
      limits="liquidctl only drives it with the experimental_coreliquid_cooler unsafe flag")
 _dev(0x0DB0, 0xCA02, "Suspected MSI MPG Coreliquid", [_liq("msi.py")],
      limits="liquidctl only drives it with the experimental_coreliquid_cooler unsafe flag")
-_dev(0x0416, 0x7395, "Lian Li GA II LCD", [_liq("ga2_lcd.py")])
+_dev(0x0416, 0x7395, "Lian Li GA II LCD", [_liq("ga2_lcd.py"),
+     _p("usb-rea case study", DOCS + "case-studies/lianli-ga2-lcd.md",
+        "fan and pump duty in framed 64-byte commands, handshake status with u16be rpm and split-decimal temperature")])
 _dev(0x0C70, 0xF00E, "Aquacomputer D5 Next", [_liq("aquacomputer.py")])
 _dev(0x0C70, 0xF00A, "Aquacomputer Farbwerk", [_liq("aquacomputer.py")])
 _dev(0x0C70, 0xF010, "Aquacomputer Farbwerk 360", [_liq("aquacomputer.py"),

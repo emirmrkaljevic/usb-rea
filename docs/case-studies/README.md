@@ -4,6 +4,12 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [Lian Li GA II LCD (0416:7395)](lianli-ga2-lcd.md)
+
+Packets were written from liquidctl's `ga2_lcd.py` (`GA2LCD`) driver. usb-rea recovered the fan
+and pump duty in framed commands, and the handshake status with fan rpm, pump rpm and liquid
+temperature.
+
 ## [NZXT Control Hub (1e71:2022)](nzxt-control-hub.md)
 
 Packets were written from liquidctl's `control_hub.py` (`ControlHub`) driver. usb-rea recovered the
