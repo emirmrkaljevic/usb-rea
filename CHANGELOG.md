@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## v0.7.29 (2026-12-27)
 - Security: `capture stop` and the `capture_stop` MCP tool no longer read a PID file from the working directory. The MCP server stops the capture process it started itself, and the CLI keeps its state in a private per-user runtime directory (`$XDG_RUNTIME_DIR/usb-rea` or a `0700` temp directory) and only signals a positive PID that still belongs to the dumpcap / tshark / USBPcapCMD process it launched. Symlinked state files are not followed.
 - Case study: SteelSeries Rival 110 / Rival 106 (`1038:1729`, `1816`), written from rivalcfg (`rival110.py`). Both sensitivity presets in 32-byte padded reports, polling rate lookup, LED colour, light effect, button 6 mode and save.
 - Case study: SteelSeries Aerox 3 (`1038:1836`), written from rivalcfg (`aerox3.py`). TrueMove Core sensitivity, polling rate lookup, three LED zones at different offsets, LED brightness and save.
