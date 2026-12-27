@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Case study: SteelSeries Rival 110 / Rival 106 (`1038:1729`, `1816`), written from rivalcfg (`rival110.py`). Both sensitivity presets in 32-byte padded reports, polling rate lookup, LED colour, light effect, button 6 mode and save.
 - Case study: SteelSeries Aerox 3 (`1038:1836`), written from rivalcfg (`aerox3.py`). TrueMove Core sensitivity, polling rate lookup, three LED zones at different offsets, LED brightness and save.
 - Case study: Lian Li GA II LCD (`0416:7395`), written from liquidctl (`ga2_lcd.py`). Fan and pump duty in framed commands, and the handshake status with fan rpm, pump rpm and liquid temperature.
 - Case study: NZXT Control Hub (`1e71:2022`), written from liquidctl (`control_hub.py`). Fan duty with a channel bit, 76-byte fixed colour packets with 24 GRB repeats and a channel lookup, the apply packet, and the status report with fan rpm, fan duty and noise.

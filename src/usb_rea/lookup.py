@@ -329,8 +329,12 @@ _dev(0x1038, 0x170A, "SteelSeries Rival 100 (Dell China)", [_riv("rival100.py")]
 _dev(0x1038, 0x170B, "SteelSeries Rival 100 Dota 2 Edition (retail)", [_riv("rival100.py")])
 _dev(0x1038, 0x170C, "SteelSeries Rival 100 Dota 2 Edition (Lenovo)", [_riv("rival100.py")])
 _dev(0x1038, 0x1814, "SteelSeries Rival 105", [_riv("rival100.py")])
-_dev(0x1038, 0x1729, "SteelSeries Rival 110", [_riv("rival110.py")])
-_dev(0x1038, 0x1816, "SteelSeries Rival 106", [_riv("rival110.py")])
+_dev(0x1038, 0x1729, "SteelSeries Rival 110", [_riv("rival110.py"),
+     _p("usb-rea case study", DOCS + "case-studies/steelseries-rival-110.md",
+        "32-byte padded reports, PMW3326 sensitivity presets, polling rate lookup, colour, light effect and save")])
+_dev(0x1038, 0x1816, "SteelSeries Rival 106", [_riv("rival110.py"),
+     _p("usb-rea case study", DOCS + "case-studies/steelseries-rival-110.md",
+        "32-byte padded reports, PMW3326 sensitivity presets, polling rate lookup, colour, light effect and save")])
 RIVAL3 = [_riv("rival3.py"), _p("usb-rea case study", DOCS + "case-studies/steelseries-rival-3.md",
                                 "ground truth: zone colour with the zone as an argument, polling rate lookup, DPI table")]
 _dev(0x1038, 0x1824, "SteelSeries Rival 3", RIVAL3)

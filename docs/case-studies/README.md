@@ -16,6 +16,12 @@ Packets were written from the SteelSeries Aerox 3 profile in rivalcfg. usb-rea r
 TrueMove Core sensitivity, the polling rate lookup, the three LED zones at different offsets,
 LED brightness and save.
 
+## [SteelSeries Rival 110 / Rival 106 (1038:1729, 1816)](steelseries-rival-110.md)
+
+Packets were written from the SteelSeries Rival 110 / Rival 106 profile in rivalcfg. usb-rea
+recovered both sensitivity presets in 32-byte padded reports, the polling rate lookup, LED
+colour, light effect, button 6 mode and save.
+
 ## [NZXT Control Hub (1e71:2022)](nzxt-control-hub.md)
 
 Packets were written from liquidctl's `control_hub.py` (`ControlHub`) driver. usb-rea recovered the
