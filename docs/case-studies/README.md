@@ -4,6 +4,12 @@ These are walk-throughs of what usb-rea recovered on a specific device, includin
 (where a fixture exists) a command you can run yourself. Seven of them use a capture that also
 runs in CI.
 
+## [SteelSeries Prime (1038:182e and family)](steelseries-prime.md)
+
+Packets were written from the SteelSeries Prime profile in rivalcfg. usb-rea recovered the
+sensitivity as dpi / 50 in a little-endian 16-bit value, the polling rate lookup, the wheel LED
+colour with its fixed suffix, the wheel brightness as a little-endian 16-bit value, and save.
+
 ## [Corsair H110i GT (1b1c:0c04)](corsair-h110i-gt.md)
 
 Packets were written from liquidctl's `coolit.py` (`Coolit`) driver. usb-rea recovered the 7-packet

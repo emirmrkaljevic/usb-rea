@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Case study: SteelSeries Prime (`1038:182e` and family), written from rivalcfg (`prime.py`). Sensitivity as `dpi / 50` in u16le, polling rate lookup, wheel LED colour with a fixed suffix, wheel brightness as u16le, and save.
 - Case study & inference: Corsair H110i GT (`1b1c:0c04`), written from liquidctl (`coolit.py`). 7-packet fan duty transactions; a sequence counter that rolls over from 31 to 1 is now recovered as a counter that wraps `1..31` instead of staying unknown, and the generated driver wraps it the same way.
 - Case study & pipeline: Aquacomputer Farbwerk 360 (`0c70:f010`), written from liquidctl (`aquacomputer.py`), with 182-byte periodic status report and 20 temperature sensors (4 hardware, 16 software). Fixed `pipeline.analyze()` device selection to fall back to IN traffic on read-only captures with no OUT packets so `VID:PID` is preserved.
 - Case study: SteelSeries Rival 100 / Rival 105 (`1038:1702` and family), written from rivalcfg (`rival100.py`). 8-step non-linear DPI lookup tables for both presets, polling rate lookup, LED colour, light effect, button 6 mode and save.

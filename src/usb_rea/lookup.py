@@ -299,9 +299,15 @@ _dev(0x1038, 0x1874, "SteelSeries Aerox 9 Wireless WOW Edition (2.4 GHz wireless
 _dev(0x1038, 0x137A, "SteelSeries Kana v2", [_riv("kanav2.py")])
 _dev(0x1038, 0x1366, "SteelSeries Kinzu v2", [_riv("kinzuv2.py")])
 _dev(0x1038, 0x1378, "SteelSeries Kinzu v2", [_riv("kinzuv2.py")])
-_dev(0x1038, 0x182E, "SteelSeries Prime", [_riv("prime.py")])
-_dev(0x1038, 0x182A, "SteelSeries Prime Rainbow 6 Siege Black Ice Edition", [_riv("prime.py")])
-_dev(0x1038, 0x1856, "SteelSeries Prime CS:GO Neo Noir Edition", [_riv("prime.py")])
+_dev(0x1038, 0x182E, "SteelSeries Prime", [_riv("prime.py"),
+     _p("usb-rea case study", DOCS + "case-studies/steelseries-prime.md",
+        "sensitivity as dpi / 50 in u16le, polling rate lookup, wheel colour and u16le brightness")])
+_dev(0x1038, 0x182A, "SteelSeries Prime Rainbow 6 Siege Black Ice Edition", [_riv("prime.py"),
+     _p("usb-rea case study", DOCS + "case-studies/steelseries-prime.md",
+        "sensitivity as dpi / 50 in u16le, polling rate lookup, wheel colour and u16le brightness")])
+_dev(0x1038, 0x1856, "SteelSeries Prime CS:GO Neo Noir Edition", [_riv("prime.py"),
+     _p("usb-rea case study", DOCS + "case-studies/steelseries-prime.md",
+        "sensitivity as dpi / 50 in u16le, polling rate lookup, wheel colour and u16le brightness")])
 _dev(0x1038, 0x184D, "SteelSeries Prime Mini", [_riv("prime_mini.py")])
 _dev(0x1038, 0x182C, "SteelSeries Prime+", [_riv("prime_plus.py")])
 _dev(0x1038, 0x1842, "SteelSeries Prime Wireless (wired mode)", [_riv("prime_wireless_wired.py")])
