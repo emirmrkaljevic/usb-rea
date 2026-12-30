@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v0.9.1 (2026-12-30)
+- Security hardening for the local browser interface and the standalone control panel: gzip decompression is size-limited in the CLI, MCP server and UI, and nested gzip uploads are rejected by the UI.
+- `usb-rea ui --host` now refuses non-local addresses unless `--allow-remote` is passed, and prints a warning when it is.
+- The standalone control panel rejects missing Host headers, accepts IPv6 loopback (`[::1]`) and sends the same security headers as the main UI.
+- Malformed request framing, non-ASCII session tokens and unusual upload file names are handled with clean errors. Local temporary paths are no longer shown in UI errors or exported reports.
+- The update-check cache is written atomically with private permissions and does not follow a symlinked cache directory. Local servers close stalled connections after 30 seconds. Large `--pcap` files and markers sidecars are checked for size before reading.
+
 ## v0.9.0 (2026-12-30)
 - Added a generated device control panel inside `usb-rea ui` (switch between `Protocol` and `Control` views) with sliders, mode buttons and color pickers built directly from inferred commands, a `Dry run` toggle with live packet preview, and export of a standalone control panel script (`usb-rea panel`).
 - Added an optional `hidapi` driver backend (`--backend hidapi` on `usb-rea scaffold` and `usb-rea panel`, `backend="hidapi"` on the `scaffold_driver` MCP tool, and an inline `pyusb` / `hidapi` toggle in `usb-rea ui`) for HID interrupt and Feature report devices while keeping `pyusb` as the default.
