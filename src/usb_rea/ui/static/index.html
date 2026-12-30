@@ -25,29 +25,32 @@
   --faint: #D8CBB4;
   --hair: #B09E82;
   --error: #8E3B2F;
+  --hover: #EEE5D4;
   --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 [data-theme="dark"] {
-  --bg: #141311;
-  --paper: #141311;
-  --ink: #EAE4D8;
-  --muted: #BDB3A2;
-  --subtle: #8E8577;
-  --border: #2C2822;
-  --border-strong: #75664E;
-  --input-bg: #1B1916;
-  --input-border: #3A342B;
-  --byte: #8A8173;
-  --byte-hi-bg: #2E281F;
-  --byte-hi-ink: #EAE4D8;
-  --dot: #C8A97E;
-  --btn-bg: #EAE4D8;
-  --btn-ink: #141311;
-  --faint: #2C2822;
-  --hair: #544B3F;
-  --error: #D48A7E;
+  color-scheme: dark;
+  --bg: #181613;
+  --paper: #181613;
+  --ink: #F5F0E6;
+  --muted: #E0D7C8;
+  --subtle: #CFC4B2;
+  --border: #4A4237;
+  --border-strong: #9A886C;
+  --input-bg: #211E19;
+  --input-border: #5A4F40;
+  --byte: #D8CFC0;
+  --byte-hi-bg: #66502F;
+  --byte-hi-ink: #FFF8E8;
+  --dot: #D8B88A;
+  --btn-bg: #F5F0E6;
+  --btn-ink: #181613;
+  --faint: #625745;
+  --hair: #8C7C63;
+  --error: #F0A394;
+  --hover: #27231D;
 }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -202,6 +205,7 @@ html, body {
 }
 
 .drafting {
+  flex-direction: column;
   flex: 1 1 63%;
   min-width: 0;
   position: relative;
@@ -446,14 +450,15 @@ html, body {
 
 /* Results mode */
 .cmd {
-  padding: 22px 0 24px;
-  border-top: 1px solid var(--border);
+  padding: 19px 10px 20px;
+  margin: 0 -10px;
+  border-bottom: 1px solid var(--border);
   cursor: pointer;
+  transition: background-color 0.12s ease;
 }
 
-.cmd:first-child {
-  border-top: none;
-  padding-top: 0;
+.cmd:hover {
+  background: var(--hover);
 }
 
 .cmd .k {
@@ -609,6 +614,252 @@ table.bytes td.idx {
   .pane-footer { padding: 12px 24px 24px; }
   .leader-line { display: none; }
 }
+
+.diagram-caption {
+  position: absolute;
+  left: 36px;
+  right: 36px;
+  bottom: 42px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--muted);
+  pointer-events: none;
+  overflow-wrap: anywhere;
+}
+.diagram-caption .device {
+  font-size: 17px;
+  font-weight: 500;
+  color: var(--ink);
+  letter-spacing: -0.01em;
+}
+.diagram-caption .capture {
+  margin-top: 5px;
+  font-size: 13px;
+  color: var(--subtle);
+}
+.diagram-svg { max-height: calc(100vh - 235px); width: min(560px, 100%, calc((100vh - 235px) * 0.909)); height: auto; }
+.diagram-wrap { max-width: 560px; }
+
+.results-head {
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+.kicker {
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--subtle);
+  margin-bottom: 8px;
+}
+.results-head h1 {
+  font-size: 27px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  color: var(--ink);
+  margin-bottom: 8px;
+}
+.results-head p {
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.pane-scroll.results-scroll { padding-top: 38px; }
+.cmd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 7px;
+  min-height: 20px;
+}
+.cmd .cmd-head .k { margin-bottom: 0; font-size: 13px; overflow-wrap: anywhere; }
+.cmd-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  font-size: 12.5px;
+  color: var(--subtle);
+}
+.cmd-hint svg { width: 14px; height: 14px; display: block; transition: transform 0.15s ease; }
+.cmd[aria-expanded="true"] .cmd-hint svg { transform: rotate(90deg); }
+.cmd:hover .cmd-hint { color: var(--ink); }
+.cmd:focus-visible { outline: 2px solid var(--border-strong); outline-offset: 2px; }
+.pane-footer.results-footer {
+  margin: 0 48px 0 54px;
+  padding: 16px 0 32px;
+  border-top: 1px solid var(--border);
+}
+.pane-footer.results-footer .export-link {
+  color: var(--muted);
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 4px;
+}
+.pane-footer.results-footer .export-link:hover { color: var(--ink); text-decoration-color: currentColor; }
+[data-theme="dark"] table.bytes td.v { font-weight: 600; }
+[data-theme="dark"] table.bytes td.idx { font-size: 11.5px; }
+
+@media (max-width: 960px) {
+  .diagram-caption { position: static; left: auto; right: auto; bottom: auto; margin-top: 4px; flex: 0 0 auto; }
+  .diagram-caption .device { font-size: 14px; }
+  .diagram-caption .capture { display: none; }
+  .diagram-wrap { min-height: 0; flex: 1 1 auto; overflow: hidden; }
+  .diagram-svg { max-height: 100%; height: 100%; }
+  .pane-footer.results-footer { margin: 0 24px; padding: 12px 0 18px; }
+  .pane-scroll.results-scroll { padding-top: 24px; }
+}
+
+@media (min-width: 961px) {
+  .pane { flex-basis: 530px; width: 530px; }
+  .pane-scroll.results-scroll { padding-top: 34px; padding-bottom: 12px; }
+  .pane-footer.results-footer { padding-top: 20px; padding-bottom: 36px; }
+}
+.results-head { padding-bottom: 16px; }
+.results-head h1 { margin-bottom: 6px; }
+.cmd { padding: 16px 10px 17px; }
+.bytes-wrap { margin-top: 12px; }
+table.bytes td { padding-top: 4px; padding-bottom: 4px; }
+table.bytes td.idx { padding-top: 3px; }
+.note2 { margin-top: 11px; max-width: none; text-wrap: pretty; }
+
+.top { position: relative; }
+.search {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: 300px;
+  z-index: 20;
+}
+.search-box {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px 0 12px;
+  border-radius: 17px;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg);
+  color: var(--subtle);
+}
+.search-box:focus-within { border-color: var(--border-strong); }
+.search-icon { width: 14px; height: 14px; flex: 0 0 14px; }
+.search-box input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 13.5px;
+}
+.search-box input::placeholder { color: var(--subtle); }
+.search-key {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--subtle);
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  padding: 0 5px;
+  line-height: 17px;
+}
+.search-pop {
+  position: absolute;
+  top: 42px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 360px;
+  max-height: min(520px, calc(100vh - 130px));
+  overflow-y: auto;
+  background: var(--input-bg);
+  border: 1px solid var(--border);
+  box-shadow: 0 14px 34px rgba(35, 31, 27, 0.10);
+  padding: 8px;
+}
+[data-theme="dark"] .search-pop { box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45); }
+.pop-title {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--subtle);
+  padding: 8px 10px 6px;
+}
+.pop-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--sans);
+  text-align: left;
+  padding: 9px 10px;
+  cursor: pointer;
+}
+.pop-row:hover, .pop-row.active { background: var(--hover); }
+.pop-row .name { font-size: 15px; }
+.pop-row .meta { font-family: var(--mono); font-size: 12px; color: var(--subtle); flex: 0 0 auto; }
+.pop-device { flex-direction: column; align-items: flex-start; gap: 2px; }
+.pop-device .sub { font-size: 12.5px; color: var(--muted); }
+.pop-back {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 13px;
+  padding: 8px 10px 4px;
+  cursor: pointer;
+}
+.pop-back:hover { color: var(--ink); }
+.pop-empty { padding: 14px 10px; font-size: 13.5px; color: var(--muted); }
+.preview-k {
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: 0.03em;
+  color: var(--subtle);
+  margin-bottom: 8px;
+}
+.preview-title {
+  font-size: 26px;
+  line-height: 1.2;
+  font-weight: 500;
+  letter-spacing: -0.03em;
+  margin-bottom: 6px;
+}
+.preview-id {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 18px;
+}
+.preview-text {
+  font-size: 16px;
+  line-height: 1.45;
+  color: var(--ink);
+  max-width: 390px;
+}
+.preview-note {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  max-width: 390px;
+}
+.preview-actions { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+@media (max-width: 1100px) {
+  .search { width: 230px; }
+  .search-pop { width: 320px; }
+}
 </style>
 </head>
 <body>
@@ -628,12 +879,21 @@ table.bytes td.idx {
       </span>
       <span>usb-rea</span>
     </div>
+    <div class="search" id="search">
+      <div class="search-box" id="search-box">
+        <svg class="search-icon" aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="M10.4 10.4L14 14"/></svg>
+        <input type="text" id="search-input" placeholder="Search devices..." autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="search-pop" aria-label="Search devices">
+        <kbd class="search-key" id="search-key">/</kbd>
+      </div>
+      <div class="search-pop hidden" id="search-pop" role="listbox"></div>
+    </div>
     <div class="top-right" id="top-right"></div>
   </header>
 
   <main class="workspace">
     <section class="drafting" id="drafting">
       <div class="diagram-wrap" id="diagram-wrap"></div>
+      <div class="diagram-caption" id="diagram-caption"></div>
       <div class="leader-line" id="leader-line"></div>
     </section>
 
@@ -670,6 +930,13 @@ table.bytes td.idx {
   let inlineLabelsText = "";
   let timerHandle = null;
   let lastSvgType = null;
+  let catalogData = null;
+  let selectedDevice = null;
+  let searchCategory = "";
+  let searchOpen = false;
+  const searchInput = document.getElementById("search-input");
+  const searchPop = document.getElementById("search-pop");
+  const searchBox = document.getElementById("search-box");
 
   function initTheme() {
     const params = new URLSearchParams(window.location.search);
@@ -795,7 +1062,7 @@ table.bytes td.idx {
       const newBtn = document.createElement("button");
       newBtn.type = "button";
       newBtn.className = "text-btn";
-      newBtn.textContent = "New";
+      newBtn.textContent = "New capture";
       newBtn.addEventListener("click", handleReset);
       topRightEl.appendChild(newBtn);
     }
@@ -804,10 +1071,56 @@ table.bytes td.idx {
 
   function renderDiagram() {
     if (!appState) return;
-    if (appState.device_type !== lastSvgType) {
-      diagramWrapEl.innerHTML = appState.device_svg || "";
-      lastSvgType = appState.device_type;
+    const shownType = selectedDevice ? selectedDevice.device_type : appState.device_type;
+    const shownSvg = selectedDevice && catalogData && catalogData.diagrams
+      ? catalogData.diagrams[selectedDevice.device_type]
+      : appState.device_svg;
+    if (shownType !== lastSvgType || selectedDevice) {
+      diagramWrapEl.innerHTML = shownSvg || "";
+      lastSvgType = shownType;
     }
+    if (selectedDevice) {
+      const caption = document.getElementById("diagram-caption");
+      clearEl(caption);
+      const device = document.createElement("div");
+      device.className = "device";
+      device.textContent = selectedDevice.name;
+      const details = document.createElement("div");
+      details.className = "capture";
+      details.textContent = selectedDevice.category_label + (selectedDevice.vid_pid ? " \u00b7 " + selectedDevice.vid_pid : "");
+      caption.appendChild(device);
+      caption.appendChild(details);
+      leaderEl.classList.remove("visible");
+      return;
+    }
+    const names = {
+      fan: "USB Fan / Cooler",
+      lamp: "USB Lamp / RGB Light",
+      mouse: "USB Mouse",
+      headset: "USB Headset",
+      lcd: "USB LCD / Screen",
+      psu: "USB Power Supply",
+      keypad: "USB Macro Keypad",
+      generic: "USB Device"
+    };
+    const caption = document.getElementById("diagram-caption");
+    clearEl(caption);
+    const device = document.createElement("div");
+    device.className = "device";
+    device.textContent = names[appState.device_type] || names.generic;
+    const details = document.createElement("div");
+    details.className = "capture";
+    if (appState.mode === "results" && appState.summary) {
+      const n = (appState.summary.commands || []).length;
+      const noun = appState.summary.kind === "blind" ? (n === 1 ? "message group" : "message groups") : (n === 1 ? "command" : "commands");
+      details.textContent = (appState.filename || "capture") + " \u00b7 " + n + " " + (appState.summary.kind === "blind" ? "" : "inferred ") + noun;
+    } else if (appState.recording) {
+      details.textContent = "Recording USB traffic";
+    } else {
+      details.textContent = "The drawing changes to match the device you open";
+    }
+    caption.appendChild(device);
+    caption.appendChild(details);
   }
 
   function updateLeaderLine() {
@@ -835,6 +1148,8 @@ table.bytes td.idx {
   function renderRecordIdle() {
     clearEl(paneScrollEl);
     clearEl(paneFooterEl);
+    paneScrollEl.classList.remove("results-scroll");
+    paneFooterEl.classList.remove("results-footer");
 
     const block = document.createElement("div");
     block.className = "idle-block";
@@ -947,6 +1262,8 @@ table.bytes td.idx {
   function renderRecordLive() {
     clearEl(paneScrollEl);
     clearEl(paneFooterEl);
+    paneScrollEl.classList.remove("results-scroll");
+    paneFooterEl.classList.remove("results-footer");
 
     const list = document.createElement("div");
     list.className = "rec-list";
@@ -1005,12 +1322,46 @@ table.bytes td.idx {
     inp.focus();
   }
 
+  function defaultCommandIndex() {
+    if (!appState || appState.mode !== "results" || !appState.summary) return -1;
+    const cmds = appState.summary.commands || [];
+    const matching = cmds.findIndex(function (c) {
+      return String(c.name).toLowerCase() === appState.device_type && (c.samples || []).length;
+    });
+    if (matching >= 0) return matching;
+    const parameterized = cmds.findIndex(function (c) {
+      return (c.value_offsets || []).length && (c.samples || []).length;
+    });
+    if (parameterized >= 0) return parameterized;
+    return cmds.findIndex(function (c) { return (c.samples || []).length; });
+  }
+
   function renderResults() {
+    const previousScroll = paneScrollEl.classList.contains("results-scroll") ? paneScrollEl.scrollTop : 0;
     clearEl(paneScrollEl);
     clearEl(paneFooterEl);
+    paneScrollEl.classList.add("results-scroll");
+    paneFooterEl.classList.add("results-footer");
 
     const summary = appState.summary || { commands: [] };
     const cmds = summary.commands || [];
+    const blind = summary.kind === "blind";
+
+    const header = document.createElement("div");
+    header.className = "results-head";
+    const kicker = document.createElement("div");
+    kicker.className = "kicker";
+    kicker.textContent = "Capture analysis";
+    const title = document.createElement("h1");
+    title.textContent = blind ? "Recorded messages" : "Inferred protocol";
+    const sub = document.createElement("p");
+    const countLabel = cmds.length + " " + (blind
+      ? (cmds.length === 1 ? "message group" : "message groups")
+      : (cmds.length === 1 ? "command detected" : "commands detected"));
+    sub.textContent = countLabel + (cmds.length ? ". Click one to inspect its bytes." : ".");
+    header.appendChild(title);
+    header.appendChild(sub);
+    paneScrollEl.appendChild(header);
 
     if (!cmds.length) {
       const empty = document.createElement("div");
@@ -1025,11 +1376,36 @@ table.bytes td.idx {
         card.setAttribute("data-idx", String(idx));
         card.setAttribute("role", "button");
         card.tabIndex = 0;
+        card.setAttribute("aria-expanded", isOpen ? "true" : "false");
 
+        const head = document.createElement("div");
+        head.className = "cmd-head";
         const k = document.createElement("div");
         k.className = "k";
         k.textContent = cmd.name;
-        card.appendChild(k);
+        head.appendChild(k);
+        if (cmd.samples && cmd.samples.length) {
+          const hint = document.createElement("span");
+          hint.className = "cmd-hint";
+          const hintText = document.createElement("span");
+          hintText.textContent = isOpen ? "Hide bytes" : "Show bytes";
+          hint.appendChild(hintText);
+          const ns = "http://www.w3.org/2000/svg";
+          const chevron = document.createElementNS(ns, "svg");
+          chevron.setAttribute("viewBox", "0 0 16 16");
+          chevron.setAttribute("fill", "none");
+          chevron.setAttribute("stroke", "currentColor");
+          chevron.setAttribute("stroke-width", "1.5");
+          chevron.setAttribute("stroke-linecap", "round");
+          chevron.setAttribute("stroke-linejoin", "round");
+          chevron.setAttribute("aria-hidden", "true");
+          const path = document.createElementNS(ns, "path");
+          path.setAttribute("d", "M6 3.5L10.5 8 6 12.5");
+          chevron.appendChild(path);
+          hint.appendChild(chevron);
+          head.appendChild(hint);
+        }
+        card.appendChild(head);
 
         const desc = document.createElement("div");
         desc.className = "desc";
@@ -1063,7 +1439,9 @@ table.bytes td.idx {
 
           const idxRow = document.createElement("tr");
           const emptyTd = document.createElement("td");
-          emptyTd.className = "lab";
+          emptyTd.className = "idx";
+          emptyTd.style.textAlign = "left";
+          emptyTd.textContent = "byte index";
           idxRow.appendChild(emptyTd);
           const count = cmd.byte_count || (cmd.samples[0].bytes || []).length;
           for (let i = 0; i < count; i++) {
@@ -1076,10 +1454,12 @@ table.bytes td.idx {
           wrap.appendChild(tbl);
           card.appendChild(wrap);
 
-          if (cmd.note) {
+          const legend = valSet.size ? (blind ? "Highlighted bytes change between messages." : "Highlighted bytes carry the setting you chose.") : "";
+          const explanation = [legend, cmd.note || ""].filter(Boolean).join(" ");
+          if (explanation) {
             const note = document.createElement("div");
             note.className = "note2";
-            note.textContent = cmd.note;
+            note.textContent = explanation;
             card.appendChild(note);
           }
         }
@@ -1115,6 +1495,7 @@ table.bytes td.idx {
       paneScrollEl.appendChild(err);
     }
 
+
     const bar = document.createElement("div");
     bar.className = "export-bar";
     const can = appState.can_export || {};
@@ -1139,6 +1520,7 @@ table.bytes td.idx {
       rep.className = "export-link";
       rep.href = "/api/export/report";
       rep.textContent = "report.md";
+      rep.title = "Download the analysis report";
       links.appendChild(rep);
     }
     if (can.dissector) {
@@ -1146,14 +1528,20 @@ table.bytes td.idx {
       dis.className = "export-link";
       dis.href = "/api/export/dissector";
       dis.textContent = "dissector.lua";
+      dis.title = "Download the Wireshark dissector";
       links.appendChild(dis);
     }
     if (links.childNodes.length) bar.appendChild(links);
     paneFooterEl.appendChild(bar);
+    paneScrollEl.scrollTop = previousScroll;
   }
 
   function renderPane() {
     if (!appState) return;
+    if (selectedDevice) {
+      renderDevicePreview();
+      return;
+    }
     if (appState.mode === "results") {
       renderResults();
     } else if (appState.recording) {
@@ -1212,7 +1600,7 @@ table.bytes td.idx {
     errorText = "";
     try {
       appState = await apiPostJson("/api/capture/stop", {});
-      activeCmdIndex = -1;
+      activeCmdIndex = defaultCommandIndex();
       renderAll();
     } catch (err) {
       errorText = err.message || "Could not stop capture.";
@@ -1224,7 +1612,8 @@ table.bytes td.idx {
     errorText = "";
     try {
       appState = await apiUploadPcap(file);
-      activeCmdIndex = -1;
+      selectedDevice = null;
+      activeCmdIndex = defaultCommandIndex();
       renderAll();
     } catch (err) {
       errorText = err.message || "Could not analyze file.";
@@ -1260,11 +1649,225 @@ table.bytes td.idx {
   window.addEventListener("resize", updateLeaderLine);
   paneScrollEl.addEventListener("scroll", updateLeaderLine);
 
+
+  function renderDevicePreview() {
+    clearEl(paneScrollEl);
+    clearEl(paneFooterEl);
+    paneScrollEl.classList.remove("results-scroll");
+    paneFooterEl.classList.remove("results-footer");
+    const d = selectedDevice;
+    const block = document.createElement("div");
+    block.className = "idle-block";
+    const k = document.createElement("div");
+    k.className = "preview-k";
+    k.textContent = d.category_label.toLowerCase();
+    const title = document.createElement("div");
+    title.className = "preview-title";
+    title.textContent = d.name;
+    const vid = document.createElement("div");
+    vid.className = "preview-id";
+    vid.textContent = d.vid_pid ? "USB ID " + d.vid_pid : "";
+    const text = document.createElement("div");
+    text.className = "preview-text";
+    text.textContent = d.summary;
+    const note = document.createElement("div");
+    note.className = "preview-note";
+    note.textContent = "This is a documented device from the usb-rea case studies. Record it with the vendor app, or open one of its captures, and usb-rea will infer the commands.";
+    block.appendChild(k);
+    block.appendChild(title);
+    if (d.vid_pid) block.appendChild(vid);
+    block.appendChild(text);
+    block.appendChild(note);
+    paneScrollEl.appendChild(block);
+
+    const actions = document.createElement("div");
+    actions.className = "preview-actions";
+    if (appState.mode === "results") {
+      const back = document.createElement("button");
+      back.type = "button";
+      back.className = "primary-btn";
+      back.textContent = "Back to results";
+      back.addEventListener("click", function () { selectedDevice = null; renderAll(); });
+      actions.appendChild(back);
+    } else if (!appState.recording) {
+      const start = document.createElement("button");
+      start.type = "button";
+      start.className = "primary-btn";
+      start.textContent = "Start recording";
+      start.addEventListener("click", function () { selectedDevice = null; handleStartCapture(); });
+      actions.appendChild(start);
+      const open = document.createElement("button");
+      open.type = "button";
+      open.className = "text-btn";
+      open.textContent = "Open a capture file";
+      open.addEventListener("click", function () { pcapInput.click(); });
+      actions.appendChild(open);
+    } else {
+      const back = document.createElement("button");
+      back.type = "button";
+      back.className = "primary-btn";
+      back.textContent = "Back to recording";
+      back.addEventListener("click", function () { selectedDevice = null; renderAll(); });
+      actions.appendChild(back);
+    }
+    paneFooterEl.appendChild(actions);
+  }
+
+  function deviceMatches(d, q) {
+    const words = q.toLowerCase().replace(/:/g, " ").split(/\s+/).filter(Boolean);
+    const hay = [d.name, d.brand, d.category_label, d.vid_pid, d.vid_pid.replace(":", " ")].join(" ").toLowerCase();
+    return words.every(function (w) { return hay.indexOf(w) !== -1; });
+  }
+
+  function closeSearch() {
+    searchOpen = false;
+    searchPop.classList.add("hidden");
+    searchInput.setAttribute("aria-expanded", "false");
+  }
+
+  function openSearch() {
+    searchOpen = true;
+    searchPop.classList.remove("hidden");
+    searchInput.setAttribute("aria-expanded", "true");
+    renderSearchPop();
+  }
+
+  function popButton(className) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = className;
+    return b;
+  }
+
+  function renderSearchPop() {
+    clearEl(searchPop);
+    if (!catalogData) {
+      const loading = document.createElement("div");
+      loading.className = "pop-empty";
+      loading.textContent = "Loading devices...";
+      searchPop.appendChild(loading);
+      return;
+    }
+    const q = searchInput.value.trim();
+    const cats = catalogData.categories || [];
+    const all = catalogData.devices || [];
+
+    if (!q && !searchCategory) {
+      const title = document.createElement("div");
+      title.className = "pop-title";
+      title.textContent = "Categories";
+      searchPop.appendChild(title);
+      cats.forEach(function (c) {
+        const row = popButton("pop-row");
+        const name = document.createElement("span");
+        name.className = "name";
+        name.textContent = c.label;
+        const count = document.createElement("span");
+        count.className = "meta";
+        count.textContent = String(c.count);
+        row.appendChild(name);
+        row.appendChild(count);
+        row.addEventListener("click", function () {
+          searchCategory = c.id;
+          renderSearchPop();
+          searchInput.focus();
+        });
+        searchPop.appendChild(row);
+      });
+      return;
+    }
+
+    if (searchCategory) {
+      const back = popButton("pop-back");
+      back.textContent = "\u2190 All categories";
+      back.addEventListener("click", function () {
+        searchCategory = "";
+        searchInput.value = "";
+        renderSearchPop();
+        searchInput.focus();
+      });
+      searchPop.appendChild(back);
+    }
+
+    const cat = cats.find(function (c) { return c.id === searchCategory; });
+    const title = document.createElement("div");
+    title.className = "pop-title";
+    title.textContent = cat ? cat.label : "Devices";
+    searchPop.appendChild(title);
+
+    const list = all.filter(function (d) {
+      return (!searchCategory || d.category === searchCategory) && (!q || deviceMatches(d, q));
+    });
+    if (!list.length) {
+      const empty = document.createElement("div");
+      empty.className = "pop-empty";
+      empty.textContent = "No documented device matches.";
+      searchPop.appendChild(empty);
+      return;
+    }
+    list.forEach(function (d) {
+      const row = popButton("pop-row pop-device");
+      const name = document.createElement("span");
+      name.className = "name";
+      name.textContent = d.name;
+      const sub = document.createElement("span");
+      sub.className = "sub";
+      sub.textContent = d.category_label + (d.vid_pid ? " \u00b7 " + d.vid_pid : "");
+      row.appendChild(name);
+      row.appendChild(sub);
+      row.addEventListener("click", function () { selectDevice(d); });
+      searchPop.appendChild(row);
+    });
+  }
+
+  function selectDevice(d) {
+    selectedDevice = d;
+    closeSearch();
+    searchInput.blur();
+    renderAll();
+  }
+
+  searchBox.addEventListener("click", function () {
+    searchInput.focus();
+    if (!searchOpen) openSearch();
+  });
+  searchInput.addEventListener("focus", function () { if (!searchOpen) openSearch(); });
+  searchInput.addEventListener("input", function () {
+    if (!searchOpen) openSearch();
+    else renderSearchPop();
+  });
+  searchInput.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") {
+      closeSearch();
+      searchInput.blur();
+    } else if (ev.key === "Enter") {
+      const first = searchPop.querySelector(".pop-device");
+      if (first) first.click();
+    }
+  });
+  document.addEventListener("mousedown", function (ev) {
+    if (searchOpen && !document.getElementById("search").contains(ev.target)) closeSearch();
+  });
+  document.addEventListener("keydown", function (ev) {
+    const typing = ev.target && (ev.target.tagName === "INPUT" || ev.target.tagName === "TEXTAREA");
+    if ((ev.key === "/" && !typing) || ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "k")) {
+      ev.preventDefault();
+      searchInput.focus();
+      openSearch();
+    }
+  });
+
+  apiGet("/api/devices").then(function (data) {
+    catalogData = data;
+    if (searchOpen) renderSearchPop();
+  }).catch(function () {});
+
   initTheme();
   apiGet("/api/state").then(function (data) {
     appState = data;
     const params = new URLSearchParams(window.location.search);
     const exp = params.get("expand");
+    activeCmdIndex = defaultCommandIndex();
     if (exp !== null && /^\d+$/.test(exp)) {
       activeCmdIndex = parseInt(exp, 10);
     }

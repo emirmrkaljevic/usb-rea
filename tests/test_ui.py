@@ -306,3 +306,59 @@ def test_cli_ui_help(capsys):
     assert exc.value.code == 0
     out = capsys.readouterr().out
     assert "--port" in out and "--no-browser" in out and "--pcap" in out
+
+
+def test_new_diagram_templates_and_detection():
+    from usb_rea.ui import DEVICE_TYPES
+    assert DEVICE_TYPES == ("fan", "lamp", "mouse", "headset", "lcd", "psu", "keypad", "generic")
+    for kind in ("headset", "psu", "keypad"):
+        svg = render_diagram(kind)
+        assert svg.startswith("<svg ")
+        assert "var(--ink)" in svg and "var(--faint)" in svg
+    assert detect_device_type("steelseries-arctis-7.pcap", []) == "headset"
+    assert detect_device_type("capture.pcap", ["sidetone", "inactive time"]) == "headset"
+    assert detect_device_type("nzxt-epsu.pcap", []) == "psu"
+    assert detect_device_type("corsair-hid-psu.pcap", []) == "psu"
+    assert detect_device_type("sayodevice-o3c.pcap", []) == "keypad"
+    assert detect_device_type("fan.pcap", ["fan"]) == "fan"
+    assert detect_device_type("rival.pcap", ["polling rate"]) == "mouse"
+
+
+def test_catalog_and_devices_api():
+    from usb_rea.ui.catalog import catalog
+    data = catalog()
+    assert data["total"] == 50
+    counts = {c["label"]: c["count"] for c in data["categories"]}
+    assert counts == {
+        "Mice": 10,
+        "Headsets": 14,
+        "Coolers & Fans": 15,
+        "LCD Screens": 5,
+        "RGB & Lighting": 3,
+        "Power Supplies": 2,
+        "Keypads": 1,
+    }
+    assert set(data["diagrams"]) == set(DEVICE_TYPES)
+    rival = catalog("rival 3")["devices"]
+    assert any(d["name"] == "SteelSeries Rival 3" and d["vid_pid"] == "1038:1824" for d in rival)
+    assert all(d["device_type"] == "mouse" for d in catalog(category="mice")["devices"])
+    assert catalog("8089:0009")["devices"][0]["device_type"] == "keypad"
+
+    httpd, state, port, thread = _start_test_server()
+    try:
+        st, _, raw = _http(port, "GET", "/api/devices")
+        assert st == 200
+        body = json.loads(raw)
+        assert body["total"] == 50
+        assert len(body["devices"]) == 50
+        st, _, raw = _http(port, "GET", "/api/devices?q=headset&category=headsets")
+        found = json.loads(raw)["devices"]
+        assert found and all(d["category"] == "headsets" for d in found)
+        st, _, raw = _http(port, "GET", "/api/devices?category=mice")
+        assert len(json.loads(raw)["devices"]) == 10
+        st, _, page = _http(port, "GET", "/")
+        html = page.decode("utf-8")
+        assert 'id="search-input"' in html
+        assert "Search devices..." in html
+    finally:
+        _stop_test_server(httpd, state, thread)

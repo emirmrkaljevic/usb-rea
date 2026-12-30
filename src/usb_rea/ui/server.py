@@ -30,6 +30,7 @@ from ..infer import Protocol
 from ..pipeline import analyze, default_markers, sha256
 from ..report import render as render_report
 from ..scaffold import generate as generate_driver
+from .catalog import catalog
 from .diagrams import render_diagram
 from .summarize import summarize_blind, summarize_protocol
 
@@ -453,6 +454,12 @@ def _make_handler(state: UIState, bind_host: str) -> type[BaseHTTPRequestHandler
                     self.wfile.write(raw)
                 elif path == "/api/state":
                     self._send_json(HTTPStatus.OK, state.snapshot())
+                elif path == "/api/devices":
+                    query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                    self._send_json(HTTPStatus.OK, catalog(
+                        query.get("q", [""])[0],
+                        query.get("category", [""])[0],
+                    ))
                 elif path == "/api/export/driver":
                     name, text = state.export_driver()
                     self._send_download(name, text, "text/x-python; charset=utf-8")

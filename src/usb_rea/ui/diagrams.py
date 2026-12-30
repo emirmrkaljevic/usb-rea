@@ -9,7 +9,7 @@ from __future__ import annotations
 import math
 from typing import Iterable
 
-DEVICE_TYPES = ("fan", "lamp", "mouse", "lcd", "generic")
+DEVICE_TYPES = ("fan", "lamp", "mouse", "headset", "lcd", "psu", "keypad", "generic")
 
 _INK = "var(--ink)"
 _PAPER = "var(--paper)"
@@ -281,11 +281,105 @@ def _generic_svg() -> str:
     return "\n".join(out)
 
 
+def _headset_svg() -> str:
+    cx, cy, r, sw = 300.0, 330.0, 150.0, 1.15
+    out = _construction_circle(cx, cy, r, yb=590.0)
+    # headband: outer and inner arcs
+    out.append(f'<path d="M {cx - 150:.1f} {cy + 10:.1f} C {cx - 150:.1f} {cy - 150:.1f} {cx - 92:.1f} {cy - 196:.1f} {cx:.1f} {cy - 196:.1f} C {cx + 92:.1f} {cy - 196:.1f} {cx + 150:.1f} {cy - 150:.1f} {cx + 150:.1f} {cy + 10:.1f}" fill="none" stroke="{_INK}" stroke-width="{sw * 1.25:.2f}" stroke-linecap="round"/>')
+    out.append(f'<path d="M {cx - 136:.1f} {cy + 6:.1f} C {cx - 136:.1f} {cy - 140:.1f} {cx - 84:.1f} {cy - 182:.1f} {cx:.1f} {cy - 182:.1f} C {cx + 84:.1f} {cy - 182:.1f} {cx + 136:.1f} {cy - 140:.1f} {cx + 136:.1f} {cy + 6:.1f}" fill="none" stroke="{_INK}" stroke-width="{sw * 0.8:.2f}" stroke-linecap="round"/>')
+    # cushion hairline along the underside of the band
+    out.append(f'<path d="M {cx - 118:.1f} {cy - 20:.1f} C {cx - 112:.1f} {cy - 128:.1f} {cx - 72:.1f} {cy - 166:.1f} {cx:.1f} {cy - 166:.1f} C {cx + 72:.1f} {cy - 166:.1f} {cx + 112:.1f} {cy - 128:.1f} {cx + 118:.1f} {cy - 20:.1f}" fill="none" stroke="{_HAIR}" stroke-width="0.6"/>')
+    for side in (-1, 1):
+        ex = cx + side * 150.0
+        # slider
+        out.append(f'<rect x="{ex - 9:.1f}" y="{cy - 26:.1f}" width="18" height="52" rx="5" fill="{_PAPER}" stroke="{_INK}" stroke-width="{sw:.2f}"/>')
+        out.append(f'<line x1="{ex - 4:.1f}" y1="{cy - 16:.1f}" x2="{ex - 4:.1f}" y2="{cy + 16:.1f}" stroke="{_HAIR}" stroke-width="0.6"/>')
+        # ear cup
+        out.append(f'<rect x="{ex - 40:.1f}" y="{cy + 22:.1f}" width="80" height="150" rx="38" fill="{_PAPER}" stroke="{_INK}" stroke-width="{sw * 1.25:.2f}"/>')
+        out.append(f'<rect x="{ex - 28:.1f}" y="{cy + 36:.1f}" width="56" height="122" rx="28" fill="none" stroke="{_HAIR}" stroke-width="0.6"/>')
+        out.append(f'<circle cx="{ex:.1f}" cy="{cy + 97:.1f}" r="14" fill="none" stroke="{_INK}" stroke-width="{sw * 0.8:.2f}"/>')
+        out.append(f'<circle cx="{ex:.1f}" cy="{cy + 97:.1f}" r="3" fill="{_INK}"/>')
+    # microphone boom from the left cup
+    out.append(f'<path d="M {cx - 168:.1f} {cy + 150:.1f} C {cx - 150:.1f} {cy + 196:.1f} {cx - 110:.1f} {cy + 214:.1f} {cx - 62:.1f} {cy + 214:.1f}" fill="none" stroke="{_INK}" stroke-width="{sw:.2f}" stroke-linecap="round"/>')
+    out.append(f'<rect x="{cx - 62:.1f}" y="{cy + 206:.1f}" width="30" height="16" rx="8" fill="{_PAPER}" stroke="{_INK}" stroke-width="{sw:.2f}"/>')
+    out.extend(_dim_bar(cx - 190, cx + 190, cy + 236, cy + 262))
+    return "\n".join(out)
+
+
+def _psu_svg() -> str:
+    cx, cy, r, sw = 300.0, 320.0, 150.0, 1.15
+    out = _construction_circle(cx, cy, r, yb=590.0)
+    # enclosure, slight isometric top edge for a box
+    w, h = 290.0, 210.0
+    x, y = cx - w / 2, cy - h / 2 + 10
+    out.append(f'<path d="M {x:.1f} {y:.1f} L {x + 26:.1f} {y - 26:.1f} L {x + w + 26:.1f} {y - 26:.1f} L {x + w:.1f} {y:.1f} Z" fill="{_PAPER}" stroke="{_INK}" stroke-width="{sw:.2f}" stroke-linejoin="round"/>')
+    out.append(f'<path d="M {x + w:.1f} {y:.1f} L {x + w + 26:.1f} {y - 26:.1f} L {x + w + 26:.1f} {y + h - 26:.1f} L {x + w:.1f} {y + h:.1f} Z" fill="{_PAPER}" stroke="{_INK}" stroke-width="{sw:.2f}" stroke-linejoin="round"/>')
+    out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="4" fill="{_PAPER}" stroke="{_INK}" stroke-width="{sw * 1.25:.2f}"/>')
+    # fan grille on the front face
+    fx, fy, fr = cx - 48.0, cy + 10.0, 78.0
+    out.append(f'<circle cx="{fx:.1f}" cy="{fy:.1f}" r="{fr:.1f}" fill="{_PAPER}" stroke="{_INK}" stroke-width="{sw:.2f}"/>')
+    for rr in (66.0, 54.0, 42.0, 30.0, 18.0):
+        out.append(f'<circle cx="{fx:.1f}" cy="{fy:.1f}" r="{rr:.1f}" fill="none" stroke="{_HAIR}" stroke-width="0.7"/>')
+    for i in range(8):
+        a = math.radians(i * 45 + 12)
+        out.append(f'<line x1="{fx + 12 * math.cos(a):.1f}" y1="{fy + 12 * math.sin(a):.1f}" x2="{fx + fr * math.cos(a):.1f}" y2="{fy + fr * math.sin(a):.1f}" stroke="{_HAIR}" stroke-width="0.7"/>')
+    out.append(f'<circle cx="{fx:.1f}" cy="{fy:.1f}" r="11" fill="{_PAPER}" stroke="{_INK}" stroke-width="{sw * 0.9:.2f}"/>')
+    out.append(f'<circle cx="{fx:.1f}" cy="{fy:.1f}" r="3" fill="{_INK}"/>')
+    # side panel: power switch and USB port
+    sx = cx + 112.0
+    out.append(f'<rect x="{sx - 16:.1f}" y="{cy - 52:.1f}" width="32" height="44" rx="3" fill="{_PAPER}" stroke="{_INK}" stroke-width="{sw:.2f}"/>')
+    out.append(f'<line x1="{sx:.1f}" y1="{cy - 44:.1f}" x2="{sx:.1f}" y2="{cy - 30:.1f}" stroke="{_INK}" stroke-width="{sw:.2f}"/>')
+    out.append(f'<circle cx="{sx:.1f}" cy="{cy - 16:.1f}" r="4" fill="{_INK}"/>')
+    out.append(f'<rect x="{sx - 20:.1f}" y="{cy + 34:.1f}" width="40" height="18" rx="2" fill="{_PAPER}" stroke="{_INK}" stroke-width="{sw:.2f}"/>')
+    out.append(f'<line x1="{sx - 12:.1f}" y1="{cy + 43:.1f}" x2="{sx + 12:.1f}" y2="{cy + 43:.1f}" stroke="{_HAIR}" stroke-width="0.8"/>')
+    # USB cable leaving the port
+    out.append(f'<path d="M {sx + 20:.1f} {cy + 43:.1f} C {sx + 60:.1f} {cy + 43:.1f} {sx + 52:.1f} {cy + 110:.1f} {sx + 96:.1f} {cy + 118:.1f}" fill="none" stroke="{_INK}" stroke-width="{sw:.2f}"/>')
+    out.extend(_dim_bar(x, x + w, y + h + 14, y + h + 46))
+    return "\n".join(out)
+
+
+def _keypad_svg() -> str:
+    cx, cy, r, sw = 300.0, 330.0, 150.0, 1.15
+    out = _construction_circle(cx, cy, r, yb=590.0)
+    # cable at the top
+    out.append(f'<path d="M {cx:.1f} {cy - 150:.1f} L {cx:.1f} {cy - 206:.1f}" fill="none" stroke="{_INK}" stroke-width="{sw:.2f}"/>')
+    out.append(f'<rect x="{cx - 10:.1f}" y="{cy - 164:.1f}" width="20" height="18" rx="3" fill="{_PAPER}" stroke="{_INK}" stroke-width="{sw:.2f}"/>')
+    # body
+    w, h = 300.0, 250.0
+    x, y = cx - w / 2, cy - 146.0
+    out.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="18" fill="{_PAPER}" stroke="{_INK}" stroke-width="{sw * 1.25:.2f}"/>')
+    out.append(f'<rect x="{x + 12:.1f}" y="{y + 12:.1f}" width="{w - 24:.1f}" height="{h - 24:.1f}" rx="10" fill="none" stroke="{_HAIR}" stroke-width="0.6"/>')
+    # rotary knob, top center
+    kx, ky = cx, y + 62.0
+    out.append(f'<circle cx="{kx:.1f}" cy="{ky:.1f}" r="34" fill="{_PAPER}" stroke="{_INK}" stroke-width="{sw:.2f}"/>')
+    out.append(f'<circle cx="{kx:.1f}" cy="{ky:.1f}" r="26" fill="none" stroke="{_HAIR}" stroke-width="0.6"/>')
+    for i in range(12):
+        a = math.radians(i * 30)
+        out.append(f'<line x1="{kx + 36 * math.cos(a):.1f}" y1="{ky + 36 * math.sin(a):.1f}" x2="{kx + 41 * math.cos(a):.1f}" y2="{ky + 41 * math.sin(a):.1f}" stroke="{_HAIR}" stroke-width="0.7"/>')
+    out.append(f'<line x1="{kx:.1f}" y1="{ky - 8:.1f}" x2="{kx:.1f}" y2="{ky - 24:.1f}" stroke="{_INK}" stroke-width="{sw * 1.2:.2f}" stroke-linecap="round"/>')
+    out.append(f'<circle cx="{kx:.1f}" cy="{ky:.1f}" r="3" fill="{_INK}"/>')
+    # three keys in a row
+    kw, kh, gap = 72.0, 72.0, 18.0
+    total = 3 * kw + 2 * gap
+    ky0 = y + 140.0
+    for i in range(3):
+        kxx = cx - total / 2 + i * (kw + gap)
+        out.append(f'<rect x="{kxx:.1f}" y="{ky0:.1f}" width="{kw:.1f}" height="{kh:.1f}" rx="9" fill="{_PAPER}" stroke="{_INK}" stroke-width="{sw:.2f}"/>')
+        out.append(f'<rect x="{kxx + 8:.1f}" y="{ky0 + 8:.1f}" width="{kw - 16:.1f}" height="{kh - 16:.1f}" rx="5" fill="none" stroke="{_HAIR}" stroke-width="0.6"/>')
+        if i == 1:
+            out.append(f'<circle cx="{kxx + kw / 2:.1f}" cy="{ky0 + kh / 2:.1f}" r="4" fill="{_INK}"/>')
+    out.extend(_dim_bar(x, x + w, y + h + 14, y + h + 46))
+    return "\n".join(out)
+
+
 _RENDERERS = {
     "fan": _fan_svg,
     "lamp": _lamp_svg,
     "mouse": _mouse_svg,
+    "headset": _headset_svg,
     "lcd": _lcd_svg,
+    "psu": _psu_svg,
+    "keypad": _keypad_svg,
     "generic": _generic_svg,
 }
 
@@ -313,12 +407,23 @@ def detect_device_type(
     if has_streams:
         return "lcd"
     haystack = " ".join([filename or "", device_name or "", *command_names]).lower()
-    if any(k in haystack for k in ("lcd", "screen", "display", "oled", "tft", "ryujin", "turing", "thermalright", "ga2", "lc3")):
+
+    def has(*keys: str) -> bool:
+        return any(k in haystack for k in keys)
+
+    if has("keypad", "macro pad", "macropad", "sayo", "o3c"):
+        return "keypad"
+    if has("psu", "power supply", "hx1200", "epsu"):
+        return "psu"
+    if has("headset", "headphone", "arctis", "sidetone", "inactive time", "voice prompt",
+           "mic volume", "chatmix", "inzone", "hyperx", "roccat", "sennheiser", "gsp"):
+        return "headset"
+    if has("lcd", "screen", "display", "oled", "tft", "ryujin", "turing", "thermalright", "ga2", "lc3"):
         return "lcd"
-    if any(k in haystack for k in ("mouse", "dpi", "rival", "aerox", "redragon", "attack", "shark", "debounce", "lod", "polling")):
+    if has("mouse", "dpi", "rival", "aerox", "redragon", "attack", "shark", "debounce", "lod", "polling"):
         return "mouse"
-    if any(k in haystack for k in ("fan", "rpm", "pwm", "cooler", "pump", "quadro", "octo", "commander", "h110i")):
+    if has("fan", "rpm", "pwm", "cooler", "pump", "quadro", "octo", "commander", "h110i"):
         return "fan"
-    if any(k in haystack for k in ("lamp", "light", "led", "rgb", "aura", "brightness", "color", "hue", "farbwerk", "strip")):
+    if has("lamp", "light", "led", "rgb", "aura", "brightness", "color", "hue", "farbwerk", "strip"):
         return "lamp"
     return "generic"
