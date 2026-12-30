@@ -8,7 +8,7 @@
 
 usb-rea reads a USB capture (pcap or pcapng, from usbmon or USBPcap) and does the step after Wireshark: it infers the command and protocol structure from labelled actions, then writes a Markdown report and a standalone pyusb driver. I built it for gadgets that only ship a Windows vendor app, such as a case LCD, an RGB controller, a mouse or a "smart" lamp. No hardware is needed to try it.
 
-![usb-rea demo: capture labelled clicks, get the protocol and a working driver](docs/demo.gif)
+![usb-rea local browser interface: capture, protocol and device control](https://raw.githubusercontent.com/emirmrkaljevic/usb-rea/main/docs/ui-demo.gif)
 
 From captures of the NZXT Kraken X (1e71:170e) fan command, it recovers `02 4d <channel> 00 <duty>` byte for byte, as liquidctl's `kraken2.py` sends it, and the generated driver emits identical packets for duty values it never saw. The same holds for the SteelSeries Rival 100 DPI, polling and RGB tables from rivalcfg. Those checks run in CI; details are in [validation](docs/VALIDATION.md).
 
@@ -20,11 +20,11 @@ pip install usb-rea
 
 On Arch Linux, use `pipx install usb-rea` instead; the [FAQ](docs/faq.md) has the packages for capture.
 
-## Local browser interface
+## How it looks from the CLI
 
-Run `usb-rea ui` to record or open a capture in your browser, inspect the inferred protocol and try out the control panel.
+Prefer the terminal? Run `usb-rea ui` for the browser interface above, or use the CLI directly:
 
-![usb-rea local browser interface: capture, protocol and device control](https://raw.githubusercontent.com/emirmrkaljevic/usb-rea/main/docs/ui-demo.gif)
+![usb-rea CLI demo: capture labelled clicks, get the protocol and a working driver](docs/demo.gif)
 
 ## Example
 
