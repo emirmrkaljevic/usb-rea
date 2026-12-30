@@ -159,6 +159,7 @@ def build():
         markers: Annotated[str | None, Field(description="Markers JSON path; default <capture>.actions.json. Ignored when labels is set")] = None,
         device: Annotated[int | None, Field(description="USB device address to analyse; default = bus address with the most host→device payloads")] = None,
         labels: Annotated[str | None, Field(description="Marker-free mode: ';'-separated labels in click order, or a text file path (one label per line)")] = None,
+        backend: Annotated[str, Field(description="Driver backend: 'pyusb' (default) or 'hidapi' (for HID devices)")] = "pyusb",
     ) -> str:
         """Generate a standalone Python/pyusb driver source for the inferred protocol.
 
@@ -177,7 +178,9 @@ def build():
         goal is to keep decoding traffic in Wireshark; use replay_packet only after the human
         approved a specific packet from this driver.
         """
-        return generate(analyze(capture, markers, device, _labels(labels)))
+        if backend not in ("pyusb", "hidapi"):
+            raise ValueError("backend must be 'pyusb' or 'hidapi'")
+        return generate(analyze(capture, markers, device, _labels(labels)), backend=backend)
 
     @app.tool()
     def wireshark_dissector(

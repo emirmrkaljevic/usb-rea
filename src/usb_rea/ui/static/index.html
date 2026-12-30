@@ -594,6 +594,34 @@ table.bytes td.idx {
   text-underline-offset: 3px;
 }
 
+.backend-switch {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border);
+  height: 30px;
+}
+
+.backend-opt {
+  border: none;
+  background: transparent;
+  color: var(--subtle);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  padding: 0 9px;
+  height: 100%;
+  cursor: pointer;
+  transition: color 0.12s ease, background 0.12s ease;
+}
+
+.backend-opt:hover {
+  color: var(--ink);
+}
+
+.backend-opt.active {
+  background: var(--border);
+  color: var(--ink);
+}
+
 .error-msg {
   margin-top: 14px;
   font-size: 13px;
@@ -1034,6 +1062,8 @@ table.bytes td.idx { padding-top: 3px; }
   let appState = null;
   let activeCmdIndex = -1;
   let activeView = "protocol";
+  let driverBackend = "pyusb";
+  let lastSuggestedFile = "";
   let controlError = "";
   let errorText = "";
   let pendingLabelsFile = null;
@@ -1720,11 +1750,39 @@ table.bytes td.idx { padding-top: 3px; }
     bar.className = "export-bar";
     const can = appState.can_export || {};
     if (can.driver) {
+      const curFile = appState.filename || "";
+      if (curFile !== lastSuggestedFile) {
+        driverBackend = appState.suggested_backend === "hidapi" ? "hidapi" : "pyusb";
+        lastSuggestedFile = curFile;
+      }
       const exp = document.createElement("a");
       exp.className = "primary-btn";
-      exp.href = "/api/export/driver";
+      exp.href = "/api/export/driver?backend=" + encodeURIComponent(driverBackend);
       exp.textContent = "Export driver";
       bar.appendChild(exp);
+
+      const sw = document.createElement("span");
+      sw.className = "backend-switch";
+      sw.setAttribute("role", "group");
+      sw.setAttribute("aria-label", "Driver backend");
+      ["pyusb", "hidapi"].forEach(function (bk) {
+        const opt = document.createElement("button");
+        opt.type = "button";
+        opt.className = "backend-opt" + (driverBackend === bk ? " active" : "");
+        opt.textContent = bk;
+        opt.title = bk === "hidapi"
+          ? (appState.suggested_backend === "hidapi" ? "HID transfers detected (recommended)" : "Export hidapi driver")
+          : "Export pyusb driver";
+        opt.addEventListener("click", function () {
+          driverBackend = bk;
+          exp.href = "/api/export/driver?backend=" + encodeURIComponent(driverBackend);
+          Array.prototype.forEach.call(sw.children, function (el) {
+            el.classList.toggle("active", el.textContent === driverBackend);
+          });
+        });
+        sw.appendChild(opt);
+      });
+      bar.appendChild(sw);
     } else if (can.report) {
       const exp = document.createElement("a");
       exp.className = "primary-btn";

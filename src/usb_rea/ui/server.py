@@ -29,7 +29,7 @@ from ..dissector import generate as generate_dissector
 from ..infer import Protocol
 from ..pipeline import analyze, default_markers, sha256
 from ..report import render as render_report
-from ..scaffold import generate as generate_driver
+from ..scaffold import BACKENDS, generate as generate_driver, uses_hid
 from .catalog import catalog
 from .control import ControlSession, generate_control_app
 from .diagrams import render_diagram
@@ -145,6 +145,7 @@ class UIState:
                 "labels": list(self.labels),
                 "summary": self.summary,
                 "control": self.control.snapshot() if self.control is not None else None,
+                "suggested_backend": "hidapi" if (has_proto and uses_hid(self.protocol)) else "pyusb",
                 "can_export": {
                     "driver": has_proto,
                     "report": has_proto or has_blind,
@@ -329,14 +330,16 @@ class UIState:
             )
         return self.snapshot()
 
-    def export_driver(self) -> tuple[str, str]:
+    def export_driver(self, backend: str = "pyusb") -> tuple[str, str]:
+        if backend not in BACKENDS:
+            raise ValueError(f"Unsupported backend {backend!r}. Use 'pyusb' or 'hidapi'.")
         with self._lock:
             proto = self.protocol
             fname = self.filename
         if proto is None:
             raise ValueError("Driver export requires labelled actions. Record live or supply labels.")
         stem = Path(fname or "device").stem.split(".")[0] or "device"
-        return f"{stem}_driver.py", generate_driver(proto)
+        return f"{stem}_driver.py", generate_driver(proto, backend=backend)
 
     def export_report(self) -> tuple[str, str]:
         with self._lock:
@@ -382,7 +385,9 @@ class UIState:
             raise ValueError("Control panel requires labelled actions. Record live or supply labels.")
         return ctrl.set_dry_run(dry_run)
 
-    def export_control_app(self) -> tuple[str, str]:
+    def export_control_app(self, backend: str = "pyusb") -> tuple[str, str]:
+        if backend not in BACKENDS:
+            raise ValueError(f"Unsupported backend {backend!r}. Use 'pyusb' or 'hidapi'.")
         with self._lock:
             proto = self.protocol
             fname = self.filename
@@ -392,7 +397,7 @@ class UIState:
             raise ValueError("Control app export requires labelled actions. Record live or supply labels.")
         stem = Path(fname or "device").stem.split(".")[0] or "device"
         return f"{stem}_control_panel.py", generate_control_app(
-            proto, device_type=device_type, device_name=device_name
+            proto, device_type=device_type, device_name=device_name, backend=backend
         )
 
 
@@ -510,7 +515,9 @@ def _make_handler(state: UIState, bind_host: str) -> type[BaseHTTPRequestHandler
                         query.get("category", [""])[0],
                     ))
                 elif path == "/api/export/driver":
-                    name, text = state.export_driver()
+                    query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                    backend = query.get("backend", ["pyusb"])[0]
+                    name, text = state.export_driver(backend=backend)
                     self._send_download(name, text, "text/x-python; charset=utf-8")
                 elif path == "/api/export/report":
                     name, text = state.export_report()
@@ -519,7 +526,9 @@ def _make_handler(state: UIState, bind_host: str) -> type[BaseHTTPRequestHandler
                     name, text = state.export_dissector()
                     self._send_download(name, text, "text/plain; charset=utf-8")
                 elif path == "/api/export/control-app":
-                    name, text = state.export_control_app()
+                    query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                    backend = query.get("backend", ["pyusb"])[0]
+                    name, text = state.export_control_app(backend=backend)
                     self._send_download(name, text, "text/x-python; charset=utf-8")
                 elif path == "/api/control/schema":
                     self._send_json(HTTPStatus.OK, state.control_schema())

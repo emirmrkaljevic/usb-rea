@@ -1064,6 +1064,7 @@ import webbrowser
 
 VID = {vid}
 PID = {pid}
+BACKEND = {backend!r}
 
 # ---- checksums (copied from usb_rea.checksums) ----
 {checksums}
@@ -1237,6 +1238,38 @@ class PanelState:
     def _send_usb(self, pairs):
         if VID is None or PID is None:
             raise RuntimeError("Set VID and PID at the top of this script to send live USB packets.")
+        if BACKEND == "hidapi":
+            try:
+                import hid
+            except ImportError as exc:
+                raise RuntimeError("hidapi is not installed. Run: pip install hidapi") from exc
+            dev = hid.device()
+            try:
+                dev.open(VID, PID)
+            except OSError as exc:
+                raise RuntimeError(f"HID device {{VID:04x}}:{{PID:04x}} not found. Plug it in or enable Dry run.") from exc
+            try:
+                for spec, pkt in pairs:
+                    raw = bytes(pkt)
+                    if spec.get("xfer_type") == 2 and spec.get("setup"):
+                        bm, req, wv, wi = spec["setup"]
+                        if (bm & 0x7F) == 0x21 and req == 0x09:
+                            rtype, rid = (wv >> 8) & 0xFF, wv & 0xFF
+                            payload = raw if (raw and raw[0] == rid) else bytes([rid]) + raw
+                            if rtype == 3:
+                                dev.send_feature_report(payload)
+                            else:
+                                dev.write(payload)
+                        else:
+                            raise RuntimeError("Non-HID control transfer is not supported by hidapi; use --backend pyusb.")
+                    else:
+                        payload = raw if (raw and raw[0] == 0) else bytes([0]) + raw
+                        dev.write(payload)
+                    if spec.get("wait"):
+                        time.sleep(spec["wait"])
+            finally:
+                dev.close()
+            return
         try:
             import usb.core
         except ImportError as exc:
@@ -1413,7 +1446,10 @@ def generate_control_app(
     *,
     device_type: str = "generic",
     device_name: str | None = None,
+    backend: str = "pyusb",
 ) -> str:
+    if backend not in ("pyusb", "hidapi"):
+        raise ValueError(f"unsupported backend {backend!r}; expected 'pyusb' or 'hidapi'")
     """Generate a standalone, offline Python control panel script for an inferred Protocol."""
     schema = build_control_schema(proto, device_type=device_type, device_name=device_name)
     specs = {c.name: _command_spec(c) for c in proto.commands}
@@ -1436,6 +1472,7 @@ def generate_control_app(
         ids=ids,
         vid=vid,
         pid=pid,
+        backend=backend,
         checksums=chk_src,
         schema_json=_safe_json_for_python(json.dumps(schema, ensure_ascii=True)),
         specs_json=_safe_json_for_python(json.dumps(specs, ensure_ascii=True)),

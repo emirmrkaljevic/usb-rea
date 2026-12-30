@@ -49,6 +49,13 @@ def _main(argv=None) -> int:
         s.add_argument("-o", "--out")
         if name == "dissector":
             s.add_argument("-n", "--name", default="usbrea", help="protocol/filter name in Wireshark")
+        if name in ("scaffold", "panel"):
+            s.add_argument(
+                "--backend",
+                default="pyusb",
+                choices=["pyusb", "hidapi"],
+                help="USB backend for generated code (default: pyusb; use hidapi for HID devices)",
+            )
 
     h = sub.add_parser("hid", help="decode a HID report descriptor (from a capture or hex)")
     h.add_argument("source", help="capture file, or descriptor hex (e.g. from /sys/class/hidraw/*/device/report_descriptor)")
@@ -221,10 +228,10 @@ def _main(argv=None) -> int:
             command_names=[c.name for c in proto.commands],
             has_streams=bool(proto.streams),
         )
-        text = generate_control_app(proto, device_type=dtype)
+        text = generate_control_app(proto, device_type=dtype, backend=a.backend)
     else:
         from .scaffold import generate
-        text = generate(proto)
+        text = generate(proto, backend=a.backend)
     if a.out:
         Path(a.out).write_text(text)
         print(f"wrote {a.out}")
