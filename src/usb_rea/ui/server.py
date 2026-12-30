@@ -31,6 +31,7 @@ from ..pipeline import analyze, default_markers, sha256
 from ..report import render as render_report
 from ..scaffold import generate as generate_driver
 from .catalog import catalog
+from .control import ControlSession, generate_control_app
 from .diagrams import render_diagram
 from .summarize import summarize_blind, summarize_protocol
 
@@ -115,6 +116,7 @@ class UIState:
         self.blind_data: dict[str, Any] | None = None
         self.summary: dict[str, Any] | None = None
         self.device_type: str = "generic"
+        self.control: ControlSession | None = None
 
     def cleanup(self) -> None:
         with self._lock:
@@ -142,10 +144,12 @@ class UIState:
                 "device_svg": render_diagram(self.device_type),
                 "labels": list(self.labels),
                 "summary": self.summary,
+                "control": self.control.snapshot() if self.control is not None else None,
                 "can_export": {
                     "driver": has_proto,
                     "report": has_proto or has_blind,
                     "dissector": has_proto,
+                    "control_app": has_proto,
                 },
             }
 
@@ -167,6 +171,7 @@ class UIState:
             self.blind_data = None
             self.summary = None
             self.device_type = "generic"
+            self.control = None
         return self.snapshot()
 
     def start_capture(self, bus: int = 0) -> dict[str, Any]:
@@ -197,6 +202,7 @@ class UIState:
             self.blind_data = None
             self.summary = None
             self.device_type = "generic"
+            self.control = None
         return self.snapshot()
 
     def add_label(self, label: str) -> dict[str, Any]:
@@ -312,6 +318,15 @@ class UIState:
             self.blind_data = blind_data
             self.summary = summary
             self.device_type = summary.get("device_type", "generic")
+            self.control = (
+                ControlSession(
+                    proto,
+                    device_type=self.device_type,
+                    device_name=summary.get("device_name"),
+                )
+                if proto is not None
+                else None
+            )
         return self.snapshot()
 
     def export_driver(self) -> tuple[str, str]:
@@ -345,6 +360,40 @@ class UIState:
         stem = Path(fname or "usbrea").stem.split(".")[0] or "usbrea"
         safe_proto = "".join(ch for ch in stem.lower() if ch.isalnum() or ch == "_") or "usbrea"
         return f"{safe_proto}.lua", generate_dissector(proto, safe_proto)
+
+    def control_schema(self) -> dict[str, Any]:
+        with self._lock:
+            ctrl = self.control
+        if ctrl is None:
+            raise ValueError("Control panel requires labelled actions. Record live or supply labels.")
+        return ctrl.snapshot()
+
+    def control_send(self, command: str, value: Any, dry_run: bool | None = None) -> dict[str, Any]:
+        with self._lock:
+            ctrl = self.control
+        if ctrl is None:
+            raise ValueError("Control panel requires labelled actions. Record live or supply labels.")
+        return ctrl.send(command, value, dry_run=dry_run)
+
+    def control_set_dry_run(self, dry_run: bool) -> dict[str, Any]:
+        with self._lock:
+            ctrl = self.control
+        if ctrl is None:
+            raise ValueError("Control panel requires labelled actions. Record live or supply labels.")
+        return ctrl.set_dry_run(dry_run)
+
+    def export_control_app(self) -> tuple[str, str]:
+        with self._lock:
+            proto = self.protocol
+            fname = self.filename
+            device_type = self.device_type
+            device_name = (self.summary or {}).get("device_name")
+        if proto is None:
+            raise ValueError("Control app export requires labelled actions. Record live or supply labels.")
+        stem = Path(fname or "device").stem.split(".")[0] or "device"
+        return f"{stem}_control_panel.py", generate_control_app(
+            proto, device_type=device_type, device_name=device_name
+        )
 
 
 def _load_index_html(token: str) -> bytes:
@@ -469,6 +518,11 @@ def _make_handler(state: UIState, bind_host: str) -> type[BaseHTTPRequestHandler
                 elif path == "/api/export/dissector":
                     name, text = state.export_dissector()
                     self._send_download(name, text, "text/plain; charset=utf-8")
+                elif path == "/api/export/control-app":
+                    name, text = state.export_control_app()
+                    self._send_download(name, text, "text/x-python; charset=utf-8")
+                elif path == "/api/control/schema":
+                    self._send_json(HTTPStatus.OK, state.control_schema())
                 else:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
             except ValueError as exc:
@@ -498,6 +552,21 @@ def _make_handler(state: UIState, bind_host: str) -> type[BaseHTTPRequestHandler
                     self._send_json(HTTPStatus.OK, state.stop_capture())
                 elif path == "/api/analyze":
                     self._handle_analyze(body)
+                elif path == "/api/control/send":
+                    payload = json.loads(body.decode("utf-8")) if body else {}
+                    if not isinstance(payload, dict) or not payload.get("command"):
+                        raise ValueError("Expected JSON with 'command'.")
+                    dry = payload.get("dry_run")
+                    res = state.control_send(
+                        str(payload["command"]),
+                        payload.get("value"),
+                        dry_run=None if dry is None else bool(dry),
+                    )
+                    self._send_json(HTTPStatus.OK, res)
+                elif path == "/api/control/dry-run":
+                    payload = json.loads(body.decode("utf-8")) if body else {}
+                    dry = bool(payload.get("dry_run", True)) if isinstance(payload, dict) else True
+                    self._send_json(HTTPStatus.OK, state.control_set_dry_run(dry))
                 else:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
             except (ValueError, RuntimeError) as exc:

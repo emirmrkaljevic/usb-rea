@@ -860,6 +860,114 @@ table.bytes td.idx { padding-top: 3px; }
   .search { width: 230px; }
   .search-pop { width: 320px; }
 }
+
+:root {
+  --track: #D8CBB4;
+  --selected: #231F1B;
+  --selected-ink: #F6F1E7;
+  --preset: #564D43;
+  --status-live: #6F8058;
+}
+[data-theme="dark"] {
+  --track: #5A4F40;
+  --selected: #F5F0E6;
+  --selected-ink: #181613;
+  --preset: #D8CFC0;
+  --status-live: #B4C69A;
+}
+.top-right { height: 100%; gap: 24px; }
+.view-switch { display: flex; align-items: stretch; gap: 24px; height: 100%; }
+.view-switch button {
+  display: flex; align-items: center;
+  border: 0; background: transparent; cursor: pointer;
+  color: var(--muted); font: 400 14px var(--sans);
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px; padding: 0 1px;
+}
+.view-switch button:hover { color: var(--ink); }
+.view-switch button.active { color: var(--ink); font-weight: 500; border-bottom-color: var(--ink); }
+.nav-sep { width: 1px; height: 16px; background: var(--border); flex: 0 0 1px; }
+.connected-dot {
+  display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  background: var(--status-live); margin-right: 8px; vertical-align: 1px;
+}
+.connected-dot.dry { background: var(--subtle); }
+.pane-scroll.panel-scroll { padding: 38px 44px 12px 48px; }
+.pane-scroll.panel-scroll .results-head { padding-bottom: 20px; border-bottom: 1px solid var(--border); }
+.pane-scroll.panel-scroll .results-head p { font-size: 13.5px; }
+.controls { display: flex; flex-direction: column; }
+.ctl { padding: 26px 0 28px; border-bottom: 1px solid var(--border); }
+.ctl:last-child { border-bottom: none; }
+.ctl-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.ctl-name { font-size: 18px; line-height: 1.25; font-weight: 450; letter-spacing: -0.018em; color: var(--ink); }
+.ctl-key { margin-left: 10px; font-family: var(--mono); font-size: 12px; color: var(--subtle); letter-spacing: 0.01em; }
+.readout { font-family: var(--mono); font-size: 17px; font-weight: 500; color: var(--ink); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.quiet { font-size: 12.5px; color: var(--muted); }
+.segments { display: flex; width: 100%; border: 1px solid var(--input-border); background: var(--input-bg); padding: 3px; gap: 3px; height: 42px; }
+.segments button {
+  flex: 1; border: 0; background: transparent; color: var(--muted);
+  font: 450 13.5px var(--mono); cursor: pointer; padding: 0;
+}
+.segments button:hover { color: var(--ink); }
+.segments button.active { background: var(--selected); color: var(--selected-ink); font-weight: 500; }
+.slider-group { width: 100%; }
+.slider { position: relative; height: 22px; margin: 0 2px; cursor: pointer; touch-action: none; }
+.slider-track { position: absolute; left: 0; right: 0; top: 10px; height: 3px; background: var(--track); border-radius: 2px; }
+.slider-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); border-radius: 2px; }
+.slider-tick { position: absolute; top: 7px; width: 1px; height: 9px; background: var(--hair); transform: translateX(-0.5px); pointer-events: none; }
+.slider-thumb {
+  position: absolute; top: 2px; width: 19px; height: 19px; border-radius: 50%;
+  background: var(--input-bg); border: 2px solid var(--ink);
+  transform: translateX(-50%); z-index: 2; pointer-events: none;
+}
+.presets { position: relative; height: 25px; margin: 5px 2px 0; }
+.preset {
+  position: absolute; top: 0; transform: translateX(-50%);
+  border: none; background: transparent; padding: 5px 0 0;
+  font: 12px/16px var(--mono); color: var(--preset); cursor: pointer; white-space: nowrap;
+}
+.preset:hover { color: var(--ink); }
+.preset.active { color: var(--ink); font-weight: 600; }
+.preset.first { transform: none; }
+.preset.last { transform: translateX(-100%); }
+.colors { display: flex; align-items: center; justify-content: space-between; min-height: 36px; gap: 12px; }
+.swatches { display: flex; align-items: center; gap: 13px; padding-left: 4px; }
+.swatch {
+  width: 27px; height: 27px; border-radius: 50%;
+  border: 1px solid rgba(35,31,27,0.16); cursor: pointer; padding: 0;
+}
+.swatch.active { outline: 1.5px solid var(--ink); outline-offset: 3px; }
+[data-theme="dark"] .swatch { border-color: rgba(255,248,232,0.18); }
+.hex-input {
+  width: 92px; height: 34px; padding: 0 11px;
+  border: 1px solid var(--input-border);
+  background: var(--input-bg); color: var(--ink);
+  font: 13px var(--mono); text-align: center;
+}
+.hex-input:focus { outline: none; border-color: var(--border-strong); }
+.ctl-action-btn {
+  height: 38px; padding: 0 16px; border: 1px solid var(--input-border);
+  background: var(--input-bg); color: var(--ink); font: 450 13.5px var(--sans); cursor: pointer;
+}
+.ctl-action-btn:hover { border-color: var(--border-strong); }
+.pane-footer.panel-footer { margin: 0 44px 0 48px; padding: 18px 0 30px; border-top: 1px solid var(--border); }
+.packet { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin-bottom: 20px; }
+.packet-bytes { display: inline-flex; gap: 0; align-items: center; font: 12px var(--mono); color: var(--byte); font-variant-ligatures: none; }
+.packet-bytes span { display: inline-block; padding: 3px 3.3px; line-height: 15px; }
+.packet-bytes span.v { color: var(--byte-hi-ink); background: var(--byte-hi-bg); }
+[data-theme="dark"] .packet-bytes span.v { font-weight: 600; }
+.control-error { font-size: 12.5px; color: #c76e5c; margin-bottom: 12px; line-height: 1.4; }
+.footer-actions { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.dry { display: inline-flex; align-items: center; gap: 10px; border: 0; background: none; padding: 0; color: var(--muted); font: 13.5px var(--sans); cursor: pointer; }
+.dry:hover { color: var(--ink); }
+.toggle { position: relative; width: 32px; height: 18px; border: 1px solid var(--border-strong); border-radius: 20px; display: inline-block; }
+.toggle::after { content: ""; position: absolute; top: 3px; left: 3px; width: 10px; height: 10px; border-radius: 50%; background: var(--muted); transition: left 0.12s; }
+.toggle.on { background: var(--ink); border-color: var(--ink); }
+.toggle.on::after { left: 17px; background: var(--bg); }
+@media (max-width: 960px) {
+  .pane-scroll.panel-scroll { padding: 24px 24px 12px; }
+  .pane-footer.panel-footer { margin: 0 24px; padding: 16px 0 24px; }
+}
 </style>
 </head>
 <body>
@@ -925,6 +1033,8 @@ table.bytes td.idx { padding-top: 3px; }
 
   let appState = null;
   let activeCmdIndex = -1;
+  let activeView = "protocol";
+  let controlError = "";
   let errorText = "";
   let pendingLabelsFile = null;
   let inlineLabelsText = "";
@@ -1054,17 +1164,54 @@ table.bytes td.idx { padding-top: 3px; }
       stopBtn.addEventListener("click", handleStopCapture);
       topRightEl.appendChild(stopBtn);
     } else if (appState.mode === "results") {
-      const fn = document.createElement("span");
-      fn.className = "file-name";
-      fn.textContent = appState.filename || "capture.pcap";
-      topRightEl.appendChild(fn);
+      const hasControl = !!(appState.control && appState.control.controls && appState.control.controls.length);
+      if (hasControl && !selectedDevice) {
+        if (activeView !== "control") {
+          const newBtn = document.createElement("button");
+          newBtn.type = "button";
+          newBtn.className = "text-btn";
+          newBtn.textContent = "New capture";
+          newBtn.addEventListener("click", handleReset);
+          topRightEl.appendChild(newBtn);
+        }
+        const nav = document.createElement("nav");
+        nav.className = "view-switch";
+        nav.setAttribute("aria-label", "View");
+        [["protocol", "Protocol"], ["control", "Control"]].forEach(function (item) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = item[1];
+          if (activeView === item[0]) {
+            btn.className = "active";
+            btn.setAttribute("aria-current", "page");
+          }
+          btn.addEventListener("click", function () {
+            if (activeView === item[0]) return;
+            activeView = item[0];
+            controlError = "";
+            lastSvgType = null;
+            renderAll();
+          });
+          nav.appendChild(btn);
+        });
+        topRightEl.appendChild(nav);
 
-      const newBtn = document.createElement("button");
-      newBtn.type = "button";
-      newBtn.className = "text-btn";
-      newBtn.textContent = "New capture";
-      newBtn.addEventListener("click", handleReset);
-      topRightEl.appendChild(newBtn);
+        const sep = document.createElement("span");
+        sep.className = "nav-sep";
+        topRightEl.appendChild(sep);
+      } else {
+        const fn = document.createElement("span");
+        fn.className = "file-name";
+        fn.textContent = appState.filename || "capture.pcap";
+        topRightEl.appendChild(fn);
+
+        const newBtn = document.createElement("button");
+        newBtn.type = "button";
+        newBtn.className = "text-btn";
+        newBtn.textContent = "New capture";
+        newBtn.addEventListener("click", handleReset);
+        topRightEl.appendChild(newBtn);
+      }
     }
     topRightEl.appendChild(makeThemeButton());
   }
@@ -1110,7 +1257,15 @@ table.bytes td.idx { padding-top: 3px; }
     device.textContent = names[appState.device_type] || names.generic;
     const details = document.createElement("div");
     details.className = "capture";
-    if (appState.mode === "results" && appState.summary) {
+    if (appState.mode === "results" && activeView === "control" && appState.control) {
+      device.textContent = appState.control.device_name || names[appState.device_type] || names.generic;
+      const dot = document.createElement("span");
+      dot.className = "connected-dot" + (appState.control.dry_run ? " dry" : "");
+      details.appendChild(dot);
+      details.appendChild(document.createTextNode(appState.control.status_text || (appState.control.dry_run ? "Dry run" : "Live USB")));
+      applyDiagramAccent();
+      leaderEl.classList.remove("visible");
+    } else if (appState.mode === "results" && appState.summary) {
       const n = (appState.summary.commands || []).length;
       const noun = appState.summary.kind === "blind" ? (n === 1 ? "message group" : "message groups") : (n === 1 ? "command" : "commands");
       details.textContent = (appState.filename || "capture") + " \u00b7 " + n + " " + (appState.summary.kind === "blind" ? "" : "inferred ") + noun;
@@ -1121,6 +1276,71 @@ table.bytes td.idx { padding-top: 3px; }
     }
     caption.appendChild(device);
     caption.appendChild(details);
+  }
+
+  function activeControlColor() {
+    if (!appState || !appState.control) return "";
+    const colorCtl = (appState.control.controls || []).find(function (c) { return c.kind === "color"; });
+    if (!colorCtl) return "";
+    return String((appState.control.values || {})[colorCtl.id] || colorCtl.default || "");
+  }
+
+  function applyDiagramAccent() {
+    const hex = activeControlColor();
+    const svg = diagramWrapEl.querySelector("svg");
+    if (!svg || !hex) return;
+    const ns = "http://www.w3.org/2000/svg";
+    if (appState.device_type === "fan") {
+      const ring = svg.querySelector('circle[r="135.8"]');
+      if (ring) {
+        ring.setAttribute("stroke", hex);
+        ring.setAttribute("stroke-width", "1.5");
+      }
+      const led = svg.querySelector('circle[cx="334.0"][cy="534.0"]') || svg.querySelector('circle[r="6.5"][fill="var(--ink)"]');
+      if (led) {
+        led.setAttribute("fill", hex);
+        let halo = svg.querySelector("#ctrl-fan-halo");
+        if (!halo) {
+          halo = document.createElementNS(ns, "circle");
+          halo.setAttribute("id", "ctrl-fan-halo");
+          halo.setAttribute("cx", led.getAttribute("cx") || "334.0");
+          halo.setAttribute("cy", led.getAttribute("cy") || "534.0");
+          halo.setAttribute("r", "10.5");
+          halo.setAttribute("fill", "none");
+          halo.setAttribute("stroke-width", "1.1");
+          led.parentNode.insertBefore(halo, led);
+        }
+        halo.setAttribute("stroke", hex);
+      }
+    } else if (appState.device_type === "mouse") {
+      const scroll = svg.querySelector('rect[x="295.0"][y="283.0"]');
+      if (scroll) scroll.setAttribute("fill", hex);
+      let mRing = svg.querySelector("#ctrl-mouse-ring");
+      if (!mRing) {
+        mRing = document.createElementNS(ns, "circle");
+        mRing.setAttribute("id", "ctrl-mouse-ring");
+        mRing.setAttribute("cx", "300");
+        mRing.setAttribute("cy", "420");
+        mRing.setAttribute("r", "13");
+        mRing.setAttribute("fill", "none");
+        mRing.setAttribute("stroke-width", "1.8");
+        svg.appendChild(mRing);
+      }
+      mRing.setAttribute("stroke", hex);
+      let mDot = svg.querySelector("#ctrl-mouse-dot");
+      if (!mDot) {
+        mDot = document.createElementNS(ns, "circle");
+        mDot.setAttribute("id", "ctrl-mouse-dot");
+        mDot.setAttribute("cx", "300");
+        mDot.setAttribute("cy", "420");
+        mDot.setAttribute("r", "4");
+        svg.appendChild(mDot);
+      }
+      mDot.setAttribute("fill", hex);
+    } else {
+      const dot = svg.querySelector('circle[fill="var(--ink)"]');
+      if (dot) dot.setAttribute("fill", hex);
+    }
   }
 
   function updateLeaderLine() {
@@ -1536,13 +1756,343 @@ table.bytes td.idx { padding-top: 3px; }
     paneScrollEl.scrollTop = previousScroll;
   }
 
+  async function sendControlValue(commandName, value) {
+    if (!appState || !appState.control) return;
+    controlError = "";
+    try {
+      const data = await apiPostJson("/api/control/send", {
+        command: commandName,
+        value: value,
+        dry_run: appState.control.dry_run
+      });
+      if (!data.ok && data.error) {
+        controlError = data.error;
+      }
+      appState.control.values = data.values || appState.control.values;
+      appState.control.last_packet = data.last_packet || appState.control.last_packet;
+      appState.control.status_text = data.status_text || appState.control.status_text;
+      appState.control.dry_run = !!data.dry_run;
+      appState.control.connected = !!data.connected;
+      renderAll();
+    } catch (err) {
+      controlError = err.message || "Could not send command.";
+      renderControlPanel();
+    }
+  }
+
+  async function toggleDryRun() {
+    if (!appState || !appState.control) return;
+    controlError = "";
+    try {
+      const nextDry = !appState.control.dry_run;
+      const data = await apiPostJson("/api/control/dry-run", { dry_run: nextDry });
+      appState.control = data;
+      renderAll();
+    } catch (err) {
+      controlError = err.message || "Could not change mode.";
+      renderControlPanel();
+    }
+  }
+
+  function renderControlPanel() {
+    const ctrl = appState && appState.control;
+    if (!ctrl) {
+      renderResults();
+      return;
+    }
+    const previousScroll = paneScrollEl.scrollTop;
+    paneScrollEl.classList.add("panel-scroll");
+    paneFooterEl.classList.add("panel-footer");
+    clearEl(paneScrollEl);
+    clearEl(paneFooterEl);
+
+    const head = document.createElement("div");
+    head.className = "results-head";
+    const h1 = document.createElement("h1");
+    h1.textContent = "Control panel";
+    const sub = document.createElement("p");
+    sub.id = "control-subtitle";
+    sub.textContent = "Generated from inferred commands \u00b7 " + (ctrl.dry_run ? "Dry run" : "Live USB");
+    head.appendChild(h1);
+    head.appendChild(sub);
+    paneScrollEl.appendChild(head);
+
+    const list = document.createElement("div");
+    list.className = "controls";
+
+    (ctrl.controls || []).forEach(function (ctl) {
+      const sec = document.createElement("section");
+      sec.className = "ctl";
+
+      const ch = document.createElement("div");
+      ch.className = "ctl-head";
+      const left = document.createElement("div");
+      const nameEl = document.createElement("span");
+      nameEl.className = "ctl-name";
+      nameEl.textContent = ctl.label;
+      left.appendChild(nameEl);
+      if (ctl.key) {
+        const keyEl = document.createElement("span");
+        keyEl.className = "ctl-key";
+        keyEl.textContent = ctl.key;
+        left.appendChild(keyEl);
+      }
+      ch.appendChild(left);
+
+      const curVal = (ctrl.values || {})[ctl.id];
+      let readoutEl = null;
+      if (ctl.kind === "slider") {
+        readoutEl = document.createElement("span");
+        readoutEl.className = "readout";
+        readoutEl.textContent = String(curVal) + (ctl.unit ? " " + ctl.unit : "");
+        ch.appendChild(readoutEl);
+      } else if (ctl.hint) {
+        const q = document.createElement("span");
+        q.className = "quiet";
+        q.textContent = ctl.hint;
+        ch.appendChild(q);
+      }
+      sec.appendChild(ch);
+
+      if (ctl.kind === "segmented") {
+        const seg = document.createElement("div");
+        seg.className = "segments";
+        seg.setAttribute("role", "radiogroup");
+        seg.setAttribute("aria-label", ctl.label);
+        (ctl.options || []).forEach(function (opt) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.setAttribute("role", "radio");
+          const isAct = opt.value === curVal;
+          b.setAttribute("aria-checked", String(isAct));
+          if (isAct) b.className = "active";
+          b.textContent = opt.label;
+          b.addEventListener("click", function () { sendControlValue(ctl.id, opt.value); });
+          seg.appendChild(b);
+        });
+        sec.appendChild(seg);
+      } else if (ctl.kind === "slider") {
+        const lo = Number(ctl.min), hi = Number(ctl.max), step = Number(ctl.step || 1);
+        const pctOf = function (v) { return ((v - lo) / (hi - lo)) * 100; };
+        const grp = document.createElement("div");
+        grp.className = "slider-group";
+
+        const sl = document.createElement("div");
+        sl.className = "slider";
+        sl.setAttribute("role", "slider");
+        sl.tabIndex = 0;
+        sl.setAttribute("aria-label", ctl.label);
+        sl.setAttribute("aria-valuemin", String(lo));
+        sl.setAttribute("aria-valuemax", String(hi));
+        sl.setAttribute("aria-valuenow", String(curVal));
+
+        const tr = document.createElement("div");
+        tr.className = "slider-track";
+        const fl = document.createElement("div");
+        fl.className = "slider-fill";
+        fl.style.width = pctOf(curVal) + "%";
+        tr.appendChild(fl);
+        sl.appendChild(tr);
+
+        (ctl.presets || []).forEach(function (t) {
+          const tk = document.createElement("span");
+          tk.className = "slider-tick";
+          tk.style.left = pctOf(t) + "%";
+          sl.appendChild(tk);
+        });
+
+        const th = document.createElement("div");
+        th.className = "slider-thumb";
+        th.style.left = pctOf(curVal) + "%";
+        sl.appendChild(th);
+
+        const valueAt = function (clientX) {
+          const rect = sl.getBoundingClientRect();
+          const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+          const raw = lo + ratio * (hi - lo);
+          const snapped = Math.round(raw / step) * step;
+          return Math.max(lo, Math.min(hi, snapped));
+        };
+        const previewVal = function (v) {
+          const p = pctOf(v) + "%";
+          fl.style.width = p;
+          th.style.left = p;
+          sl.setAttribute("aria-valuenow", String(v));
+          if (readoutEl) readoutEl.textContent = String(v) + (ctl.unit ? " " + ctl.unit : "");
+        };
+        sl.addEventListener("pointerdown", function (ev) {
+          ev.preventDefault();
+          sl.setPointerCapture(ev.pointerId);
+          let latest = valueAt(ev.clientX);
+          previewVal(latest);
+          const onMove = function (mEv) {
+            latest = valueAt(mEv.clientX);
+            previewVal(latest);
+          };
+          const onUp = function () {
+            sl.removeEventListener("pointermove", onMove);
+            sl.removeEventListener("pointerup", onUp);
+            sl.removeEventListener("pointercancel", onUp);
+            sendControlValue(ctl.id, latest);
+          };
+          sl.addEventListener("pointermove", onMove);
+          sl.addEventListener("pointerup", onUp);
+          sl.addEventListener("pointercancel", onUp);
+        });
+        sl.addEventListener("keydown", function (ev) {
+          if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") {
+            ev.preventDefault();
+            const delta = ev.key === "ArrowRight" ? step : -step;
+            const next = Math.max(lo, Math.min(hi, Number(curVal) + delta));
+            sendControlValue(ctl.id, next);
+          }
+        });
+        grp.appendChild(sl);
+
+        const pre = document.createElement("div");
+        pre.className = "presets";
+        (ctl.presets || []).forEach(function (t, idx, arr) {
+          const pb = document.createElement("button");
+          pb.type = "button";
+          pb.className = "preset" + (idx === 0 ? " first" : "") + (idx === arr.length - 1 ? " last" : "") + (t === curVal ? " active" : "");
+          pb.style.left = pctOf(t) + "%";
+          pb.textContent = String(t);
+          pb.addEventListener("click", function () { sendControlValue(ctl.id, t); });
+          pre.appendChild(pb);
+        });
+        grp.appendChild(pre);
+        sec.appendChild(grp);
+      } else if (ctl.kind === "color") {
+        const activeHex = String(curVal || "#d98a4a");
+        const row = document.createElement("div");
+        row.className = "colors";
+        const sw = document.createElement("div");
+        sw.className = "swatches";
+        sw.setAttribute("role", "radiogroup");
+        sw.setAttribute("aria-label", ctl.label);
+        (ctl.palette || []).forEach(function (c) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.setAttribute("role", "radio");
+          const isAct = c.toLowerCase() === activeHex.toLowerCase();
+          b.setAttribute("aria-checked", String(isAct));
+          b.setAttribute("aria-label", c);
+          b.className = "swatch" + (isAct ? " active" : "");
+          b.style.background = c;
+          b.addEventListener("click", function () { sendControlValue(ctl.id, c); });
+          sw.appendChild(b);
+        });
+        const inp = document.createElement("input");
+        inp.type = "text";
+        inp.className = "hex-input";
+        inp.value = activeHex;
+        inp.setAttribute("aria-label", "Hex color");
+        inp.spellcheck = false;
+        inp.addEventListener("keydown", function (ev) {
+          if (ev.key === "Enter") {
+            ev.preventDefault();
+            sendControlValue(ctl.id, inp.value);
+          }
+        });
+        inp.addEventListener("change", function () {
+          sendControlValue(ctl.id, inp.value);
+        });
+        row.appendChild(sw);
+        row.appendChild(inp);
+        sec.appendChild(row);
+      } else if (ctl.kind === "toggle") {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "dry";
+        btn.setAttribute("role", "switch");
+        btn.setAttribute("aria-checked", String(!!curVal));
+        const tg = document.createElement("span");
+        tg.className = "toggle" + (curVal ? " on" : "");
+        btn.appendChild(tg);
+        btn.appendChild(document.createTextNode(curVal ? "On" : "Off"));
+        btn.addEventListener("click", function () { sendControlValue(ctl.id, curVal ? 0 : 1); });
+        sec.appendChild(btn);
+      } else {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ctl-action-btn";
+        btn.textContent = ctl.button_label || "Send";
+        btn.addEventListener("click", function () { sendControlValue(ctl.id, curVal); });
+        sec.appendChild(btn);
+      }
+      list.appendChild(sec);
+    });
+
+    paneScrollEl.appendChild(list);
+
+    if (controlError) {
+      const err = document.createElement("div");
+      err.className = "control-error";
+      err.textContent = controlError;
+      paneFooterEl.appendChild(err);
+    }
+
+    const pktWrap = document.createElement("div");
+    pktWrap.className = "packet";
+    const pktLabel = document.createElement("span");
+    pktLabel.textContent = "Last packet sent:";
+    const pktBytes = document.createElement("span");
+    pktBytes.className = "packet-bytes";
+    pktBytes.id = "last-packet-bytes";
+    const lp = ctrl.last_packet;
+    if (lp && lp.hex_bytes) {
+      const hiSet = new Set(lp.value_indices || []);
+      lp.hex_bytes.forEach(function (b, idx) {
+        const sp = document.createElement("span");
+        sp.textContent = b;
+        if (hiSet.has(idx)) sp.className = "v";
+        pktBytes.appendChild(sp);
+      });
+    } else {
+      pktBytes.textContent = "none yet";
+    }
+    pktWrap.appendChild(pktLabel);
+    pktWrap.appendChild(pktBytes);
+    paneFooterEl.appendChild(pktWrap);
+
+    const actions = document.createElement("div");
+    actions.className = "footer-actions";
+    const expBtn = document.createElement("a");
+    expBtn.className = "primary-btn";
+    expBtn.href = "/api/export/control-app";
+    expBtn.textContent = "Export control app";
+    actions.appendChild(expBtn);
+
+    const dryBtn = document.createElement("button");
+    dryBtn.type = "button";
+    dryBtn.className = "dry";
+    dryBtn.id = "dry-run-toggle";
+    dryBtn.setAttribute("role", "switch");
+    dryBtn.setAttribute("aria-checked", String(!!ctrl.dry_run));
+    const tg = document.createElement("span");
+    tg.className = "toggle" + (ctrl.dry_run ? " on" : "");
+    dryBtn.appendChild(tg);
+    dryBtn.appendChild(document.createTextNode("Dry run"));
+    dryBtn.addEventListener("click", toggleDryRun);
+    actions.appendChild(dryBtn);
+
+    paneFooterEl.appendChild(actions);
+    paneScrollEl.scrollTop = previousScroll;
+  }
+
   function renderPane() {
     if (!appState) return;
+    paneScrollEl.classList.remove("panel-scroll");
+    paneFooterEl.classList.remove("panel-footer");
     if (selectedDevice) {
       renderDevicePreview();
       return;
     }
     if (appState.mode === "results") {
+      if (activeView === "control" && appState.control && appState.control.controls && appState.control.controls.length) {
+        renderControlPanel();
+        return;
+      }
       renderResults();
     } else if (appState.recording) {
       renderRecordLive();
@@ -1870,6 +2420,9 @@ table.bytes td.idx { padding-top: 3px; }
     activeCmdIndex = defaultCommandIndex();
     if (exp !== null && /^\d+$/.test(exp)) {
       activeCmdIndex = parseInt(exp, 10);
+    }
+    if (params.get("view") === "control" && appState.control && appState.control.controls && appState.control.controls.length) {
+      activeView = "control";
     }
     renderAll();
   }).catch(function (err) {
