@@ -76,6 +76,7 @@ def test_index_html_security_and_offline():
         assert status == 200
         html = body.decode("utf-8")
         assert "__USB_REA_TOKEN__" not in html
+        assert "</script>" in html
         assert state.token in html
         # 100% offline: no external CDN font or script links
         assert "fonts.googleapis.com" not in html

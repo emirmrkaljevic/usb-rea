@@ -825,8 +825,8 @@ table.bytes td.idx {
     const dRect = draftingEl.getBoundingClientRect();
     const sRect = svgEl.getBoundingClientRect();
     const aRect = activeEl.getBoundingClientRect();
-    const y = Math.max(80, Math.min(dRect.height - 80, (aRect.top - dRect.top) + 34));
-    const startX = Math.min(dRect.width - 40, (sRect.right - dRect.left) - sRect.width * 0.22);
+    const y = Math.round((sRect.top - dRect.top) + sRect.height * 0.44);
+    const startX = Math.round((sRect.left - dRect.left) + sRect.width * 0.75);
     leaderEl.style.top = Math.round(y) + "px";
     leaderEl.style.left = Math.round(startX) + "px";
     leaderEl.classList.add("visible");
@@ -1274,6 +1274,6 @@ table.bytes td.idx {
     renderAll();
   });
 })();
-<\/script>
+</script>
 </body>
 </html>
