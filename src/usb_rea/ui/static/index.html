@@ -1399,7 +1399,7 @@ table.bytes td.idx { padding-top: 3px; }
         ring.setAttribute("stroke", hex);
         ring.setAttribute("stroke-width", "1.5");
       }
-      const led = svg.querySelector('circle[cx="334.0"][cy="534.0"]') || svg.querySelector('circle[r="6.5"][fill="var(--ink)"]');
+      const led = svg.querySelector('circle[cx="334.0"][cy="534.0"][r="6.5"]') || svg.querySelector('circle[r="6.5"][fill="var(--ink)"]');
       if (led) {
         led.setAttribute("fill", hex);
         let halo = svg.querySelector("#ctrl-fan-halo");
@@ -1413,6 +1413,7 @@ table.bytes td.idx { padding-top: 3px; }
           halo.setAttribute("stroke-width", "1.1");
           led.parentNode.insertBefore(halo, led);
         }
+        halo.setAttribute("fill", "none");
         halo.setAttribute("stroke", hex);
       }
     } else if (appState.device_type === "mouse") {
