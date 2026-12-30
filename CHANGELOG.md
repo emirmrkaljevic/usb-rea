@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.8.0 (2026-12-30)
+- Added a local, offline browser interface, `usb-rea ui`: record live USB traffic and label your actions, or open `.pcap`, `.pcapng` and `.gz` capture files. The inferred protocol is shown in plain language, each command expands to show its bytes, and you can export the driver, report and Wireshark dissector.
+- The browser interface includes a search across 50 documented devices in 7 categories and 8 technical device drawings: fan, lamp, mouse, headset, LCD, power supply, keypad and generic USB.
+- Compressed captures (`.pcap.gz` and `.pcapng.gz`) can now be read directly, and invalid markers files produce shorter error messages.
+
 ## v0.7.30 (2026-12-27)
 - Labels and file names are now escaped in generated drivers, Wireshark dissectors and reports. Upgrading is recommended.
 - Release workflow: the mcp-publisher download is pinned to v1.8.45 and checked against its sha256. The CI workflow token is limited to reading repository contents.
