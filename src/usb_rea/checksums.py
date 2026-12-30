@@ -55,7 +55,7 @@ def covered(data, covers, offset, width):
     counts its own bytes as 0."""
     a, z = covers
     buf = bytearray(data[:z])
-    for i in range(offset, min(offset + width, len(buf))):
+    for i in range(max(0, offset), min(offset + width, len(buf))):
         buf[i] = 0
     return bytes(buf[a:])
 
