@@ -359,3 +359,176 @@ def test_catalog_and_devices_api():
         assert "Search devices..." in html
     finally:
         _stop_test_server(httpd, state, thread)
+
+
+def _export_ui_source():
+    path = Path(ui_server.__file__).resolve().parent / "static" / "index.html"
+    html = path.read_text(encoding="utf-8")
+    start = html.index('      const curFile = appState.filename || "";')
+    end = html.index("    } else if (can.report) {", start)
+    marker = '  document.addEventListener("keydown", function (ev) {\n    if (ev.key === "Escape" && exportPopoverOpen)'
+    close = html.index(marker)
+    close_end = html.index("})();\n</script>", close)
+    return html[start:end], html[close:close_end]
+
+
+def test_export_popover_simplified_markup():
+    httpd, state, port, thread = _start_test_server()
+    try:
+        status, _, body = _http(port, "GET", "/")
+        assert status == 200
+        html = body.decode("utf-8")
+    finally:
+        _stop_test_server(httpd, state, thread)
+    source, _ = _export_ui_source()
+    for text in (
+        'makeExportRow("System", "Target operating system")',
+        'makeExportRow("Driver library", "Driver library")',
+        "Includes the driver, USB permissions (udev.rules), and setup notes.",
+        "Ready to run on Windows. Includes the driver, quick-start script, and setup notes.",
+        "Includes the driver, quick-start script, and a short Zadig setup guide.",
+        'pyLink.textContent = "Download .py only"',
+        'advBtn.textContent = "Advanced"',
+        "appState.default_backend",
+        "adv.appendChild(bkParts.row)",
+    ):
+        assert text in source
+        assert text in html
+    notes = source[source.index("function exportNoteText"):source.index("function makeExportRow")]
+    sentences = [line for line in notes.splitlines() if "Includes the driver" in line]
+    assert len(sentences) == 3
+    for line in sentences:
+        sentence = line[line.index('"'):line.rindex('"') + 1] if 'bkVal ==' not in line else line.split("?", 1)[1]
+        for jargon in ("pyusb", "hidapi", "libusb"):
+            assert jargon not in sentence.lower()
+    assert '"Backend"' not in source
+    assert "let exportAdvancedOpen = false;" in html
+
+
+def test_export_popover_behavior():
+    import shutil
+    import subprocess
+
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("node is not installed")
+    source, close = _export_ui_source()
+    dom = r"""
+const assert = require("assert");
+class El {
+  constructor(tag) {
+    this.tag = tag; this.children = []; this.dataset = {}; this.attrs = {};
+    this.events = {}; this.hidden = false; this.textContent = ""; this.className = "";
+    this.classList = {
+      toggle: (c, on) => {
+        const s = new Set(this.className.split(" ").filter(Boolean));
+        if (on) s.add(c); else s.delete(c);
+        this.className = Array.from(s).join(" ");
+      },
+      remove: (c) => this.classList.toggle(c, false),
+    };
+  }
+  appendChild(c) { c.parent = this; this.children.push(c); return c; }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  addEventListener(k, f) { this.events[k] = f; }
+  click(ev) { if (this.events.click) this.events.click(ev || {stopPropagation() {}}); }
+  focus() {}
+  contains(el) { for (let e = el; e; e = e.parent) if (e === this) return true; return false; }
+}
+const bar = new El("div");
+const docEvents = {};
+function find(el, id) {
+  if (el.id === id) return el;
+  for (const c of el.children) { const f = find(c, id); if (f) return f; }
+  return null;
+}
+const document = {
+  createElement: (tag) => new El(tag),
+  getElementById: (id) => find(bar, id),
+  addEventListener: (k, f) => { docEvents[k] = f; },
+};
+function visible(el) {
+  if (el.hidden) return "";
+  return [el.textContent, ...el.children.map(visible)].filter(Boolean).join(" | ");
+}
+let driverBackend = "pyusb";
+let exportTargetOs = "";
+let exportPopoverOpen = false;
+let exportAdvancedOpen = false;
+let lastSuggestedFile = "";
+function render(platform, backend) {
+  driverBackend = "pyusb";
+  exportTargetOs = "";
+  exportPopoverOpen = false;
+  exportAdvancedOpen = false;
+  lastSuggestedFile = "";
+  bar.children = [];
+  const appState = {filename: "d.pcap", host_os: platform, default_backend: backend,
+                    suggested_backend: backend === "hidapi" ? "pyusb" : "hidapi"};
+  build(appState);
+}
+function build(appState) {
+@@SOURCE@@
+}
+@@CLOSE@@
+
+for (const platform of ["linux", "windows", "macos"]) {
+  for (const backend of ["pyusb", "hidapi"]) {
+    render(platform, backend);
+    const btn = document.getElementById("export-driver-btn");
+    const pop = document.getElementById("export-popover");
+    const adv = document.getElementById("export-advanced");
+    const toggle = document.getElementById("export-advanced-toggle");
+    btn.click();
+    assert(pop.className.includes("open"));
+    assert.strictEqual(adv.hidden, true);
+    const os = platform === "windows" ? "windows" : "linux";
+    const dl = pop.children.find(c => c.className.includes("export-pop-download"));
+    const links = pop.children.find(c => c.className === "export-pop-links").children;
+    assert.strictEqual(dl.href, "/api/export/bundle?os=" + os + "&backend=" + backend);
+    assert.strictEqual(links[0].href, "/api/export/driver?backend=" + backend);
+    assert.deepStrictEqual(links.map(l => l.textContent), ["Download .py only", "Advanced"]);
+    assert(!/pyusb|hidapi|libusb|Backend/.test(visible(pop)), visible(pop));
+    assert(visible(pop).includes("System"));
+
+    const osButtons = pop.children[0].children[1].children;
+    osButtons[1].click();
+    assert.strictEqual(dl.textContent, "Download Windows .zip");
+    const note = pop.children.find(c => c.className === "export-pop-note");
+    assert(note.textContent.includes(backend === "hidapi" ? "Ready to run on Windows" : "Zadig"));
+    osButtons[0].click();
+    assert(note.textContent.includes("udev.rules"));
+
+    toggle.click();
+    assert.strictEqual(adv.hidden, false);
+    assert.strictEqual(toggle.attrs["aria-expanded"], "true");
+    assert(visible(adv).includes("Driver library"));
+    const libButtons = adv.children[0].children[1].children;
+    assert(libButtons.find(b => b.dataset.val === backend).className.includes("active"));
+    const other = backend === "hidapi" ? "pyusb" : "hidapi";
+    libButtons.find(b => b.dataset.val === other).click();
+    assert.strictEqual(dl.href, "/api/export/bundle?os=linux&backend=" + other);
+    assert.strictEqual(links[0].href, "/api/export/driver?backend=" + other);
+
+    docEvents.keydown({key: "Escape"});
+    assert(!pop.className.includes("open"));
+    btn.click();
+    assert.strictEqual(adv.hidden, true);
+
+    toggle.click();
+    docEvents.click({target: new El("div")});
+    assert(!pop.className.includes("open"));
+    btn.click();
+    assert.strictEqual(adv.hidden, true);
+
+    toggle.click();
+    btn.click();
+    btn.click();
+    assert.strictEqual(adv.hidden, true);
+  }
+}
+"""
+    script = dom.replace("@@SOURCE@@", source).replace("@@CLOSE@@", close)
+    result = subprocess.run([node, "-"], input=script, text=True, encoding="utf-8",
+                            capture_output=True, timeout=10)
+    assert result.returncode == 0, result.stderr

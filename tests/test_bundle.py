@@ -149,3 +149,32 @@ def test_http_export_bundle_and_host_os_state():
         httpd.server_close()
         state.cleanup()
         t.join(timeout=3)
+
+def test_http_state_default_backend():
+    hid = _sample_proto()
+    bulk = _sample_proto()
+    bulk.commands[0].xfer_type = 3
+    hid_control = _sample_proto()
+    hid_control.commands[0].xfer_type = 2
+    hid_control.commands[0].endpoint = 0
+    hid_control.commands[0].setup = bytes([0x21, 0x09, 0x02, 0x03, 0x00, 0x00, 0x04, 0x00])
+
+    httpd, state = create_server(host="127.0.0.1", port=0)
+    port = httpd.server_address[1]
+    t = threading.Thread(target=httpd.serve_forever, daemon=True)
+    t.start()
+    try:
+        for proto, expected in ((None, "pyusb"), (hid, "hidapi"), (bulk, "pyusb"),
+                                (hid_control, "hidapi"), (Protocol(vid=1, pid=2, commands=[]), "pyusb")):
+            with state._lock:
+                state.protocol = proto
+                state.filename = "device.pcapng"
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/state") as r:
+                snap = json.loads(r.read().decode("utf-8"))
+            assert snap["default_backend"] == expected
+            assert snap["suggested_backend"] == expected
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+        state.cleanup()
+        t.join(timeout=3)

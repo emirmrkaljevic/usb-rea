@@ -216,6 +216,7 @@ class UIState:
                 "control": self.control.snapshot() if self.control is not None else None,
                 "host_os": host_os(),
                 "suggested_backend": "hidapi" if (has_proto and uses_hid(self.protocol)) else "pyusb",
+                "default_backend": "hidapi" if (has_proto and uses_hid(self.protocol)) else "pyusb",
                 "update_available": dict(self.update_available) if self.update_available else None,
                 "can_export": {
                     "driver": has_proto,

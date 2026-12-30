@@ -605,16 +605,22 @@ table.bytes td.idx {
   bottom: calc(100% + 10px);
   left: 0;
   z-index: 40;
-  width: 316px;
+  width: 340px;
   max-width: calc(100vw - 48px);
+  max-height: calc(100vh - 160px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
   background: var(--input-bg);
+  color: var(--ink);
   border: 1px solid var(--border-strong);
-  padding: 16px;
+  padding: 18px;
   box-shadow: 0 10px 28px rgba(35, 31, 27, 0.14);
   display: none;
 }
 
 [data-theme="dark"] .export-popover {
+  background: #24201B;
+  border-color: #6B5C48;
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
 }
 
@@ -622,17 +628,17 @@ table.bytes td.idx {
   display: block;
 }
 
-.pop-row {
+.export-pop-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
-  margin-bottom: 10px;
 }
 
-.pop-label {
-  font-size: 12.5px;
-  color: var(--muted);
+.export-pop-label {
+  font-size: 13px;
+  color: var(--ink);
   font-weight: 500;
 }
 
@@ -641,15 +647,16 @@ table.bytes td.idx {
   align-items: center;
   border: 1px solid var(--border);
   background: var(--paper);
-  height: 30px;
+  height: 32px;
 }
 
 .seg-opt {
   border: none;
   background: transparent;
-  color: var(--subtle);
-  font-family: var(--mono);
-  font-size: 11.5px;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 12.5px;
+  min-width: 64px;
   padding: 0 11px;
   height: 100%;
   cursor: pointer;
@@ -658,40 +665,74 @@ table.bytes td.idx {
 
 .seg-opt:hover {
   color: var(--ink);
+  background: var(--hover);
 }
 
-.seg-opt.active {
+.seg-opt.active,
+.seg-opt.active:hover {
   background: var(--btn-bg);
   color: var(--btn-ink);
 }
 
-.pop-note {
-  font-size: 12px;
-  line-height: 1.45;
-  color: var(--subtle);
-  margin: 12px 0 14px;
+.export-pop-note {
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  margin: 14px 0 16px;
 }
 
-.pop-download {
+.export-pop-download {
   width: 100%;
   height: 38px;
   font-size: 13.5px;
 }
 
-.pop-py-link {
-  display: block;
-  text-align: center;
-  margin-top: 10px;
-  font-family: var(--mono);
-  font-size: 12px;
-  color: var(--subtle);
-  text-decoration: none;
+.export-pop-links {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-top: 14px;
 }
 
-.pop-py-link:hover {
+.export-pop-link {
+  display: inline-block;
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-family: var(--sans);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--muted);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.export-pop-link:hover {
   color: var(--ink);
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.export-pop-advanced {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.export-pop-advanced[hidden] {
+  display: none;
+}
+
+.export-pop-advanced .seg-opt {
+  font-family: var(--mono);
+  font-size: 11.5px;
+}
+
+.export-popover :focus-visible {
+  outline: 2px solid var(--border-strong);
+  outline-offset: 2px;
 }
 
 .error-msg {
@@ -1175,6 +1216,7 @@ table.bytes td.idx { padding-top: 3px; }
   let driverBackend = "pyusb";
   let exportTargetOs = "";
   let exportPopoverOpen = false;
+  let exportAdvancedOpen = false;
   let lastSuggestedFile = "";
   let controlError = "";
   let errorText = "";
@@ -1901,9 +1943,11 @@ table.bytes td.idx { padding-top: 3px; }
     const can = appState.can_export || {};
     if (can.driver) {
       const curFile = appState.filename || "";
-      if (curFile !== lastSuggestedFile) {
-        driverBackend = appState.suggested_backend === "hidapi" ? "hidapi" : "pyusb";
-        lastSuggestedFile = curFile;
+      const defaultBackend = (appState.default_backend || appState.suggested_backend) === "hidapi" ? "hidapi" : "pyusb";
+      const suggestionKey = curFile + "|" + defaultBackend;
+      if (suggestionKey !== lastSuggestedFile) {
+        driverBackend = defaultBackend;
+        lastSuggestedFile = suggestionKey;
       }
       if (!exportTargetOs) {
         exportTargetOs = appState.host_os === "windows" ? "windows" : "linux";
@@ -1918,6 +1962,7 @@ table.bytes td.idx { padding-top: 3px; }
       expBtn.id = "export-driver-btn";
       expBtn.textContent = "Export driver";
       expBtn.setAttribute("aria-haspopup", "dialog");
+      expBtn.setAttribute("aria-controls", "export-popover");
       expBtn.setAttribute("aria-expanded", exportPopoverOpen ? "true" : "false");
 
       const pop = document.createElement("div");
@@ -1927,58 +1972,73 @@ table.bytes td.idx { padding-top: 3px; }
       pop.setAttribute("aria-label", "Export driver options");
 
       const noteEl = document.createElement("div");
-      noteEl.className = "pop-note";
+      noteEl.className = "export-pop-note";
 
       const dlBtn = document.createElement("a");
-      dlBtn.className = "primary-btn pop-download";
+      dlBtn.className = "primary-btn export-pop-download";
 
       const pyLink = document.createElement("a");
-      pyLink.className = "pop-py-link";
+      pyLink.className = "export-pop-link";
       pyLink.textContent = "Download .py only";
+
+      const advBtn = document.createElement("button");
+      advBtn.type = "button";
+      advBtn.className = "export-pop-link";
+      advBtn.id = "export-advanced-toggle";
+      advBtn.textContent = "Advanced";
+      advBtn.setAttribute("aria-controls", "export-advanced");
+
+      const adv = document.createElement("div");
+      adv.className = "export-pop-advanced";
+      adv.id = "export-advanced";
 
       function exportNoteText(osVal, bkVal) {
         if (osVal === "windows") {
           return bkVal === "hidapi"
-            ? "Works out of the box on Windows. Includes driver.py, run.bat and README."
-            : "Includes driver.py (libusb fallback), run.bat and Zadig steps.";
+            ? "Ready to run on Windows. Includes the driver, quick-start script, and setup notes."
+            : "Includes the driver, quick-start script, and a short Zadig setup guide.";
         }
-        return bkVal === "hidapi"
-          ? "Includes hidapi driver.py, udev.rules and README."
-          : "Includes driver.py, udev.rules (no sudo) and README.";
+        return "Includes the driver, USB permissions (udev.rules), and setup notes.";
       }
 
-      const osRow = document.createElement("div");
-      osRow.className = "pop-row";
-      const osLbl = document.createElement("span");
-      osLbl.className = "pop-label";
-      osLbl.textContent = "Target OS";
-      const osSw = document.createElement("span");
-      osSw.className = "seg-switch";
-      osSw.setAttribute("role", "group");
-      osSw.setAttribute("aria-label", "Target operating system");
+      function makeExportRow(label, ariaLabel) {
+        const row = document.createElement("div");
+        row.className = "export-pop-row";
+        const lbl = document.createElement("span");
+        lbl.className = "export-pop-label";
+        lbl.textContent = label;
+        const sw = document.createElement("span");
+        sw.className = "seg-switch";
+        sw.setAttribute("role", "group");
+        sw.setAttribute("aria-label", ariaLabel);
+        row.appendChild(lbl);
+        row.appendChild(sw);
+        return { row: row, sw: sw };
+      }
 
-      const bkRow = document.createElement("div");
-      bkRow.className = "pop-row";
-      const bkLbl = document.createElement("span");
-      bkLbl.className = "pop-label";
-      bkLbl.textContent = "Backend";
-      const bkSw = document.createElement("span");
-      bkSw.className = "seg-switch";
-      bkSw.setAttribute("role", "group");
-      bkSw.setAttribute("aria-label", "Driver backend");
+      const osParts = makeExportRow("System", "Target operating system");
+      const bkParts = makeExportRow("Driver library", "Driver library");
+      const osSw = osParts.sw;
+      const bkSw = bkParts.sw;
 
       function syncExportPopover() {
         Array.prototype.forEach.call(osSw.children, function (el) {
-          el.classList.toggle("active", el.dataset.val === exportTargetOs);
+          const active = el.dataset.val === exportTargetOs;
+          el.classList.toggle("active", active);
+          el.setAttribute("aria-pressed", active ? "true" : "false");
         });
         Array.prototype.forEach.call(bkSw.children, function (el) {
-          el.classList.toggle("active", el.dataset.val === driverBackend);
+          const active = el.dataset.val === driverBackend;
+          el.classList.toggle("active", active);
+          el.setAttribute("aria-pressed", active ? "true" : "false");
         });
         noteEl.textContent = exportNoteText(exportTargetOs, driverBackend);
         dlBtn.textContent = exportTargetOs === "windows" ? "Download Windows .zip" : "Download Linux .zip";
         dlBtn.href = "/api/export/bundle?os=" + encodeURIComponent(exportTargetOs)
           + "&backend=" + encodeURIComponent(driverBackend);
         pyLink.href = "/api/export/driver?backend=" + encodeURIComponent(driverBackend);
+        adv.hidden = !exportAdvancedOpen;
+        advBtn.setAttribute("aria-expanded", exportAdvancedOpen ? "true" : "false");
       }
 
       [["linux", "Linux"], ["windows", "Windows"]].forEach(function (pair) {
@@ -2000,9 +2060,7 @@ table.bytes td.idx { padding-top: 3px; }
         opt.className = "seg-opt";
         opt.dataset.val = bk;
         opt.textContent = bk;
-        opt.title = bk === "hidapi"
-          ? (appState.suggested_backend === "hidapi" ? "HID transfers detected (recommended)" : "Use hidapi backend")
-          : "Use pyusb backend";
+        if (bk === defaultBackend) opt.title = "Recommended for this device";
         opt.addEventListener("click", function () {
           driverBackend = bk;
           syncExportPopover();
@@ -2010,20 +2068,29 @@ table.bytes td.idx { padding-top: 3px; }
         bkSw.appendChild(opt);
       });
 
-      osRow.appendChild(osLbl);
-      osRow.appendChild(osSw);
-      bkRow.appendChild(bkLbl);
-      bkRow.appendChild(bkSw);
-      pop.appendChild(osRow);
-      pop.appendChild(bkRow);
+      advBtn.addEventListener("click", function () {
+        exportAdvancedOpen = !exportAdvancedOpen;
+        syncExportPopover();
+      });
+
+      const popLinks = document.createElement("div");
+      popLinks.className = "export-pop-links";
+      popLinks.appendChild(pyLink);
+      popLinks.appendChild(advBtn);
+      adv.appendChild(bkParts.row);
+
+      pop.appendChild(osParts.row);
       pop.appendChild(noteEl);
       pop.appendChild(dlBtn);
-      pop.appendChild(pyLink);
+      pop.appendChild(popLinks);
+      pop.appendChild(adv);
       syncExportPopover();
 
       expBtn.addEventListener("click", function (ev) {
         ev.stopPropagation();
         exportPopoverOpen = !exportPopoverOpen;
+        exportAdvancedOpen = false;
+        syncExportPopover();
         pop.classList.toggle("open", exportPopoverOpen);
         expBtn.setAttribute("aria-expanded", exportPopoverOpen ? "true" : "false");
       });
@@ -2745,21 +2812,29 @@ table.bytes td.idx { padding-top: 3px; }
   });
   document.addEventListener("keydown", function (ev) {
     if (ev.key === "Escape" && exportPopoverOpen) {
-      exportPopoverOpen = false;
-      const pop = document.getElementById("export-popover");
+      closeExportPopover();
       const btn = document.getElementById("export-driver-btn");
-      if (pop) pop.classList.remove("open");
-      if (btn) btn.setAttribute("aria-expanded", "false");
+      if (btn) btn.focus();
     }
   });
+  function closeExportPopover() {
+    exportPopoverOpen = false;
+    exportAdvancedOpen = false;
+    const pop = document.getElementById("export-popover");
+    const btn = document.getElementById("export-driver-btn");
+    const adv = document.getElementById("export-advanced");
+    const advBtn = document.getElementById("export-advanced-toggle");
+    if (pop) pop.classList.remove("open");
+    if (btn) btn.setAttribute("aria-expanded", "false");
+    if (adv) adv.hidden = true;
+    if (advBtn) advBtn.setAttribute("aria-expanded", "false");
+  }
   document.addEventListener("click", function (ev) {
     if (!exportPopoverOpen) return;
     const pop = document.getElementById("export-popover");
     const btn = document.getElementById("export-driver-btn");
     if (pop && !pop.contains(ev.target) && btn && !btn.contains(ev.target)) {
-      exportPopoverOpen = false;
-      pop.classList.remove("open");
-      btn.setAttribute("aria-expanded", "false");
+      closeExportPopover();
     }
   });
 
