@@ -1,0 +1,1279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="usb-rea-token" content="__USB_REA_TOKEN__">
+<title>usb-rea</title>
+<style>
+:root {
+  --bg: #F6F1E7;
+  --paper: #F6F1E7;
+  --ink: #231F1B;
+  --muted: #564D43;
+  --subtle: #847868;
+  --border: #DFD2BC;
+  --border-strong: #B09E82;
+  --input-bg: #FBF8F1;
+  --input-border: #D3C5AD;
+  --byte: #8A7D68;
+  --byte-hi-bg: #E9DCC3;
+  --byte-hi-ink: #231F1B;
+  --dot: #8E3B2F;
+  --btn-bg: #231F1B;
+  --btn-ink: #F6F1E7;
+  --faint: #D8CBB4;
+  --hair: #B09E82;
+  --error: #8E3B2F;
+  --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+[data-theme="dark"] {
+  --bg: #141311;
+  --paper: #141311;
+  --ink: #EAE4D8;
+  --muted: #BDB3A2;
+  --subtle: #8E8577;
+  --border: #2C2822;
+  --border-strong: #75664E;
+  --input-bg: #1B1916;
+  --input-border: #3A342B;
+  --byte: #8A8173;
+  --byte-hi-bg: #2E281F;
+  --byte-hi-ink: #EAE4D8;
+  --dot: #C8A97E;
+  --btn-bg: #EAE4D8;
+  --btn-ink: #141311;
+  --faint: #2C2822;
+  --hair: #544B3F;
+  --error: #D48A7E;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-variant-numeric: lining-nums;
+  font-feature-settings: "kern" 1, "lnum" 1, "onum" 0;
+  font-kerning: normal;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-variant-ligatures: none;
+}
+
+.shell {
+  position: fixed;
+  inset: 20px;
+  border: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  overflow: hidden;
+}
+
+.top {
+  height: 60px;
+  flex: 0 0 60px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 28px;
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+  user-select: none;
+}
+
+.brand-mark {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: #1A2433;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 24px;
+}
+
+.top-right {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.rec-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  color: var(--muted);
+}
+
+.rec-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+
+.ghost-btn {
+  height: 31px;
+  padding: 0 13px;
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 13px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ghost-btn:hover {
+  border-color: var(--ink);
+}
+
+.text-btn {
+  border: none;
+  background: transparent;
+  color: var(--subtle);
+  font-family: var(--sans);
+  font-size: 13px;
+  cursor: pointer;
+  padding: 4px 2px;
+}
+
+.text-btn:hover {
+  color: var(--ink);
+}
+
+.file-name {
+  font-family: var(--mono);
+  font-size: 13px;
+  color: var(--muted);
+  font-variant-ligatures: none;
+}
+
+.theme-btn {
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  margin-right: -6px;
+}
+
+.theme-btn:hover {
+  color: var(--ink);
+}
+
+.theme-btn svg {
+  width: 17px;
+  height: 17px;
+  display: block;
+}
+
+.workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+}
+
+.drafting {
+  flex: 1 1 63%;
+  min-width: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 36px;
+}
+
+.diagram-wrap {
+  width: 100%;
+  max-width: 560px;
+  max-height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+
+.diagram-svg {
+  width: 100%;
+  height: auto;
+  max-height: calc(100vh - 150px);
+  display: block;
+}
+
+.leader-line {
+  position: absolute;
+  right: 0;
+  height: 1px;
+  background: var(--hair);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.leader-line.visible {
+  opacity: 1;
+}
+
+.leader-line::before {
+  content: "";
+  position: absolute;
+  left: -3px;
+  top: -2.5px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--hair);
+}
+
+.pane {
+  flex: 0 0 495px;
+  width: 495px;
+  max-width: 44%;
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.pane-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 56px 48px 28px 54px;
+}
+
+.pane-footer {
+  flex: 0 0 auto;
+  padding: 16px 48px 42px 54px;
+}
+
+/* Record mode - idle */
+.idle-block {
+  padding-top: 24px;
+}
+
+.idle-k {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--subtle);
+  letter-spacing: 0.03em;
+  margin-bottom: 10px;
+}
+
+.idle-title {
+  font-size: 21px;
+  line-height: 1.35;
+  font-weight: 450;
+  letter-spacing: -0.022em;
+  color: var(--ink);
+  margin-bottom: 24px;
+  text-wrap: pretty;
+}
+
+.idle-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 36px;
+}
+
+.drop-box {
+  border-top: 1px solid var(--border);
+  padding-top: 26px;
+}
+
+.drop-zone {
+  border: 1px dashed var(--input-border);
+  background: var(--input-bg);
+  padding: 22px 20px;
+  cursor: pointer;
+  transition: border-color 0.12s ease;
+}
+
+.drop-zone:hover,
+.drop-zone.dragover {
+  border-color: var(--border-strong);
+}
+
+.drop-main {
+  font-size: 15px;
+  color: var(--ink);
+  margin-bottom: 6px;
+}
+
+.drop-sub {
+  font-size: 12.5px;
+  color: var(--subtle);
+  line-height: 1.45;
+}
+
+.optional-labels {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.text-input {
+  width: 100%;
+  height: 42px;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  padding: 0 14px;
+  outline: none;
+}
+
+.text-input::placeholder {
+  color: var(--subtle);
+}
+
+.text-input:focus {
+  border-color: var(--border-strong);
+}
+
+.label-file-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12.5px;
+  color: var(--subtle);
+}
+
+/* Record mode - live */
+.rec-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.rec-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 9px 0;
+}
+
+.rec-row .a {
+  font-size: 21px;
+  font-weight: 450;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  word-break: break-word;
+  padding-right: 16px;
+}
+
+.rec-row .t {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--subtle);
+  flex: 0 0 auto;
+}
+
+.rec-empty {
+  font-size: 15px;
+  color: var(--subtle);
+  line-height: 1.5;
+  padding-top: 12px;
+}
+
+.composer {
+  width: 100%;
+  height: 54px;
+  background: var(--input-bg);
+  border: 1px solid var(--input-border);
+  display: flex;
+  align-items: center;
+  padding: 0 18px;
+}
+
+.composer:focus-within {
+  border-color: var(--border-strong);
+}
+
+.composer input {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--sans);
+  font-size: 16px;
+  outline: none;
+}
+
+.composer input::placeholder {
+  color: var(--subtle);
+}
+
+.composer .enter {
+  margin-left: 12px;
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--subtle);
+  user-select: none;
+}
+
+/* Results mode */
+.cmd {
+  padding: 22px 0 24px;
+  border-top: 1px solid var(--border);
+  cursor: pointer;
+}
+
+.cmd:first-child {
+  border-top: none;
+  padding-top: 0;
+}
+
+.cmd .k {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--subtle);
+  letter-spacing: 0.03em;
+  margin-bottom: 6px;
+}
+
+.cmd .desc {
+  font-size: 21px;
+  line-height: 1.32;
+  font-weight: 450;
+  letter-spacing: -0.022em;
+  color: var(--ink);
+  text-wrap: pretty;
+}
+
+.cmd.off .desc {
+  color: var(--muted);
+}
+
+.cmd.off:hover .desc {
+  color: var(--ink);
+}
+
+.bytes-wrap {
+  margin-top: 16px;
+  overflow-x: auto;
+}
+
+table.bytes {
+  border-collapse: collapse;
+}
+
+table.bytes td {
+  font-family: var(--mono);
+  font-size: 13.5px;
+  font-variant-ligatures: none;
+  padding: 5px 0;
+  color: var(--byte);
+  text-align: center;
+  width: 34px;
+  min-width: 30px;
+}
+
+table.bytes td.lab {
+  text-align: left;
+  width: 84px;
+  min-width: 72px;
+  padding-right: 10px;
+  font-family: var(--sans);
+  font-size: 14px;
+  font-variant-numeric: lining-nums tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+table.bytes td.v {
+  color: var(--byte-hi-ink);
+  background: var(--byte-hi-bg);
+}
+
+table.bytes td.idx {
+  font-size: 10.5px;
+  color: var(--subtle);
+  padding-top: 3px;
+}
+
+.note2 {
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--muted);
+  max-width: 390px;
+  text-wrap: balance;
+}
+
+.blind-hint {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--subtle);
+}
+
+.export-bar {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.primary-btn {
+  height: 44px;
+  padding: 0 22px;
+  border: none;
+  background: var(--btn-bg);
+  color: var(--btn-ink);
+  font-family: var(--sans);
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+.primary-btn:hover {
+  opacity: 0.9;
+}
+
+.export-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.export-link {
+  font-family: var(--mono);
+  font-size: 12.5px;
+  color: var(--subtle);
+  text-decoration: none;
+}
+
+.export-link:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.error-msg {
+  margin-top: 14px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--error);
+}
+
+.hidden {
+  display: none !important;
+}
+
+@media (max-width: 960px) {
+  .shell { inset: 10px; }
+  .workspace { flex-direction: column; }
+  .drafting { flex: 0 0 36%; padding: 12px; }
+  .pane { flex: 1 1 auto; width: 100%; max-width: 100%; border-left: none; border-top: 1px solid var(--border); }
+  .pane-scroll { padding: 24px 24px 16px; }
+  .pane-footer { padding: 12px 24px 24px; }
+  .leader-line { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8FB8E8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="19" r="2.2"/>
+          <path d="M12 16.8V5"/>
+          <path d="M9.5 7.5L12 5l2.5 2.5"/>
+          <path d="M12 13l-4.5-2.5V9"/>
+          <circle cx="7.5" cy="8.2" r="1.4"/>
+          <path d="M12 11.5l4.5-2V8"/>
+          <rect x="15.3" y="6.3" width="2.4" height="2.4"/>
+        </svg>
+      </span>
+      <span>usb-rea</span>
+    </div>
+    <div class="top-right" id="top-right"></div>
+  </header>
+
+  <main class="workspace">
+    <section class="drafting" id="drafting">
+      <div class="diagram-wrap" id="diagram-wrap"></div>
+      <div class="leader-line" id="leader-line"></div>
+    </section>
+
+    <section class="pane" id="pane">
+      <div class="pane-scroll" id="pane-scroll"></div>
+      <div class="pane-footer" id="pane-footer"></div>
+    </section>
+  </main>
+</div>
+
+<input type="file" id="pcap-input" class="hidden" accept=".pcap,.pcapng,.gz,.cap">
+<input type="file" id="labels-input" class="hidden" accept=".txt,.csv,.json">
+
+<script>
+(function () {
+  "use strict";
+
+  const TOKEN = (document.querySelector('meta[name="usb-rea-token"]') || {}).content || "";
+  const MOON_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>';
+  const SUN_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.42-1.42"/></svg>';
+
+  const topRightEl = document.getElementById("top-right");
+  const diagramWrapEl = document.getElementById("diagram-wrap");
+  const leaderEl = document.getElementById("leader-line");
+  const paneScrollEl = document.getElementById("pane-scroll");
+  const paneFooterEl = document.getElementById("pane-footer");
+  const pcapInput = document.getElementById("pcap-input");
+  const labelsInput = document.getElementById("labels-input");
+
+  let appState = null;
+  let activeCmdIndex = -1;
+  let errorText = "";
+  let pendingLabelsFile = null;
+  let inlineLabelsText = "";
+  let timerHandle = null;
+  let lastSvgType = null;
+
+  function initTheme() {
+    const params = new URLSearchParams(window.location.search);
+    const paramTheme = params.get("theme");
+    let theme = "light";
+    if (paramTheme === "dark" || paramTheme === "light") {
+      theme = paramTheme;
+    } else {
+      try {
+        const saved = localStorage.getItem("usb-rea-theme");
+        if (saved === "dark" || saved === "light") theme = saved;
+      } catch (_) {}
+    }
+    document.documentElement.setAttribute("data-theme", theme);
+  }
+
+  function currentTheme() {
+    return document.documentElement.getAttribute("data-theme") === "dark" ? "dark" : "light";
+  }
+
+  function toggleTheme() {
+    const next = currentTheme() === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try { localStorage.setItem("usb-rea-theme", next); } catch (_) {}
+    renderTopRight();
+  }
+
+  function formatElapsed(sec) {
+    const total = Math.max(0, Math.floor(sec || 0));
+    const m = Math.floor(total / 60);
+    const s = total % 60;
+    return m + ":" + (s < 10 ? "0" + s : String(s));
+  }
+
+  async function apiGet(path) {
+    const res = await fetch(path, { headers: { "Accept": "application/json" } });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Request failed.");
+    return data;
+  }
+
+  async function apiPostJson(path, body) {
+    const res = await fetch(path, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-USB-REA-Token": TOKEN
+      },
+      body: JSON.stringify(body || {})
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Request failed.");
+    return data;
+  }
+
+  async function apiUploadPcap(file) {
+    const form = new FormData();
+    form.append("pcap", file, file.name);
+    if (pendingLabelsFile) {
+      form.append("labels_file", pendingLabelsFile, pendingLabelsFile.name);
+    } else if (inlineLabelsText.trim()) {
+      form.append("labels", inlineLabelsText.trim());
+    }
+    const res = await fetch("/api/analyze", {
+      method: "POST",
+      headers: { "X-USB-REA-Token": TOKEN },
+      body: form
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || "Could not analyze capture.");
+    return data;
+  }
+
+  function clearEl(el) {
+    while (el.firstChild) el.removeChild(el.firstChild);
+  }
+
+  function makeThemeButton() {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "theme-btn";
+    const isDark = currentTheme() === "dark";
+    btn.title = isDark ? "Switch to light mode" : "Switch to dark mode";
+    btn.setAttribute("aria-label", btn.title);
+    btn.innerHTML = isDark ? SUN_SVG : MOON_SVG;
+    btn.addEventListener("click", toggleTheme);
+    return btn;
+  }
+
+  function renderTopRight() {
+    clearEl(topRightEl);
+    if (!appState) {
+      topRightEl.appendChild(makeThemeButton());
+      return;
+    }
+    if (appState.mode === "record" && appState.recording) {
+      const badge = document.createElement("span");
+      badge.className = "rec-badge";
+      const dot = document.createElement("span");
+      dot.className = "rec-dot";
+      const txt = document.createTextNode("Recording ");
+      const clock = document.createElement("span");
+      clock.className = "mono";
+      clock.id = "rec-clock";
+      clock.textContent = formatElapsed(appState.elapsed);
+      badge.appendChild(dot);
+      badge.appendChild(txt);
+      badge.appendChild(clock);
+      topRightEl.appendChild(badge);
+
+      const stopBtn = document.createElement("button");
+      stopBtn.type = "button";
+      stopBtn.className = "ghost-btn";
+      stopBtn.textContent = "Stop";
+      stopBtn.addEventListener("click", handleStopCapture);
+      topRightEl.appendChild(stopBtn);
+    } else if (appState.mode === "results") {
+      const fn = document.createElement("span");
+      fn.className = "file-name";
+      fn.textContent = appState.filename || "capture.pcap";
+      topRightEl.appendChild(fn);
+
+      const newBtn = document.createElement("button");
+      newBtn.type = "button";
+      newBtn.className = "text-btn";
+      newBtn.textContent = "New";
+      newBtn.addEventListener("click", handleReset);
+      topRightEl.appendChild(newBtn);
+    }
+    topRightEl.appendChild(makeThemeButton());
+  }
+
+  function renderDiagram() {
+    if (!appState) return;
+    if (appState.device_type !== lastSvgType) {
+      diagramWrapEl.innerHTML = appState.device_svg || "";
+      lastSvgType = appState.device_type;
+    }
+  }
+
+  function updateLeaderLine() {
+    if (!appState || appState.mode !== "results" || activeCmdIndex < 0) {
+      leaderEl.classList.remove("visible");
+      return;
+    }
+    const activeEl = paneScrollEl.querySelector('.cmd[data-idx="' + activeCmdIndex + '"]');
+    const draftingEl = document.getElementById("drafting");
+    const svgEl = diagramWrapEl.querySelector("svg");
+    if (!activeEl || !draftingEl || !svgEl) {
+      leaderEl.classList.remove("visible");
+      return;
+    }
+    const dRect = draftingEl.getBoundingClientRect();
+    const sRect = svgEl.getBoundingClientRect();
+    const aRect = activeEl.getBoundingClientRect();
+    const y = Math.max(80, Math.min(dRect.height - 80, (aRect.top - dRect.top) + 34));
+    const startX = Math.min(dRect.width - 40, (sRect.right - dRect.left) - sRect.width * 0.22);
+    leaderEl.style.top = Math.round(y) + "px";
+    leaderEl.style.left = Math.round(startX) + "px";
+    leaderEl.classList.add("visible");
+  }
+
+  function renderRecordIdle() {
+    clearEl(paneScrollEl);
+    clearEl(paneFooterEl);
+
+    const block = document.createElement("div");
+    block.className = "idle-block";
+
+    const k = document.createElement("div");
+    k.className = "idle-k";
+    k.textContent = "capture";
+    block.appendChild(k);
+
+    const title = document.createElement("div");
+    title.className = "idle-title";
+    title.textContent = "Record live USB traffic while using the vendor app, or open an existing capture file.";
+    block.appendChild(title);
+
+    const actions = document.createElement("div");
+    actions.className = "idle-actions";
+    const startBtn = document.createElement("button");
+    startBtn.type = "button";
+    startBtn.className = "primary-btn";
+    startBtn.textContent = "Start recording";
+    startBtn.addEventListener("click", handleStartCapture);
+    actions.appendChild(startBtn);
+    block.appendChild(actions);
+
+    const dropBox = document.createElement("div");
+    dropBox.className = "drop-box";
+
+    const dropK = document.createElement("div");
+    dropK.className = "idle-k";
+    dropK.textContent = "existing file";
+    dropBox.appendChild(dropK);
+
+    const dz = document.createElement("div");
+    dz.className = "drop-zone";
+    dz.setAttribute("role", "button");
+    dz.tabIndex = 0;
+
+    const dm = document.createElement("div");
+    dm.className = "drop-main";
+    dm.textContent = "Open or drop a .pcap / .pcapng file";
+    const ds = document.createElement("div");
+    ds.className = "drop-sub";
+    ds.textContent = "Supports uncompressed or .gz captures. Add labels below for named protocol inference.";
+    dz.appendChild(dm);
+    dz.appendChild(ds);
+
+    dz.addEventListener("click", function () { pcapInput.click(); });
+    dz.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); pcapInput.click(); }
+    });
+    dz.addEventListener("dragover", function (ev) {
+      ev.preventDefault();
+      dz.classList.add("dragover");
+    });
+    dz.addEventListener("dragleave", function () { dz.classList.remove("dragover"); });
+    dz.addEventListener("drop", function (ev) {
+      ev.preventDefault();
+      dz.classList.remove("dragover");
+      if (ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files.length) {
+        handleAnalyzeFile(ev.dataTransfer.files[0]);
+      }
+    });
+    dropBox.appendChild(dz);
+
+    const opt = document.createElement("div");
+    opt.className = "optional-labels";
+
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.className = "text-input";
+    inp.placeholder = "Optional labels, e.g. mode 1; fan 800; fan 1200";
+    inp.value = inlineLabelsText;
+    inp.addEventListener("input", function () { inlineLabelsText = inp.value; });
+    opt.appendChild(inp);
+
+    const lrow = document.createElement("div");
+    lrow.className = "label-file-row";
+    const lstatus = document.createElement("span");
+    lstatus.textContent = pendingLabelsFile ? ("Labels file: " + pendingLabelsFile.name) : "Or attach a labels / .actions.json file";
+    const lbtn = document.createElement("button");
+    lbtn.type = "button";
+    lbtn.className = "text-btn";
+    lbtn.textContent = pendingLabelsFile ? "Clear" : "Choose file";
+    lbtn.addEventListener("click", function () {
+      if (pendingLabelsFile) {
+        pendingLabelsFile = null;
+        labelsInput.value = "";
+        renderPane();
+      } else {
+        labelsInput.click();
+      }
+    });
+    lrow.appendChild(lstatus);
+    lrow.appendChild(lbtn);
+    opt.appendChild(lrow);
+
+    dropBox.appendChild(opt);
+    block.appendChild(dropBox);
+
+    if (errorText) {
+      const err = document.createElement("div");
+      err.className = "error-msg";
+      err.textContent = errorText;
+      block.appendChild(err);
+    }
+
+    paneScrollEl.appendChild(block);
+  }
+
+  function renderRecordLive() {
+    clearEl(paneScrollEl);
+    clearEl(paneFooterEl);
+
+    const list = document.createElement("div");
+    list.className = "rec-list";
+    const labels = appState.labels || [];
+    if (!labels.length) {
+      const empty = document.createElement("div");
+      empty.className = "rec-empty";
+      empty.textContent = "Change one setting in the vendor app, then type what you did below and press Enter.";
+      list.appendChild(empty);
+    } else {
+      labels.forEach(function (item) {
+        const row = document.createElement("div");
+        row.className = "rec-row";
+        const a = document.createElement("span");
+        a.className = "a";
+        a.textContent = item.label;
+        const t = document.createElement("span");
+        t.className = "t";
+        t.textContent = formatElapsed(item.elapsed);
+        row.appendChild(a);
+        row.appendChild(t);
+        list.appendChild(row);
+      });
+    }
+    if (errorText) {
+      const err = document.createElement("div");
+      err.className = "error-msg";
+      err.textContent = errorText;
+      list.appendChild(err);
+    }
+    paneScrollEl.appendChild(list);
+
+    const comp = document.createElement("div");
+    comp.className = "composer";
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.id = "label-composer";
+    inp.placeholder = "What did you just do?";
+    inp.autocomplete = "off";
+    inp.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        const val = inp.value.trim();
+        if (val) {
+          inp.value = "";
+          handleAddLabel(val);
+        }
+      }
+    });
+    const enter = document.createElement("span");
+    enter.className = "enter";
+    enter.textContent = "Enter";
+    comp.appendChild(inp);
+    comp.appendChild(enter);
+    paneFooterEl.appendChild(comp);
+    inp.focus();
+  }
+
+  function renderResults() {
+    clearEl(paneScrollEl);
+    clearEl(paneFooterEl);
+
+    const summary = appState.summary || { commands: [] };
+    const cmds = summary.commands || [];
+
+    if (!cmds.length) {
+      const empty = document.createElement("div");
+      empty.className = "rec-empty";
+      empty.textContent = "No commands were inferred from this capture.";
+      paneScrollEl.appendChild(empty);
+    } else {
+      cmds.forEach(function (cmd, idx) {
+        const isOpen = idx === activeCmdIndex;
+        const card = document.createElement("div");
+        card.className = isOpen ? "cmd" : "cmd off";
+        card.setAttribute("data-idx", String(idx));
+        card.setAttribute("role", "button");
+        card.tabIndex = 0;
+
+        const k = document.createElement("div");
+        k.className = "k";
+        k.textContent = cmd.name;
+        card.appendChild(k);
+
+        const desc = document.createElement("div");
+        desc.className = "desc";
+        (cmd.lines || []).forEach(function (line, li) {
+          if (li > 0) desc.appendChild(document.createElement("br"));
+          desc.appendChild(document.createTextNode(line));
+        });
+        card.appendChild(desc);
+
+        if (isOpen && cmd.samples && cmd.samples.length) {
+          const valSet = new Set(cmd.value_offsets || []);
+          const wrap = document.createElement("div");
+          wrap.className = "bytes-wrap";
+          const tbl = document.createElement("table");
+          tbl.className = "bytes";
+
+          cmd.samples.forEach(function (s) {
+            const tr = document.createElement("tr");
+            const tdLab = document.createElement("td");
+            tdLab.className = "lab";
+            tdLab.textContent = s.label;
+            tr.appendChild(tdLab);
+            (s.bytes || []).forEach(function (hx, bi) {
+              const td = document.createElement("td");
+              if (valSet.has(bi)) td.className = "v";
+              td.textContent = hx;
+              tr.appendChild(td);
+            });
+            tbl.appendChild(tr);
+          });
+
+          const idxRow = document.createElement("tr");
+          const emptyTd = document.createElement("td");
+          emptyTd.className = "lab";
+          idxRow.appendChild(emptyTd);
+          const count = cmd.byte_count || (cmd.samples[0].bytes || []).length;
+          for (let i = 0; i < count; i++) {
+            const td = document.createElement("td");
+            td.className = "idx";
+            td.textContent = String(i);
+            idxRow.appendChild(td);
+          }
+          tbl.appendChild(idxRow);
+          wrap.appendChild(tbl);
+          card.appendChild(wrap);
+
+          if (cmd.note) {
+            const note = document.createElement("div");
+            note.className = "note2";
+            note.textContent = cmd.note;
+            card.appendChild(note);
+          }
+        }
+
+        const toggle = function () {
+          activeCmdIndex = activeCmdIndex === idx ? -1 : idx;
+          renderResults();
+          requestAnimationFrame(updateLeaderLine);
+        };
+        card.addEventListener("click", toggle);
+        card.addEventListener("keydown", function (ev) {
+          if (ev.key === "Enter" || ev.key === " ") {
+            ev.preventDefault();
+            toggle();
+          }
+        });
+
+        paneScrollEl.appendChild(card);
+      });
+    }
+
+    if (summary.hint) {
+      const hint = document.createElement("div");
+      hint.className = "blind-hint";
+      hint.textContent = summary.hint;
+      paneScrollEl.appendChild(hint);
+    }
+
+    if (errorText) {
+      const err = document.createElement("div");
+      err.className = "error-msg";
+      err.textContent = errorText;
+      paneScrollEl.appendChild(err);
+    }
+
+    const bar = document.createElement("div");
+    bar.className = "export-bar";
+    const can = appState.can_export || {};
+    if (can.driver) {
+      const exp = document.createElement("a");
+      exp.className = "primary-btn";
+      exp.href = "/api/export/driver";
+      exp.textContent = "Export driver";
+      bar.appendChild(exp);
+    } else if (can.report) {
+      const exp = document.createElement("a");
+      exp.className = "primary-btn";
+      exp.href = "/api/export/report";
+      exp.textContent = "Export report";
+      bar.appendChild(exp);
+    }
+
+    const links = document.createElement("span");
+    links.className = "export-links";
+    if (can.driver && can.report) {
+      const rep = document.createElement("a");
+      rep.className = "export-link";
+      rep.href = "/api/export/report";
+      rep.textContent = "report.md";
+      links.appendChild(rep);
+    }
+    if (can.dissector) {
+      const dis = document.createElement("a");
+      dis.className = "export-link";
+      dis.href = "/api/export/dissector";
+      dis.textContent = "dissector.lua";
+      links.appendChild(dis);
+    }
+    if (links.childNodes.length) bar.appendChild(links);
+    paneFooterEl.appendChild(bar);
+  }
+
+  function renderPane() {
+    if (!appState) return;
+    if (appState.mode === "results") {
+      renderResults();
+    } else if (appState.recording) {
+      renderRecordLive();
+    } else {
+      renderRecordIdle();
+    }
+    requestAnimationFrame(updateLeaderLine);
+  }
+
+  function renderAll() {
+    renderTopRight();
+    renderDiagram();
+    renderPane();
+    syncTimer();
+  }
+
+  function syncTimer() {
+    if (timerHandle) {
+      clearInterval(timerHandle);
+      timerHandle = null;
+    }
+    if (appState && appState.recording) {
+      timerHandle = setInterval(function () {
+        appState.elapsed = (appState.elapsed || 0) + 1;
+        const clock = document.getElementById("rec-clock");
+        if (clock) clock.textContent = formatElapsed(appState.elapsed);
+      }, 1000);
+    }
+  }
+
+  async function handleStartCapture() {
+    errorText = "";
+    try {
+      appState = await apiPostJson("/api/capture/start", {});
+      activeCmdIndex = -1;
+      renderAll();
+    } catch (err) {
+      errorText = err.message || "Could not start recording.";
+      renderPane();
+    }
+  }
+
+  async function handleAddLabel(label) {
+    errorText = "";
+    try {
+      appState = await apiPostJson("/api/capture/label", { label: label });
+      renderAll();
+    } catch (err) {
+      errorText = err.message || "Could not add label.";
+      renderPane();
+    }
+  }
+
+  async function handleStopCapture() {
+    errorText = "";
+    try {
+      appState = await apiPostJson("/api/capture/stop", {});
+      activeCmdIndex = -1;
+      renderAll();
+    } catch (err) {
+      errorText = err.message || "Could not stop capture.";
+      renderAll();
+    }
+  }
+
+  async function handleAnalyzeFile(file) {
+    errorText = "";
+    try {
+      appState = await apiUploadPcap(file);
+      activeCmdIndex = -1;
+      renderAll();
+    } catch (err) {
+      errorText = err.message || "Could not analyze file.";
+      renderPane();
+    }
+  }
+
+  async function handleReset() {
+    errorText = "";
+    try {
+      appState = await apiPostJson("/api/reset", {});
+      activeCmdIndex = -1;
+      renderAll();
+    } catch (err) {
+      errorText = err.message || "Could not reset.";
+      renderPane();
+    }
+  }
+
+  pcapInput.addEventListener("change", function () {
+    if (pcapInput.files && pcapInput.files.length) {
+      const f = pcapInput.files[0];
+      pcapInput.value = "";
+      handleAnalyzeFile(f);
+    }
+  });
+
+  labelsInput.addEventListener("change", function () {
+    pendingLabelsFile = (labelsInput.files && labelsInput.files.length) ? labelsInput.files[0] : null;
+    renderPane();
+  });
+
+  window.addEventListener("resize", updateLeaderLine);
+  paneScrollEl.addEventListener("scroll", updateLeaderLine);
+
+  initTheme();
+  apiGet("/api/state").then(function (data) {
+    appState = data;
+    const params = new URLSearchParams(window.location.search);
+    const exp = params.get("expand");
+    if (exp !== null && /^\d+$/.test(exp)) {
+      activeCmdIndex = parseInt(exp, 10);
+    }
+    renderAll();
+  }).catch(function (err) {
+    errorText = err.message || "Could not connect to local usb-rea server.";
+    renderAll();
+  });
+})();
+<\/script>
+</body>
+</html>

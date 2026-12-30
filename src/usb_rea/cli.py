@@ -95,6 +95,13 @@ def _main(argv=None) -> int:
 
     sub.add_parser("mcp", help="run the MCP server (stdio)")
 
+    u = sub.add_parser("ui", help="open the local browser interface")
+    u.add_argument("--port", type=int, default=8765, help="local port to listen on (default: 8765)")
+    u.add_argument("--host", default="127.0.0.1", help="local address to bind (default: 127.0.0.1)")
+    u.add_argument("--no-browser", action="store_true", help="do not open a browser window automatically")
+    u.add_argument("--pcap", help="preload an existing .pcap or .pcapng file")
+    u.add_argument("--labels", help="labels file or ';'-separated labels for --pcap")
+
     a = p.parse_args(argv)
     if a.cmd is None:
         p.print_help()
@@ -123,6 +130,15 @@ def _main(argv=None) -> int:
         from .mcp_server import run
         run()
         return 0
+    if a.cmd == "ui":
+        from .ui import serve
+        return serve(
+            host=a.host,
+            port=a.port,
+            open_browser=not a.no_browser,
+            pcap=a.pcap,
+            labels=a.labels,
+        )
     if a.cmd == "hid":
         return _hid(a)
     if a.cmd == "lookup":
