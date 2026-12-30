@@ -127,6 +127,9 @@ def _main(argv=None) -> int:
 
     sub.add_parser("mcp", help="run the MCP server (stdio)")
 
+    doc = sub.add_parser("doctor", help="check local capture tools, USB backends and permissions")
+    doc.add_argument("--json", action="store_true", help="output check results as JSON")
+
     u = sub.add_parser("ui", help="open the local browser interface")
     u.add_argument("--port", type=int, default=8765, help="local port to listen on (default: 8765)")
     u.add_argument("--host", default="127.0.0.1", help="local address to bind (default: 127.0.0.1)")
@@ -166,6 +169,11 @@ def _main(argv=None) -> int:
     if a.cmd == "mcp":
         from .mcp_server import run
         run()
+        return 0
+    if a.cmd == "doctor":
+        from .doctor import format_doctor, run_doctor
+        rep = run_doctor()
+        print(json.dumps(rep, indent=2) if a.json else format_doctor(rep))
         return 0
     if a.cmd == "ui":
         from .ui import serve
