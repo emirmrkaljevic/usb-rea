@@ -38,7 +38,8 @@ def _main(argv=None) -> int:
 
     for name, hlp in (("transfers", "list parsed transfers"), ("infer", "infer protocol (JSON)"),
                       ("report", "write evidence report (markdown)"), ("scaffold", "write pyusb driver"),
-                      ("dissector", "write a Wireshark Lua dissector")):
+                      ("dissector", "write a Wireshark Lua dissector"),
+                      ("panel", "write a standalone local control panel")):
         s = sub.add_parser(name, help=hlp)
         s.add_argument("capture")
         s.add_argument("-m", "--markers")
@@ -212,6 +213,15 @@ def _main(argv=None) -> int:
     elif a.cmd == "dissector":
         from .dissector import generate
         text = generate(proto, a.name)
+    elif a.cmd == "panel":
+        from .ui.control import generate_control_app
+        from .ui.diagrams import detect_device_type
+        dtype = detect_device_type(
+            filename=Path(a.capture).name,
+            command_names=[c.name for c in proto.commands],
+            has_streams=bool(proto.streams),
+        )
+        text = generate_control_app(proto, device_type=dtype)
     else:
         from .scaffold import generate
         text = generate(proto)
