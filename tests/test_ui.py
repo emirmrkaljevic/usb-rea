@@ -46,7 +46,7 @@ def _http(port: int, method: str, path: str, *, headers: dict | None = None, bod
 def _make_fan_demo(tmp_path: Path) -> tuple[Path, Path]:
     out = tmp_path / "fan_demo"
     assert cli_main(["demo", "--device", "fan", "-o", str(out)]) == 0
-    cap = next(out.glob("*.pcap*"))
+    cap = out / "fan.pcap"
     marks = Path(str(cap) + ".actions.json")
     assert marks.is_file()
     return cap, marks
