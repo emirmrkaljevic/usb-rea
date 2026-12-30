@@ -147,7 +147,7 @@ def test_preload_pcap_state_and_exports(tmp_path: Path):
         snap = json.loads(data)
         assert snap["mode"] == "results"
         assert snap["device_type"] == "fan"
-        assert snap["can_export"] == {"driver": True, "report": True, "dissector": True}
+        assert snap["can_export"] == {"driver": True, "report": True, "dissector": True, "control_app": True}
         names = [c["name"] for c in snap["summary"]["commands"]]
         assert "fan" in names and "mode" in names and "color" in names
         fan_cmd = next(c for c in snap["summary"]["commands"] if c["name"] == "fan")
