@@ -29,6 +29,7 @@ from ..pcap import gunzip_limited
 from ..pipeline import analyze, default_markers, sha256
 from ..report import render as render_report
 from ..scaffold import BACKENDS, generate as generate_driver, uses_hid
+from ..bundle import TARGET_OSES, build_bundle, host_os
 from ..udev import generate_udev_rules, is_valid_id, udev_filename
 from ..update_check import check_update
 from .catalog import catalog
@@ -53,7 +54,7 @@ def _write_private(path: Path, data: bytes) -> None:
     """Write data to a new private file, never following or replacing a symlink in place."""
     if path.is_symlink() or path.exists():
         path.unlink()
-    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
     fd = os.open(path, flags, 0o600)
     with os.fdopen(fd, "wb") as fh:
         fh.write(data)
@@ -213,6 +214,7 @@ class UIState:
                 "labels": list(self.labels),
                 "summary": self.summary,
                 "control": self.control.snapshot() if self.control is not None else None,
+                "host_os": host_os(),
                 "suggested_backend": "hidapi" if (has_proto and uses_hid(self.protocol)) else "pyusb",
                 "update_available": dict(self.update_available) if self.update_available else None,
                 "can_export": {
@@ -307,6 +309,11 @@ class UIState:
             fname = self.filename
             has_labels = bool(self.labels)
         if not cap.exists() or cap.stat().st_size == 0:
+            if host_os() == "windows":
+                raise ValueError(
+                    "No USB traffic was captured. Check that USBPcap is installed and capturing the right root hub, "
+                    "or open an existing capture file."
+                )
             raise ValueError(
                 "No USB traffic was captured. Check usbmon permissions or open an existing capture file."
             )
@@ -420,6 +427,26 @@ class UIState:
             raise ValueError("Driver export requires labelled actions. Record live or supply labels.")
         stem = Path(fname or "device").stem.split(".")[0] or "device"
         return f"{stem}_driver.py", generate_driver(proto, backend=backend)
+
+    def export_bundle(self, target_os: str = "linux", backend: str = "pyusb") -> tuple[str, bytes]:
+        if target_os not in TARGET_OSES:
+            raise ValueError(f"Unsupported target OS {target_os!r}. Use 'linux' or 'windows'.")
+        if backend not in BACKENDS:
+            raise ValueError(f"Unsupported backend {backend!r}. Use 'pyusb' or 'hidapi'.")
+        with self._lock:
+            proto = self.protocol
+            fname = self.filename
+            device_name = (self.summary or {}).get("device_name")
+        if proto is None:
+            raise ValueError("Driver export requires labelled actions. Record live or supply labels.")
+        stem = Path(fname or "device").stem.split(".")[0] or "device"
+        return build_bundle(
+            proto,
+            target_os=target_os,
+            backend=backend,
+            slug=stem,
+            device_name=device_name if isinstance(device_name, str) else None,
+        )
 
     def export_report(self) -> tuple[str, str]:
         with self._lock:
@@ -562,8 +589,7 @@ def _make_handler(state: UIState, bind_host: str) -> type[BaseHTTPRequestHandler
             self.end_headers()
             self.wfile.write(raw)
 
-        def _send_download(self, filename: str, text: str, content_type: str) -> None:
-            raw = text.encode("utf-8")
+        def _send_download_bytes(self, filename: str, raw: bytes, content_type: str) -> None:
             safe = _safe_filename(filename)
             self.send_response(HTTPStatus.OK)
             self._security_headers()
@@ -572,6 +598,9 @@ def _make_handler(state: UIState, bind_host: str) -> type[BaseHTTPRequestHandler
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
             self.wfile.write(raw)
+
+        def _send_download(self, filename: str, text: str, content_type: str) -> None:
+            self._send_download_bytes(filename, text.encode("utf-8"), content_type)
 
         def _check_host(self) -> bool:
             if not _host_allowed(self.headers.get("Host"), bind_host):
@@ -632,6 +661,12 @@ def _make_handler(state: UIState, bind_host: str) -> type[BaseHTTPRequestHandler
                     backend = query.get("backend", ["pyusb"])[0]
                     name, text = state.export_driver(backend=backend)
                     self._send_download(name, text, "text/x-python; charset=utf-8")
+                elif path == "/api/export/bundle":
+                    query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                    target_os = query.get("os", ["linux"])[0]
+                    backend = query.get("backend", ["pyusb"])[0]
+                    name, data = state.export_bundle(target_os=target_os, backend=backend)
+                    self._send_download_bytes(name, data, "application/zip")
                 elif path == "/api/export/report":
                     name, text = state.export_report()
                     self._send_download(name, text, "text/markdown; charset=utf-8")
