@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## v0.9.0 (2026-12-30)
+- Added a generated device control panel inside `usb-rea ui` (switch between `Protocol` and `Control` views) with sliders, mode buttons and color pickers built directly from inferred commands, a `Dry run` toggle with live packet preview, and export of a standalone control panel script (`usb-rea panel`).
+- Added an optional `hidapi` driver backend (`--backend hidapi` on `usb-rea scaffold` and `usb-rea panel`, `backend="hidapi"` on the `scaffold_driver` MCP tool, and an inline `pyusb` / `hidapi` toggle in `usb-rea ui`) for HID interrupt and Feature report devices while keeping `pyusb` as the default.
+- Added a non-blocking, offline-safe update check against PyPI (24-hour cache, short timeout, opt-out via `USB_REA_NO_UPDATE_CHECK=1`, stderr-only in interactive CLI and a dismissible one-line banner in `usb-rea ui`). Existing installations continue working unchanged if offline or not updated.
+
 ## v0.8.0 (2026-12-30)
 - Added a local, offline browser interface, `usb-rea ui`: record live USB traffic and label your actions, or open `.pcap`, `.pcapng` and `.gz` capture files. The inferred protocol is shown in plain language, each command expands to show its bytes, and you can export the driver, report and Wireshark dissector.
 - The browser interface includes a search across 50 documented devices in 7 categories and 8 technical device drawings: fan, lamp, mouse, headset, LCD, power supply, keypad and generic USB.
