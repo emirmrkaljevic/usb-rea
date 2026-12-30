@@ -127,6 +127,11 @@ def _main(argv=None) -> int:
     u.add_argument("--no-browser", action="store_true", help="do not open a browser window automatically")
     u.add_argument("--pcap", help="preload an existing .pcap or .pcapng file")
     u.add_argument("--labels", help="labels file or ';'-separated labels for --pcap")
+    u.add_argument(
+        "--allow-remote",
+        action="store_true",
+        help="allow --host to bind a non-local address (not recommended)",
+    )
 
     a = p.parse_args(argv)
     if a.cmd is None:
@@ -164,6 +169,7 @@ def _main(argv=None) -> int:
             open_browser=not a.no_browser,
             pcap=a.pcap,
             labels=a.labels,
+            allow_remote=a.allow_remote,
         )
     if a.cmd == "hid":
         return _hid(a)

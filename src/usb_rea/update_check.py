@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import stat
+import tempfile
 import threading
 import time
 import urllib.request
@@ -57,6 +59,19 @@ def cache_path(env: dict[str, str] | None = None) -> Path:
     return base / "usb-rea" / "update-check.json"
 
 
+def _cache_dir_safe(directory: Path) -> bool:
+    """True if the cache directory is a real directory owned by this user (not a symlink)."""
+    try:
+        st = os.lstat(directory)
+    except OSError:
+        return False
+    if stat.S_ISLNK(st.st_mode) or not stat.S_ISDIR(st.st_mode):
+        return False
+    if hasattr(os, "getuid") and st.st_uid != os.getuid():
+        return False
+    return True
+
+
 def read_cache(
     path: Path | None = None,
     *,
@@ -66,6 +81,9 @@ def read_cache(
     """Return cached latest version if present, valid, and within TTL; else None."""
     try:
         p = path or cache_path()
+        if p.parent.exists() or p.parent.is_symlink():
+            if not _cache_dir_safe(p.parent):
+                return None
         if not p.is_file() or p.is_symlink():
             return None
         data = json.loads(p.read_text(encoding="utf-8"))
@@ -94,14 +112,29 @@ def write_cache(
         if parse_version(latest) is None:
             return
         p = path or cache_path()
-        if p.is_symlink():
+        if p.parent.is_symlink():
             return
         p.parent.mkdir(parents=True, exist_ok=True)
+        if not _cache_dir_safe(p.parent):
+            return
+        if p.is_symlink():
+            return
         payload = {
             "checked_at": time.time() if now is None else now,
             "latest": latest.strip(),
         }
-        p.write_text(json.dumps(payload), encoding="utf-8")
+        fd, tmp = tempfile.mkstemp(prefix=".update-check-", dir=p.parent)
+        try:
+            if hasattr(os, "fchmod"):
+                os.fchmod(fd, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as fh:
+                fh.write(json.dumps(payload))
+            os.replace(tmp, p)
+        except Exception:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
     except Exception:
         return
 

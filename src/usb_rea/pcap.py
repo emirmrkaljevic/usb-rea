@@ -14,23 +14,45 @@ from .model import Transfer
 
 LINUX, LINUX_MMAPPED, USBPCAP = 189, 220, 249
 
+MAX_DECOMPRESSED_BYTES = 64 * 1024 * 1024  # 64 MB
+_MAX_GZIP_LAYERS = 3
+
+
+def gunzip_limited(data: bytes, limit: int | None = None) -> bytes:
+    """Decompress one gzip member stream, reading at most limit + 1 bytes of output."""
+    import gzip
+    import io
+    if limit is None:
+        limit = MAX_DECOMPRESSED_BYTES
+    with gzip.GzipFile(fileobj=io.BytesIO(data)) as gz:
+        out = gz.read(limit + 1)
+    if len(out) > limit:
+        raise ValueError(f"decompressed capture exceeds the {limit // (1024 * 1024)} MB size limit")
+    return out
+
 
 def iter_packets(path: str | Path) -> Iterator[tuple[int, float, int, bytes]]:
     """Yield (frame_no, ts, linktype, raw) for each packet."""
+    name = Path(path).name
     data = Path(path).read_bytes()
-    if data[:2] == b"\x1f\x8b":  # capture.pcapng.gz, as public capture collections often ship them
-        import gzip
+    layers = 0
+    while data[:2] == b"\x1f\x8b":  # capture.pcapng.gz, as public capture collections often ship them
+        layers += 1
+        if layers > _MAX_GZIP_LAYERS:
+            raise ValueError(f"{name}: gzip file is nested too deeply")
         try:
-            data = gzip.decompress(data)
+            data = gunzip_limited(data)
+        except ValueError as e:
+            raise ValueError(f"{name}: {e}") from None
         except (OSError, EOFError) as e:
-            raise ValueError(f"{path}: damaged gzip file ({e})") from None
+            raise ValueError(f"{name}: damaged gzip file ({e})") from None
     magic = data[:4]
     if magic in (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d"):
         yield from _iter_pcap(data)
     elif magic == b"\x0a\x0d\x0d\x0a":
         yield from _iter_pcapng(data)
     else:
-        raise ValueError(f"{path}: not a pcap/pcapng file")
+        raise ValueError(f"{name}: not a pcap/pcapng file")
 
 
 def _iter_pcap(data: bytes):

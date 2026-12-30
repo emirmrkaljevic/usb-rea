@@ -2,9 +2,7 @@
 from __future__ import annotations
 
 import base64
-import gzip
 import hmac
-import io
 import json
 import os
 import secrets
@@ -27,6 +25,7 @@ from ..actions import append_marker, read_labels
 from ..blind import blind, render_blind
 from ..dissector import generate as generate_dissector
 from ..infer import Protocol
+from ..pcap import gunzip_limited
 from ..pipeline import analyze, default_markers, sha256
 from ..report import render as render_report
 from ..scaffold import BACKENDS, generate as generate_driver, uses_hid
@@ -44,15 +43,55 @@ _LOCAL_HOSTS = frozenset({"127.0.0.1", "localhost", "::1", "[::1]"})
 def _safe_filename(name: str) -> str:
     base = Path(name or "capture.pcapng").name
     cleaned = "".join(ch for ch in base if ch.isalnum() or ch in "._- ").strip()
-    return cleaned or "capture.pcapng"
+    if not cleaned or set(cleaned) <= {"."}:
+        return "capture.pcapng"
+    return cleaned
+
+
+def _write_private(path: Path, data: bytes) -> None:
+    """Write data to a new private file, never following or replacing a symlink in place."""
+    if path.is_symlink() or path.exists():
+        path.unlink()
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags, 0o600)
+    with os.fdopen(fd, "wb") as fh:
+        fh.write(data)
+
+
+def is_loopback_host(host: str) -> bool:
+    h = (host or "").strip().lower()
+    if h.startswith("[") and h.endswith("]"):
+        h = h[1:-1]
+    return h in ("127.0.0.1", "localhost", "::1")
+
+
+def check_bind_host(host: str, allow_remote: bool = False) -> None:
+    """Refuse to bind the local UI to a non-loopback address unless explicitly allowed."""
+    if is_loopback_host(host):
+        return
+    if not allow_remote:
+        raise ValueError(
+            f"refusing to bind usb-rea ui to {host!r}: the interface is meant for local use only. "
+            "Use 127.0.0.1, or pass --allow-remote if you really want to expose it on the network."
+        )
+    import sys
+    print(
+        f"usb-rea: warning: listening on {host}, which is not a local-only address. "
+        "Anyone who can reach this port can read the session and send commands to connected USB devices.",
+        file=sys.stderr,
+    )
 
 
 def _maybe_gunzip(raw: bytes, filename: str) -> tuple[bytes, str]:
     if raw[:2] == b"\x1f\x8b" or filename.lower().endswith(".gz"):
-        with gzip.GzipFile(fileobj=io.BytesIO(raw)) as gz:
-            out = gz.read(MAX_UPLOAD_BYTES + 1)
-        if len(out) > MAX_UPLOAD_BYTES:
-            raise ValueError("Decompressed capture exceeds the 64 MB size limit.")
+        try:
+            out = gunzip_limited(raw, MAX_UPLOAD_BYTES)
+        except ValueError:
+            raise ValueError("Decompressed capture exceeds the 64 MB size limit.") from None
+        except (OSError, EOFError):
+            raise ValueError("Damaged gzip capture file.") from None
+        if out[:2] == b"\x1f\x8b":
+            raise ValueError("Nested gzip captures are not supported. Decompress the file first.")
         out_name = filename[:-3] if filename.lower().endswith(".gz") else filename
         return out, out_name or "capture.pcap"
     return raw, filename
@@ -269,6 +308,8 @@ class UIState:
         src = Path(pcap_path)
         if not src.is_file():
             raise FileNotFoundError(f"Capture file not found: {src}")
+        if src.stat().st_size > MAX_UPLOAD_BYTES:
+            raise ValueError("Capture file exceeds the 64 MB size limit.")
         raw = src.read_bytes()
         if len(raw) > MAX_UPLOAD_BYTES:
             raise ValueError("Capture file exceeds the 64 MB size limit.")
@@ -276,6 +317,8 @@ class UIState:
         markers_raw: bytes | None = None
         sidecar = default_markers(src)
         if not labels_list and sidecar.is_file():
+            if sidecar.stat().st_size > MAX_UPLOAD_BYTES:
+                raise ValueError("Markers file exceeds the 64 MB size limit.")
             markers_raw = sidecar.read_bytes()
         return self.analyze_bytes(raw, src.name, labels=labels_list, markers_bytes=markers_raw)
 
@@ -294,16 +337,22 @@ class UIState:
         safe_name = _safe_filename(filename)
         data, out_name = _maybe_gunzip(raw, safe_name)
         dest = self._tmpdir / _safe_filename(out_name)
-        dest.write_bytes(data)
+        _write_private(dest, data)
 
         markers_path: Path | None = None
         if markers_bytes:
             markers_path = default_markers(dest)
-            markers_path.write_bytes(markers_bytes)
+            _write_private(markers_path, markers_bytes)
         elif default_markers(dest).exists():
             default_markers(dest).unlink()
 
         return self._run_analysis(dest, safe_name, markers_path=markers_path, labels=labels)
+
+    def _clean_message(self, message: str) -> str:
+        """Drop the private temp directory from messages shown in the browser."""
+        text = str(message)
+        tmp = str(self._tmpdir)
+        return text.replace(tmp + os.sep, "").replace(tmp, "")
 
     def _run_analysis(
         self,
@@ -323,7 +372,7 @@ class UIState:
                 blind_data = blind(str(cap_path))
                 summary = summarize_blind(blind_data, display_name)
         except ValueError as exc:
-            raise ValueError(f"Could not analyze capture: {exc}") from exc
+            raise ValueError(self._clean_message(f"Could not analyze capture: {exc}")) from exc
         except Exception as exc:
             raise ValueError("Could not parse capture file. Ensure it is a valid .pcap or .pcapng file.") from exc
 
@@ -367,7 +416,7 @@ class UIState:
             fname = self.filename
         stem = Path(fname or "capture").stem.split(".")[0] or "capture"
         if proto is not None and cap is not None:
-            return f"{stem}_report.md", render_report(proto, str(cap), sha256(cap))
+            return f"{stem}_report.md", render_report(proto, fname or cap.name, sha256(cap))
         if blind_data is not None:
             return f"{stem}_report.md", render_blind(blind_data, fname or "capture")
         raise ValueError("No analysis result available to export.")
@@ -449,8 +498,21 @@ def _origin_allowed(origin_header: str | None, bind_host: str) -> bool:
     return host in allowed
 
 
+def _token_matches(sent: str, expected: str) -> bool:
+    """Constant-time token comparison that tolerates non-ASCII header values."""
+    try:
+        return hmac.compare_digest(
+            sent.encode("utf-8", "surrogateescape"),
+            expected.encode("utf-8", "surrogateescape"),
+        )
+    except Exception:
+        return False
+
+
 def _make_handler(state: UIState, bind_host: str) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
+        timeout = 30
+
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
 
@@ -495,18 +557,24 @@ def _make_handler(state: UIState, bind_host: str) -> type[BaseHTTPRequestHandler
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Forbidden origin."})
                 return False
             sent = self.headers.get(TOKEN_HEADER, "")
-            if not sent or not hmac.compare_digest(sent, state.token):
+            if not sent or not _token_matches(sent, state.token):
                 self._send_json(HTTPStatus.FORBIDDEN, {"error": "Invalid or missing session token."})
                 return False
             return True
 
         def _read_body(self) -> bytes | None:
-            try:
-                length = int(self.headers.get("Content-Length", "0"))
-            except ValueError:
+            if self.headers.get("Transfer-Encoding") is not None:
+                self.close_connection = True
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Transfer-Encoding is not supported."})
+                return None
+            raw_length = (self.headers.get("Content-Length") or "0").strip()
+            if not raw_length.isdigit():
+                self.close_connection = True
                 self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Invalid Content-Length."})
                 return None
-            if length < 0 or length > MAX_UPLOAD_BYTES + 1024 * 1024:
+            length = int(raw_length)
+            if length > MAX_UPLOAD_BYTES + 1024 * 1024:
+                self.close_connection = True
                 self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {"error": "Upload exceeds size limit."})
                 return None
             return self.rfile.read(length) if length else b""
@@ -553,7 +621,7 @@ def _make_handler(state: UIState, bind_host: str) -> type[BaseHTTPRequestHandler
                 else:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
             except ValueError as exc:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": state._clean_message(str(exc))})
             except Exception:
                 self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Unexpected server error."})
 
@@ -597,7 +665,7 @@ def _make_handler(state: UIState, bind_host: str) -> type[BaseHTTPRequestHandler
                 else:
                     self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
             except (ValueError, RuntimeError) as exc:
-                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": state._clean_message(str(exc))})
             except Exception:
                 self._send_json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": "Unexpected server error."})
 
@@ -661,8 +729,10 @@ def create_server(
     *,
     pcap: str | Path | None = None,
     labels: str | Path | None = None,
+    allow_remote: bool = False,
 ) -> tuple[ThreadingHTTPServer, UIState]:
     """Create a configured ThreadingHTTPServer and its UIState without starting the loop."""
+    check_bind_host(host, allow_remote)
     state = UIState()
     state.start_update_check()
     if pcap:
@@ -686,9 +756,10 @@ def serve(
     open_browser: bool = True,
     pcap: str | Path | None = None,
     labels: str | Path | None = None,
+    allow_remote: bool = False,
 ) -> int:
     """Start the local HTTP server until interrupted."""
-    httpd, state = create_server(host=host, port=port, pcap=pcap, labels=labels)
+    httpd, state = create_server(host=host, port=port, pcap=pcap, labels=labels, allow_remote=allow_remote)
     actual_port = httpd.server_address[1]
     url = f"http://{host}:{actual_port}/"
     print(f"usb-rea ui listening on {url} (Ctrl+C to stop)")

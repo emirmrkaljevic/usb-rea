@@ -1350,27 +1350,49 @@ def serve(port=8766, open_browser=True):
     allowed_hosts = {{"127.0.0.1", "localhost", "[::1]"}}
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = 30
+
         def log_message(self, fmt, *args):
             return
 
         def _check_host(self):
-            host = (self.headers.get("Host") or "").split(":", 1)[0].lower()
-            if host and host not in allowed_hosts:
+            raw_host = (self.headers.get("Host") or "").strip().lower()
+            if raw_host.startswith("["):
+                host = raw_host.split("]", 1)[0] + "]"
+            else:
+                host = raw_host.split(":", 1)[0]
+            if not raw_host or host not in allowed_hosts:
                 self._send_json(HTTPStatus.FORBIDDEN, {{"error": "Forbidden host."}})
                 return False
             return True
 
         def _check_csrf(self):
-            if not secrets.compare_digest(self.headers.get("X-USB-REA-Token") or "", state.token):
+            sent = self.headers.get("X-USB-REA-Token") or ""
+            try:
+                ok = bool(sent) and secrets.compare_digest(
+                    sent.encode("utf-8", "surrogateescape"), state.token.encode("utf-8")
+                )
+            except Exception:
+                ok = False
+            if not ok:
                 self._send_json(HTTPStatus.FORBIDDEN, {{"error": "Missing or invalid token."}})
                 return False
             return True
 
+        def _security_headers(self):
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("X-Frame-Options", "DENY")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header(
+                "Content-Security-Policy",
+                "default-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "script-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'",
+            )
+
         def _send_json(self, code, data):
             raw = json.dumps(data).encode("utf-8")
             self.send_response(code)
-            self.send_header("X-Content-Type-Options", "nosniff")
-            self.send_header("X-Frame-Options", "DENY")
+            self._security_headers()
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(raw)))
             self.end_headers()
@@ -1383,8 +1405,7 @@ def serve(port=8766, open_browser=True):
             if path in ("/", "/index.html"):
                 html = HTML_TEMPLATE.replace("__TOKEN__", state.token).encode("utf-8")
                 self.send_response(HTTPStatus.OK)
-                self.send_header("X-Content-Type-Options", "nosniff")
-                self.send_header("X-Frame-Options", "DENY")
+                self._security_headers()
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(html)))
                 self.end_headers()
@@ -1397,8 +1418,21 @@ def serve(port=8766, open_browser=True):
         def do_POST(self):
             if not self._check_host() or not self._check_csrf():
                 return
-            length = int(self.headers.get("Content-Length") or "0")
-            raw = self.rfile.read(min(length, 65536)) if length > 0 else b"{{}}"
+            if self.headers.get("Transfer-Encoding") is not None:
+                self.close_connection = True
+                self._send_json(HTTPStatus.BAD_REQUEST, {{"error": "Transfer-Encoding is not supported."}})
+                return
+            raw_length = (self.headers.get("Content-Length") or "0").strip()
+            if not raw_length.isdigit():
+                self.close_connection = True
+                self._send_json(HTTPStatus.BAD_REQUEST, {{"error": "Invalid Content-Length."}})
+                return
+            length = int(raw_length)
+            if length > 65536:
+                self.close_connection = True
+                self._send_json(HTTPStatus.REQUEST_ENTITY_TOO_LARGE, {{"error": "Request body too large."}})
+                return
+            raw = self.rfile.read(length) if length > 0 else b"{{}}"
             try:
                 body = json.loads(raw.decode("utf-8"))
                 path = urllib.parse.urlsplit(self.path).path
