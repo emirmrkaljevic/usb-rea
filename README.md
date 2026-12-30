@@ -20,6 +20,12 @@ pip install usb-rea
 
 On Arch Linux, use `pipx install usb-rea` instead; the [FAQ](docs/faq.md) has the packages for capture.
 
+## Local browser interface
+
+Run `usb-rea ui` to record or open a capture in your browser, inspect the inferred protocol and try out the control panel.
+
+![usb-rea local browser interface: capture, protocol and device control](https://raw.githubusercontent.com/emirmrkaljevic/usb-rea/main/docs/ui-demo.gif)
+
 ## Example
 
 ```sh
