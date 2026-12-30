@@ -4,10 +4,7 @@ from __future__ import annotations
 import base64
 import http.client
 import json
-import re
 import threading
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 import pytest

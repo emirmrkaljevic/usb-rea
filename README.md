@@ -18,7 +18,7 @@ From captures of the NZXT Kraken X (1e71:170e) fan command, it recovers `02 4d <
 pip install usb-rea
 ```
 
-On Arch Linux, use `pipx install usb-rea` instead; the [FAQ](docs/faq.md) has the packages for capture.
+Works on Linux and Windows (including live capture via `usbmon` on Linux or `USBPcap` on Windows, and cross-OS driver ZIP export in `usb-rea ui`). Run `usb-rea doctor` to check local capture tools, backends and permissions. On Arch Linux, use `pipx install usb-rea`; the [FAQ](docs/faq.md) has the packages for capture.
 
 ## How it looks from the CLI
 

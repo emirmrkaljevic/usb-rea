@@ -11,7 +11,7 @@ from usb_rea.checksums import compute
 from usb_rea.cli import main as cli_main
 from usb_rea.pipeline import analyze
 from usb_rea.synth import make_capture
-from usb_rea.ui import ControlSession, build_control_schema, create_server, generate_control_app
+from usb_rea.ui import build_control_schema, create_server, generate_control_app
 
 
 def _start_server(**kwargs):

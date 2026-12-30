@@ -266,7 +266,8 @@ def test_odd_upload_filenames_are_safe(fan, name):
         assert state.capture_path is not None
         assert state.capture_path.parent == state._tmpdir
         assert state.capture_path.name == "capture.pcapng"
-        assert stat.S_IMODE(state.capture_path.stat().st_mode) == 0o600
+        if os.name != "nt":
+            assert stat.S_IMODE(state.capture_path.stat().st_mode) == 0o600
     finally:
         _stop(httpd, state, thread)
 
@@ -277,7 +278,10 @@ def test_upload_does_not_follow_symlink(fan, tmp_path):
     try:
         target = tmp_path / "outside.pcap"
         target.write_bytes(b"keep")
-        (state._tmpdir / "fan.pcap").symlink_to(target)
+        try:
+            (state._tmpdir / "fan.pcap").symlink_to(target)
+        except OSError as exc:
+            pytest.skip(f"symlinks unavailable: {exc}")
         state.analyze_bytes(cap.read_bytes(), "fan.pcap")
         assert target.read_bytes() == b"keep"
         assert not (state._tmpdir / "fan.pcap").is_symlink()
@@ -358,7 +362,10 @@ def test_update_cache_refuses_symlinked_directory(tmp_path):
     real = tmp_path / "real"
     real.mkdir()
     link = tmp_path / "usb-rea"
-    link.symlink_to(real, target_is_directory=True)
+    try:
+        link.symlink_to(real, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"symlinks unavailable: {exc}")
     uc.write_cache("9.9.9", link / "update-check.json")
     assert list(real.iterdir()) == []
     (real / "update-check.json").write_text(json.dumps({"checked_at": time.time(), "latest": "9.9.9"}))
@@ -369,12 +376,16 @@ def test_update_cache_file_is_private_and_atomic(tmp_path):
     cache = tmp_path / "usb-rea" / "update-check.json"
     uc.write_cache("9.9.9", cache)
     assert uc.read_cache(cache) == "9.9.9"
-    assert stat.S_IMODE(cache.stat().st_mode) == 0o600
+    if os.name != "nt":
+        assert stat.S_IMODE(cache.stat().st_mode) == 0o600
     assert sorted(p.name for p in cache.parent.iterdir()) == ["update-check.json"]
     target = tmp_path / "elsewhere.json"
     target.write_text("{}")
     linked = tmp_path / "linked.json"
-    linked.symlink_to(target)
+    try:
+        linked.symlink_to(target)
+    except OSError as exc:
+        pytest.skip(f"symlinks unavailable: {exc}")
     uc.write_cache("9.9.8", linked)
     assert target.read_text() == "{}"
 

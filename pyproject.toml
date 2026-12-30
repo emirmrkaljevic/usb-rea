@@ -20,3 +20,6 @@ usb-rea = "usb_rea.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/usb_rea"]
+
+[tool.ruff.lint]
+select = ["E9", "F"]

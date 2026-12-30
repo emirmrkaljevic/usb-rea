@@ -28,7 +28,7 @@ from dataclasses import dataclass, field
 from fractions import Fraction
 from statistics import median
 
-from .infer import Command, Field, _find_counters, _fit_linear, _infer_command, _get, curve_value
+from .infer import Command, Field, _find_counters, _fit_linear, _infer_command, _get
 from .model import Action, Transfer
 
 WINDOW = 0.5  # seconds: a reply later than this is not paired
@@ -438,7 +438,6 @@ def decode(name: str, source: str, pairs: list, shape: tuple, latency: float,
             preset[o] = Field(o, "echo", echo=k, frames=frames)
     c = _infer_command(name, items, length, [], {}, lookups=False, preset=preset)
     by_off = {f.offset: f for f in c.fields}
-    covered = {i for f in c.fields for i in range(f.offset, f.offset + f.width)}
 
     def unknown(o):
         return o in by_off and by_off[o].kind == "unknown"

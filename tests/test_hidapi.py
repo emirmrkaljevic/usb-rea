@@ -14,7 +14,6 @@ import pytest
 from usb_rea import cli
 from usb_rea.infer import Command, Field, Protocol
 from usb_rea.scaffold import generate, uses_hid
-from usb_rea.ui.control import generate_control_app
 from usb_rea.ui.server import create_server
 
 

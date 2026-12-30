@@ -31,7 +31,6 @@ from unittest import mock
 import pytest
 
 from usb_rea.pipeline import analyze
-from usb_rea.report import render
 from usb_rea.scaffold import generate
 from usb_rea.synth import UsbmonWriter, device_descriptor
 

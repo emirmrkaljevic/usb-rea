@@ -4,17 +4,82 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
-        python: ["3.10", "3.12", "3.13"]
+        include:
+          - os: ubuntu-latest
+            python: "3.10"
+          - os: ubuntu-latest
+            python: "3.12"
+          - os: ubuntu-latest
+            python: "3.13"
+          - os: windows-latest
+            python: "3.12"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
       - name: tshark + lua for the generated Wireshark dissector tests
-        if: matrix.python == '3.12'
+        if: runner.os == 'Linux' && matrix.python == '3.12'
         run: sudo apt-get update -q && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q tshark lua5.4
       - run: pip install -e ".[dev]"
       - run: pytest -q
+
+  wheel-smoke:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install build
+      - run: python -m build --wheel
+      - name: Install built wheel and run smoke checks
+        shell: python
+        run: |
+          import glob, pathlib, subprocess, sys, tempfile
+          wheels = glob.glob("dist/*.whl")
+          assert len(wheels) == 1, f"expected 1 wheel, got {wheels}"
+          subprocess.run([sys.executable, "-m", "pip", "install", wheels[0]], check=True)
+          import usb_rea.ui
+          idx = pathlib.Path(usb_rea.ui.__file__).resolve().parent / "static" / "index.html"
+          assert idx.is_file(), f"missing bundled UI asset: {idx}"
+          with tempfile.TemporaryDirectory() as td:
+              subprocess.run([sys.executable, "-m", "usb_rea.cli", "doctor"], cwd=td, check=True)
+              subprocess.run([sys.executable, "-m", "usb_rea.cli", "demo", "--device", "fan", "-o", td], cwd=td, check=True)
+              assert (pathlib.Path(td) / "fan_driver.py").is_file()
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - run: pip install ruff
+      - run: ruff check src tests
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Secret scan (gitleaks)
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Audit runtime dependencies (pip-audit)
+        run: |
+          pip install . pip-audit
+          pip-audit --skip-editable --ignore-vuln CVE-2026-137940

@@ -87,7 +87,10 @@ def test_cli_refuses_symlink_output(tmp_path, capsys, dangling):
     if not dangling:
         target.write_text("keep")
     link = tmp_path / "link.rules"
-    link.symlink_to(target)
+    try:
+        link.symlink_to(target)
+    except OSError as exc:
+        pytest.skip(f"symlinks unavailable: {exc}")
     assert main(["udev", "1038:1824", "-o", str(link)]) == 2
     assert "symlink" in capsys.readouterr().err
     assert link.is_symlink()
