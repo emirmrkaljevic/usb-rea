@@ -30,6 +30,7 @@ from ..infer import Protocol
 from ..pipeline import analyze, default_markers, sha256
 from ..report import render as render_report
 from ..scaffold import BACKENDS, generate as generate_driver, uses_hid
+from ..update_check import check_update
 from .catalog import catalog
 from .control import ControlSession, generate_control_app
 from .diagrams import render_diagram
@@ -117,6 +118,22 @@ class UIState:
         self.summary: dict[str, Any] | None = None
         self.device_type: str = "generic"
         self.control: ControlSession | None = None
+        self.update_available: dict[str, str] | None = None
+
+    def start_update_check(self, *, checker: Any = None) -> None:
+        """Check PyPI for a newer version in a background daemon thread without blocking startup."""
+        fn = checker or check_update
+
+        def _worker() -> None:
+            try:
+                info = fn()
+            except Exception:
+                info = None
+            if info:
+                with self._lock:
+                    self.update_available = dict(info)
+
+        threading.Thread(target=_worker, daemon=True).start()
 
     def cleanup(self) -> None:
         with self._lock:
@@ -146,6 +163,7 @@ class UIState:
                 "summary": self.summary,
                 "control": self.control.snapshot() if self.control is not None else None,
                 "suggested_backend": "hidapi" if (has_proto and uses_hid(self.protocol)) else "pyusb",
+                "update_available": dict(self.update_available) if self.update_available else None,
                 "can_export": {
                     "driver": has_proto,
                     "report": has_proto or has_blind,
@@ -646,6 +664,7 @@ def create_server(
 ) -> tuple[ThreadingHTTPServer, UIState]:
     """Create a configured ThreadingHTTPServer and its UIState without starting the loop."""
     state = UIState()
+    state.start_update_check()
     if pcap:
         state.load_file(pcap, labels)
     httpd = ThreadingHTTPServer((host, port), _make_handler(state, host))

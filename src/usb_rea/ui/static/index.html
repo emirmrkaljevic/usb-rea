@@ -629,6 +629,39 @@ table.bytes td.idx {
   color: var(--error);
 }
 
+.update-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 28px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+  flex: 0 0 auto;
+}
+
+.update-bar code {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  color: var(--ink);
+}
+
+.update-dismiss {
+  border: none;
+  background: transparent;
+  color: var(--subtle);
+  font-size: 15px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+}
+
+.update-dismiss:hover {
+  color: var(--ink);
+}
+
 .hidden {
   display: none !important;
 }
@@ -1026,6 +1059,8 @@ table.bytes td.idx { padding-top: 3px; }
     <div class="top-right" id="top-right"></div>
   </header>
 
+  <div class="update-bar hidden" id="update-bar" role="status" aria-live="polite"></div>
+
   <main class="workspace">
     <section class="drafting" id="drafting">
       <div class="diagram-wrap" id="diagram-wrap"></div>
@@ -1052,6 +1087,7 @@ table.bytes td.idx { padding-top: 3px; }
   const SUN_SVG = '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.42 1.42M17.66 17.66l1.42 1.42M2 12h2M20 12h2M4.93 19.07l1.42-1.42M17.66 6.34l1.42-1.42"/></svg>';
 
   const topRightEl = document.getElementById("top-right");
+  const updateBarEl = document.getElementById("update-bar");
   const diagramWrapEl = document.getElementById("diagram-wrap");
   const leaderEl = document.getElementById("leader-line");
   const paneScrollEl = document.getElementById("pane-scroll");
@@ -1166,7 +1202,44 @@ table.bytes td.idx { padding-top: 3px; }
     return btn;
   }
 
+  function renderUpdateNotice() {
+    if (!updateBarEl) return;
+    const info = appState && appState.update_available;
+    if (!info || !info.latest) {
+      updateBarEl.classList.add("hidden");
+      clearEl(updateBarEl);
+      return;
+    }
+    let dismissed = "";
+    try { dismissed = localStorage.getItem("usb-rea-dismiss-update") || ""; } catch (_) {}
+    if (dismissed === info.latest) {
+      updateBarEl.classList.add("hidden");
+      clearEl(updateBarEl);
+      return;
+    }
+    clearEl(updateBarEl);
+    const msg = document.createElement("span");
+    msg.appendChild(document.createTextNode("Update available: v" + info.latest + " · "));
+    const cmd = document.createElement("code");
+    cmd.textContent = info.command || "pip install -U usb-rea";
+    msg.appendChild(cmd);
+    updateBarEl.appendChild(msg);
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "update-dismiss";
+    closeBtn.setAttribute("aria-label", "Dismiss update notice");
+    closeBtn.textContent = "\u00d7";
+    closeBtn.addEventListener("click", function () {
+      try { localStorage.setItem("usb-rea-dismiss-update", info.latest); } catch (_) {}
+      updateBarEl.classList.add("hidden");
+    });
+    updateBarEl.appendChild(closeBtn);
+    updateBarEl.classList.remove("hidden");
+  }
+
   function renderTopRight() {
+    renderUpdateNotice();
     clearEl(topRightEl);
     if (!appState) {
       topRightEl.appendChild(makeThemeButton());

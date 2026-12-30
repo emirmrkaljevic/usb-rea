@@ -12,13 +12,31 @@ def _int(s):
     return int(s, 0)
 
 
+def _maybe_print_update_notice(argv) -> None:
+    try:
+        args = sys.argv[1:] if argv is None else list(argv)
+        if not args or args[0] in ("mcp", "ui") or "--version" in args or "-h" in args or "--help" in args:
+            return
+        if not (sys.stderr.isatty() and sys.stdout.isatty()):
+            return
+        from .update_check import check_update_nonblocking, format_cli_notice
+        info = check_update_nonblocking(timeout=1.5)
+        if info:
+            print(format_cli_notice(info), file=sys.stderr)
+    except Exception:
+        return
+
+
 def main(argv=None) -> int:
     try:
-        return _main(argv)
+        rc = _main(argv)
     except (ValueError, OSError, RecursionError) as e:
         msg = "input is nested too deeply" if isinstance(e, RecursionError) else str(e)
         print(f"usb-rea: {msg}", file=sys.stderr)
         return 2
+    if rc == 0:
+        _maybe_print_update_notice(argv)
+    return rc
 
 
 def _main(argv=None) -> int:
