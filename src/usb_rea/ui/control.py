@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import inspect
 import json
+import sys
 import re
 import time
 from typing import Any
@@ -351,12 +352,42 @@ def build_control_schema(
     }
 
 
+def _permission_error_message() -> str:
+    if sys.platform.startswith("win"):
+        return (
+            "Permission denied accessing the USB device on Windows. "
+            "Install the WinUSB driver with Zadig (for pyusb), use --backend hidapi (for HID devices), "
+            "or enable Dry run."
+        )
+    return "Permission denied accessing the USB device. Check udev rules or enable Dry run."
+
+
+def _find_pyusb_device(usb_core: Any, vid: int, pid: int) -> Any:
+    try:
+        return usb_core.find(idVendor=vid, idProduct=pid)
+    except usb_core.NoBackendError as exc:
+        backend = None
+        try:
+            import libusb_package  # type: ignore[import-not-found]
+            backend = libusb_package.get_libusb1_backend()
+        except ImportError:
+            backend = None
+        if backend is not None:
+            return usb_core.find(idVendor=vid, idProduct=pid, backend=backend)
+        if sys.platform.startswith("win"):
+            raise RuntimeError(
+                "No libusb backend available on Windows. Run: pip install libusb-package "
+                "(and install WinUSB via Zadig if needed), or enable Dry run."
+            ) from exc
+        raise
+
+
 def _check_device_connected(proto: Protocol) -> bool:
     if proto.vid is None or proto.pid is None:
         return False
     try:
         import usb.core  # type: ignore[import-not-found]
-        return usb.core.find(idVendor=proto.vid, idProduct=proto.pid) is not None
+        return _find_pyusb_device(usb.core, proto.vid, proto.pid) is not None
     except Exception:
         return False
 
@@ -372,7 +403,9 @@ def _send_live_usb(proto: Protocol, pairs: list[tuple[Command, bytes]]) -> None:
         raise RuntimeError("pyusb is not installed. Install pyusb or enable Dry run.") from exc
 
     try:
-        dev = usb.core.find(idVendor=proto.vid, idProduct=proto.pid)
+        dev = _find_pyusb_device(usb.core, proto.vid, proto.pid)
+    except RuntimeError:
+        raise
     except Exception as exc:
         raise RuntimeError(f"USB backend unavailable ({exc}). Enable Dry run to test packets offline.") from exc
 
@@ -405,15 +438,11 @@ def _send_live_usb(proto: Protocol, pairs: list[tuple[Command, bytes]]) -> None:
             if cmd.wait:
                 time.sleep(cmd.wait)
     except PermissionError as exc:
-        raise RuntimeError(
-            "Permission denied accessing the USB device. Check udev rules or enable Dry run."
-        ) from exc
+        raise RuntimeError(_permission_error_message()) from exc
     except Exception as exc:
         msg = str(exc)
         if "access denied" in msg.lower() or "permission" in msg.lower():
-            raise RuntimeError(
-                "Permission denied accessing the USB device. Check udev rules or enable Dry run."
-            ) from exc
+            raise RuntimeError(_permission_error_message()) from exc
         raise RuntimeError(f"USB transfer failed: {msg}") from exc
 
 
@@ -1274,7 +1303,24 @@ class PanelState:
             import usb.core
         except ImportError as exc:
             raise RuntimeError("pyusb is not installed. Run: pip install pyusb") from exc
-        dev = usb.core.find(idVendor=VID, idProduct=PID)
+        try:
+            dev = usb.core.find(idVendor=VID, idProduct=PID)
+        except usb.core.NoBackendError as exc:
+            backend = None
+            try:
+                import libusb_package
+                backend = libusb_package.get_libusb1_backend()
+            except ImportError:
+                backend = None
+            if backend is not None:
+                dev = usb.core.find(idVendor=VID, idProduct=PID, backend=backend)
+            elif sys.platform.startswith("win"):
+                raise RuntimeError(
+                    "No libusb backend available on Windows. Run: pip install libusb-package "
+                    "(and install WinUSB via Zadig if needed), or enable Dry run."
+                ) from exc
+            else:
+                raise
         if dev is None:
             raise RuntimeError(f"Device {{VID:04x}}:{{PID:04x}} not found. Plug it in or enable Dry run.")
         for spec, pkt in pairs:
