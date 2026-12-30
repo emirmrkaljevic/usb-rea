@@ -119,6 +119,12 @@ def _main(argv=None) -> int:
     lk.add_argument("--usb-ids", help="usb.ids file for vendor/product names (default: the system's, if installed)")
     lk.add_argument("--json", action="store_true", help="print JSON instead of text")
 
+    ud = sub.add_parser("udev", help="generate Linux udev rules so the device works without sudo")
+    ud.add_argument("source", help="VID:PID (e.g. 1038:1824 or 0x1038:0x1824) or a capture file (.pcap, .pcapng, .gz)")
+    ud.add_argument("-o", "--output", help="write the rules to this file (default: print to stdout)")
+    ud.add_argument("--name", help="device name to include in the comment")
+    ud.add_argument("-d", "--device", type=int, help="device address to use from a capture")
+
     sub.add_parser("mcp", help="run the MCP server (stdio)")
 
     u = sub.add_parser("ui", help="open the local browser interface")
@@ -175,6 +181,8 @@ def _main(argv=None) -> int:
         return _hid(a)
     if a.cmd == "lookup":
         return _lookup(a)
+    if a.cmd == "udev":
+        return _udev(a)
     if a.cmd == "demo":
         if a.raw and a.device != "lcd":
             p.error("--raw needs --device lcd")
@@ -299,6 +307,44 @@ def _hid(a) -> int:
             print(f"\n{a.type} {a.decode}:")
             for label, v in hid.decode(desc, a.type, bytes.fromhex(a.decode)):
                 print(f"  {label} = {v}")
+    return 0
+
+
+def _udev(a) -> int:
+    import os
+    from . import udev
+
+    ids = udev.parse_device_id(a.source)
+    if ids is not None:
+        if a.device is not None:
+            raise ValueError("--device can only be used with a capture file")
+        vid, pid = ids
+    else:
+        src = Path(a.source)
+        if not src.is_file():
+            raise ValueError(
+                f"not a VID:PID or a capture file: {a.source!r}. "
+                "Expected a USB ID like 1038:1824, or a path to a .pcap, .pcapng or .gz capture"
+            )
+        vid, pid = udev.ids_from_capture(src, a.device)
+        if a.output:
+            out = Path(a.output)
+            sources = [src, Path(str(src) + ".actions.json")]
+            for protected in sources:
+                if out.exists() and not out.is_symlink() and protected.exists() and os.path.samefile(out, protected):
+                    raise ValueError("refusing to overwrite the input capture or its markers")
+    name = a.name
+    if name is None:
+        from .lookup import KNOWN
+        known = KNOWN.get((vid, pid))
+        if known:
+            name = known["name"]
+    text = udev.generate_udev_rules(vid, pid, device_name=name)
+    if a.output is not None:
+        udev.write_udev_rules(a.output, text)
+        print(f"wrote {a.output}")
+    else:
+        sys.stdout.write(text)
     return 0
 
 

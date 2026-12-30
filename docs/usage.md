@@ -62,7 +62,16 @@ Capturing only listens. `replay` and a generated driver write to the device, so:
 - `Device()` replays the captured handshake as soon as it is created. Check the Handshake section of the report first, or pass `handshake=False`.
 - Do not replay firmware update or "save to flash" traffic to see what it does.
 
-A generated driver needs write access to the USB device. Instead of running it as root, add a udev rule with your own IDs from `lsusb` (here `1234:abcd`):
+A generated driver needs write access to the USB device. Instead of running it as root, generate Linux udev rules from a capture or from the device's IDs:
+
+```bash
+usb-rea udev capture.pcapng
+usb-rea udev 1234:abcd --name "My device" -o 70-usb-rea-1234-abcd.rules
+```
+
+The generated file covers both pyusb and hidapi and includes install instructions. In the local browser interface, download the udev rules next to the other exports. Keep the 70- prefix so systemd applies the uaccess permission to the logged-in user.
+
+You can also write a rule yourself with your own IDs from `lsusb` (here `1234:abcd`):
 
 ```
 # /etc/udev/rules.d/70-usb-rea-device.rules

@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Added Linux udev rules for pyusb and hidapi devices: generate them with `usb-rea udev` or download `udev.rules` from the local browser interface.
 
 ## v0.9.1 (2026-12-30)
 - Security hardening for the local browser interface and the standalone control panel: gzip decompression is size-limited in the CLI, MCP server and UI, and nested gzip uploads are rejected by the UI.

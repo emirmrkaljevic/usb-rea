@@ -1882,6 +1882,14 @@ table.bytes td.idx { padding-top: 3px; }
       dis.title = "Download the Wireshark dissector";
       links.appendChild(dis);
     }
+    if (can.udev) {
+      const rules = document.createElement("a");
+      rules.className = "export-link";
+      rules.href = "/api/export/udev";
+      rules.textContent = "udev.rules";
+      rules.title = "Download Linux udev rules to use the device without sudo";
+      links.appendChild(rules);
+    }
     if (links.childNodes.length) bar.appendChild(links);
     paneFooterEl.appendChild(bar);
     paneScrollEl.scrollTop = previousScroll;

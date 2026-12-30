@@ -29,6 +29,7 @@ from ..pcap import gunzip_limited
 from ..pipeline import analyze, default_markers, sha256
 from ..report import render as render_report
 from ..scaffold import BACKENDS, generate as generate_driver, uses_hid
+from ..udev import generate_udev_rules, is_valid_id, udev_filename
 from ..update_check import check_update
 from .catalog import catalog
 from .control import ControlSession, generate_control_app
@@ -184,6 +185,17 @@ class UIState:
                 self.recording = False
             shutil.rmtree(self._tmpdir, ignore_errors=True)
 
+    def _udev_ids(self) -> tuple[int, int] | None:
+        """VID and PID of the current analysis. Caller holds self._lock."""
+        vid = pid = None
+        if self.protocol is not None:
+            vid, pid = self.protocol.vid, self.protocol.pid
+        elif self.blind_data is not None:
+            vid, pid = self.blind_data.get("vid"), self.blind_data.get("pid")
+        if is_valid_id(vid) and is_valid_id(pid):
+            return vid, pid
+        return None
+
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
             elapsed = 0.0
@@ -208,6 +220,7 @@ class UIState:
                     "report": has_proto or has_blind,
                     "dissector": has_proto,
                     "control_app": has_proto,
+                    "udev": self._udev_ids() is not None,
                 },
             }
 
@@ -431,6 +444,20 @@ class UIState:
         safe_proto = "".join(ch for ch in stem.lower() if ch.isalnum() or ch == "_") or "usbrea"
         return f"{safe_proto}.lua", generate_dissector(proto, safe_proto)
 
+    def export_udev(self) -> tuple[str, str]:
+        with self._lock:
+            ids = self._udev_ids()
+            device_name = (self.summary or {}).get("device_name")
+        if ids is None:
+            raise ValueError("No USB VID:PID is available for this capture.")
+        vid, pid = ids
+        filename = udev_filename(vid, pid)
+        return filename, generate_udev_rules(
+            vid, pid,
+            device_name=device_name if isinstance(device_name, str) else None,
+            filename=filename,
+        )
+
     def control_schema(self) -> dict[str, Any]:
         with self._lock:
             ctrl = self.control
@@ -610,6 +637,9 @@ def _make_handler(state: UIState, bind_host: str) -> type[BaseHTTPRequestHandler
                     self._send_download(name, text, "text/markdown; charset=utf-8")
                 elif path == "/api/export/dissector":
                     name, text = state.export_dissector()
+                    self._send_download(name, text, "text/plain; charset=utf-8")
+                elif path == "/api/export/udev":
+                    name, text = state.export_udev()
                     self._send_download(name, text, "text/plain; charset=utf-8")
                 elif path == "/api/export/control-app":
                     query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
