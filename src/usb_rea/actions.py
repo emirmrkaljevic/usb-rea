@@ -13,7 +13,8 @@ def load_markers(path: str | Path) -> list[dict]:
     Missing `end` means "until the next action marker starts" (or +infinity). Observation markers
     ('seen rpm 1180': what the vendor app displayed at that moment) are points in time: end = start.
     """
-    marks = sorted(json.loads(Path(path).read_text()), key=lambda m: m["start"])
+    marks = _check_markers(path, Path(path).read_text())
+    marks.sort(key=lambda m: m["start"])
     acts = [m for m in marks if not is_observation(m["label"])]
     for i, m in enumerate(acts):
         if m.get("end") is None:
@@ -24,9 +25,31 @@ def load_markers(path: str | Path) -> list[dict]:
     return marks
 
 
+def _check_markers(path, text: str) -> list[dict]:
+    """Parse a markers file and say what is wrong with it instead of failing deep inside the analysis."""
+    try:
+        marks = json.loads(text)
+    except (ValueError, RecursionError) as e:
+        raise ValueError(f"{path}: not valid JSON ({str(e)[:80]})") from None
+    if not isinstance(marks, list):
+        raise ValueError(f"{path}: expected a JSON list of markers, "
+                         'e.g. [{"label": "fan 50", "start": 1700000000.5}]')
+    for i, m in enumerate(marks):
+        if not isinstance(m, dict):
+            raise ValueError(f"{path}: marker {i + 1} is not an object with label and start")
+        if not isinstance(m.get("label"), str) or not m["label"].strip():
+            raise ValueError(f"{path}: marker {i + 1} needs a text label")
+        for k in ("start", "end"):
+            v = m.get(k)
+            if (k == "start" or v is not None) and (isinstance(v, bool) or not isinstance(v, (int, float))):
+                raise ValueError(f"{path}: marker {i + 1} ({m['label'][:40]}): {k} must be a number "
+                                 "(seconds since the epoch)")
+    return marks
+
+
 def append_marker(path: str | Path, label: str, ts: float | None = None) -> dict:
     p = Path(path)
-    marks = json.loads(p.read_text()) if p.exists() else []
+    marks = _check_markers(p, p.read_text()) if p.exists() else []
     now = time.time() if ts is None else ts
     if is_observation(label):  # a reading of the screen does not end the action in progress
         m = {"label": label, "start": now, "end": now}

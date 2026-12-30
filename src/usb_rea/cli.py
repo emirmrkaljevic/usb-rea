@@ -13,6 +13,15 @@ def _int(s):
 
 
 def main(argv=None) -> int:
+    try:
+        return _main(argv)
+    except (ValueError, OSError, RecursionError) as e:
+        msg = "input is nested too deeply" if isinstance(e, RecursionError) else str(e)
+        print(f"usb-rea: {msg}", file=sys.stderr)
+        return 2
+
+
+def _main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="usb-rea", description="Reverse Engineer any USB gadget")
     p.add_argument("--version", action="version", version=__version__)
     sub = p.add_subparsers(dest="cmd")

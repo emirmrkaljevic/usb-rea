@@ -62,14 +62,10 @@ def test_labels_and_markers_keep_the_labelled_report(tmp_path, capsys):
     assert capsys.readouterr().out.startswith("# usb-rea protocol report")
 
 
-def test_explicit_missing_markers_still_fail(tmp_path):
+def test_explicit_missing_markers_still_fail(tmp_path, capsys):
     cap = lamp_like(tmp_path)
-    try:
-        main(["report", str(cap), "-m", str(tmp_path / "nope.json")])
-    except FileNotFoundError:
-        pass
-    else:
-        raise AssertionError("an explicit markers path that does not exist should still fail")
+    assert main(["report", str(cap), "-m", str(tmp_path / "nope.json")]) == 2
+    assert "nope.json" in capsys.readouterr().err
 
 
 def test_real_capture_without_labels(tmp_path, capsys):

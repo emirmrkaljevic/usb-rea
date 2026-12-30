@@ -18,6 +18,12 @@ LINUX, LINUX_MMAPPED, USBPCAP = 189, 220, 249
 def iter_packets(path: str | Path) -> Iterator[tuple[int, float, int, bytes]]:
     """Yield (frame_no, ts, linktype, raw) for each packet."""
     data = Path(path).read_bytes()
+    if data[:2] == b"\x1f\x8b":  # capture.pcapng.gz, as public capture collections often ship them
+        import gzip
+        try:
+            data = gzip.decompress(data)
+        except (OSError, EOFError) as e:
+            raise ValueError(f"{path}: damaged gzip file ({e})") from None
     magic = data[:4]
     if magic in (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d"):
         yield from _iter_pcap(data)
