@@ -100,13 +100,13 @@ def capture(path):
         t += 1.0
         k += 1
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
+    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])), encoding="utf-8")
     return path
 
 
 def _driver(proto, tmp_path):
     path = tmp_path / "arctis7_driver.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("arctis7_driver", path)
@@ -174,7 +174,7 @@ def test_arctis7_driver(tmp_path):
 def test_arctis7_dissector_in_tshark(tmp_path):
     cap = capture(tmp_path / "arctis7.pcap")
     lua = tmp_path / "arctis7.lua"
-    lua.write_text(dissector(analyze(cap)))
+    lua.write_text(dissector(analyze(cap)), encoding="utf-8")
     out = subprocess.run(["tshark", "-X", f"lua_script:{lua}", "-r", str(cap), "-Y", "usbrea",
                           "-o", 'gui.column.format:"Info","%i"'], capture_output=True, text=True, timeout=60)
     assert "Lua: Error" not in out.stderr, out.stderr

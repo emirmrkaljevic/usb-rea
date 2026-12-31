@@ -127,7 +127,7 @@ def capture(path: Path) -> Path:
         w.control_out(t + 0.30, set_setup, make_ctrl(50, duty))
 
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(marks))
+    Path(str(path) + ".actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -192,7 +192,7 @@ def test_d5next_status_report_and_const_high_byte_voltages(result):
 def test_d5next_generated_driver(result, tmp_path):
     proto, _ = result
     mod_path = tmp_path / "d5next_driver.py"
-    mod_path.write_text(generate(proto))
+    mod_path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("d5next_driver", mod_path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["d5next_driver"] = mod

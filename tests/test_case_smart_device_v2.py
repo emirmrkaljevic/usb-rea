@@ -128,13 +128,13 @@ def capture(path, seen=True, channel_in_name=False):
                                    f"fan2 duty {d[1]}, fan3 duty {d[2]}, noise {noise} dB",
                           "start": ts + 0.1, "end": ts + 0.1})
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
+    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])), encoding="utf-8")
     return path
 
 
 def _driver(proto, tmp_path):
     path = tmp_path / "smart_device_v2_driver.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("smart_device_v2_driver", path)

@@ -71,7 +71,7 @@ def test_fan_readings_named(tmp_path):
 def test_driver_returns_named_values(tmp_path):
     proto = analyze(make_capture(tmp_path / "fan.pcap", device="fan", poll=0.5, observe=True)[0])
     path = tmp_path / "drv.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("drv_obs", path)
     drv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(drv)
@@ -100,7 +100,7 @@ def _report_capture(path, raw_of, shown, n=20, marks=(), delay=0.05):
         if i in shown:
             marks.append({"label": shown[i], "start": tp + delay})
     w.save(path)
-    path.with_suffix(".pcap.actions.json").write_text(json.dumps(marks))
+    path.with_suffix(".pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -192,7 +192,7 @@ def test_on_off_flags_named_by_bit(tmp_path):
     md = render(p)
     assert "`alarm` (byte 1, bit 3) is on when the bit is 1" in md and "| pump on |" in md
     path = tmp_path / "drv.py"
-    path.write_text(generate(p))
+    path.write_text(generate(p), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("drv_flags", path)
     drv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(drv)
@@ -217,7 +217,7 @@ def test_flags_need_both_states_and_one_bit(tmp_path):
 
 def _load(src, tmp_path, name):
     path = tmp_path / f"{name}.py"
-    path.write_text(src)
+    path.write_text(src, encoding="utf-8")
     spec = importlib.util.spec_from_file_location(name, path)
     drv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(drv)
@@ -395,7 +395,7 @@ def test_high_byte_of_a_16_bit_reading_is_not_the_reading(tmp_path):
         t += 1.0
     path = tmp_path / "volts.pcap"
     w.save(path)
-    (tmp_path / "volts.pcap.actions.json").write_text(json.dumps(marks))
+    (tmp_path / "volts.pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
     r = _poll(analyze(path))
     b = _named(r)["battery"]
     assert (b.offset, b.width, b.endian, b.ratio, b.bias) == (1, 2, "be", (1, 12), 3000.0)

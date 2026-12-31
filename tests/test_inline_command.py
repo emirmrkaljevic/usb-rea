@@ -15,7 +15,7 @@ from usb_rea.synth import UsbmonWriter, device_descriptor, encode_testcard, grad
 
 def _driver(proto, tmp_path, name):
     path = tmp_path / f"{name}.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location(name, path)
@@ -85,7 +85,7 @@ def _box_capture(path, bgr_card=True):
         w.out(t + 0.05, 0x01, bytes([0xA0, i * 30, 0, 0]))
         t += 0.4
     w.save(path)
-    (path.parent / (path.name + ".actions.json")).write_text(json.dumps(marks))
+    (path.parent / (path.name + ".actions.json")).write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -128,4 +128,4 @@ def test_synth_and_cli_checks(tmp_path, capsys):
     with pytest.raises(SystemExit):
         main(["demo", "--device", "lcd", "--inline", "-o", str(tmp_path / "d")])
     assert main(["demo", "--device", "lcd", "--raw", "rgb565", "--inline", "-o", str(tmp_path / "d")]) == 0
-    assert "first packet" in (tmp_path / "d" / "report.md").read_text()
+    assert "first packet" in (tmp_path / "d" / "report.md").read_text(encoding="utf-8")

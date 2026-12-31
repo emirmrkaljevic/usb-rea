@@ -144,7 +144,7 @@ def start(out: str, bus: int = 0, workdir: str = ".") -> int:
     _running[str(f)] = proc
     state = {"pid": proc.pid, "tool": Path(cmd[0]).name.lower(), "start_time": _start_time(proc.pid)}
     fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
-    with os.fdopen(fd, "w") as fh:
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
         json.dump(state, fh)
     return proc.pid
 
@@ -213,7 +213,7 @@ def stop(workdir: str = ".") -> bool:
     state = None
     if f.exists() and not f.is_symlink():
         try:
-            state = json.loads(f.read_text())
+            state = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             state = None
     if f.exists() or f.is_symlink():

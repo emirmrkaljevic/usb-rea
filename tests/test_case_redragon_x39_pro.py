@@ -90,7 +90,7 @@ def capture(path):
             w.control_out(t + 0.1 + 0.06 * i, set_feature(p[0], len(p)), p)
         t += 1.0
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(marks))
+    Path(str(path) + ".actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 

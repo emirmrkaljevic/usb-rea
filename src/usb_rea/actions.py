@@ -13,7 +13,7 @@ def load_markers(path: str | Path) -> list[dict]:
     Missing `end` means "until the next action marker starts" (or +infinity). Observation markers
     ('seen rpm 1180': what the vendor app displayed at that moment) are points in time: end = start.
     """
-    marks = _check_markers(path, Path(path).read_text())
+    marks = _check_markers(path, Path(path).read_text(encoding="utf-8"))
     marks.sort(key=lambda m: m["start"])
     acts = [m for m in marks if not is_observation(m["label"])]
     for i, m in enumerate(acts):
@@ -49,7 +49,7 @@ def _check_markers(path, text: str) -> list[dict]:
 
 def append_marker(path: str | Path, label: str, ts: float | None = None) -> dict:
     p = Path(path)
-    marks = _check_markers(p, p.read_text()) if p.exists() else []
+    marks = _check_markers(p, p.read_text(encoding="utf-8")) if p.exists() else []
     now = time.time() if ts is None else ts
     if is_observation(label):  # a reading of the screen does not end the action in progress
         m = {"label": label, "start": now, "end": now}
@@ -59,7 +59,7 @@ def append_marker(path: str | Path, label: str, ts: float | None = None) -> dict
                 old["end"] = now
         m = {"label": label, "start": now, "end": None}
     marks.append(m)
-    p.write_text(json.dumps(marks, indent=1))
+    p.write_text(json.dumps(marks, indent=1), encoding="utf-8")
     return m
 
 
@@ -348,5 +348,5 @@ def read_labels(spec: str) -> list[str]:
     """Labels from a file (one per line) or a ';'-separated string."""
     p = Path(spec)
     if p.is_file():
-        return [l.strip() for l in p.read_text().splitlines() if l.strip() and not l.startswith("#")]
+        return [l.strip() for l in p.read_text(encoding="utf-8").splitlines() if l.strip() and not l.startswith("#")]
     return [s.strip() for s in spec.split(";") if s.strip()]

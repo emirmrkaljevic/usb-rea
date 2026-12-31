@@ -187,12 +187,12 @@ def test_export_control_app_and_cli_panel(tmp_path: Path):
 
 def test_control_app_escapes_hostile_labels(tmp_path: Path):
     cap, markers = make_capture(tmp_path / "lamp.pcap")
-    marks = json.loads(markers.read_text())
+    marks = json.loads(markers.read_text(encoding="utf-8"))
     triple = chr(34) * 3
     for m in marks:
         if m["label"].startswith("power"):
             m["label"] = f"power {triple}\nINJECTED_CODE_LINE = 1\n{triple} <script>alert(1)</script>"
-    markers.write_text(json.dumps(marks))
+    markers.write_text(json.dumps(marks), encoding="utf-8")
     proto = analyze(cap)
     src = generate_control_app(
         proto,

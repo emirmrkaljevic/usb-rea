@@ -98,13 +98,13 @@ def capture(path, urb=None):
             w.out(t + 0.0005 * i, EP, p)
         t += 0.0005 * len(pkts) + 0.3
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(marks))
+    Path(str(path) + ".actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
 def _driver(proto, tmp_path):
     path = tmp_path / "turing_driver.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("turing_driver", path)
@@ -197,7 +197,7 @@ def test_turing_rev_a_generated_driver(tmp_path):
 def test_turing_rev_a_dissector_in_tshark(tmp_path):
     cap = capture(tmp_path / "turing.pcap")
     lua = tmp_path / "turing.lua"
-    lua.write_text(dissector(analyze(cap)))
+    lua.write_text(dissector(analyze(cap)), encoding="utf-8")
     # the Info column itself, as in test_dissector.py (-T fields reads it before postdissectors run)
     out = subprocess.run(["tshark", "-X", f"lua_script:{lua}", "-r", str(cap), "-Y", "usbrea",
                           "-o", 'gui.column.format:"Info","%i"'], capture_output=True, text=True, timeout=60)

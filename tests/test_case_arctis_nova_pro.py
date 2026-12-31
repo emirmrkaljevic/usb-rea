@@ -151,7 +151,7 @@ def capture(path):
             marks.append({"label": f"seen charging {'on' if status == 0x02 else 'off'}", **at})
         t += 1.0
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
+    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])), encoding="utf-8")
     return path
 
 
@@ -215,7 +215,7 @@ def test_nova_pro_battery_and_multi_state_status(proto):
 
 def test_nova_pro_driver(proto, tmp_path):
     path = tmp_path / "nova_pro_driver.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("nova_pro_driver", path)

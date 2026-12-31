@@ -57,7 +57,7 @@ def test_report_and_driver(tmp_path):
     src = generate(proto)
     assert "def send_image(self, image" in src and "STREAMS = " in src
     path = tmp_path / "lcd_driver.py"
-    path.write_text(src)
+    path.write_text(src, encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("lcd_driver", path)

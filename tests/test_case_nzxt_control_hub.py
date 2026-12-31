@@ -96,14 +96,14 @@ def capture(path):
     for ts, rpms, d, noise in reports[3::5]:
         marks.append({"label": "seen " + ", ".join(f"fan{i+1} rpm {rpms[i]}" for i in range(3)) + ", " + ", ".join(f"fan{i+1} duty {d[i]}" for i in range(5)) + f", noise {noise} dB", "start": ts + 0.1, "end": ts + 0.1})
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
+    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])), encoding="utf-8")
     return path
 
 
 
 def _driver(proto, tmp_path):
     path = tmp_path / "control_hub_driver.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("control_hub_driver", path)

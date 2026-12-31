@@ -135,7 +135,7 @@ def build_capture(path: Path) -> Path:
 
     w.save(path)
     marks_path = path.with_suffix(path.suffix + ".actions.json")
-    marks_path.write_text(json.dumps(marks))
+    marks_path.write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -182,7 +182,7 @@ def test_nzxt_kraken_x2(tmp_path):
 
     # Generated driver produces exact wire bytes and decodes unseen status reports
     drv_path = tmp_path / "driver.py"
-    drv_path.write_text(generate(proto))
+    drv_path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("drv_kraken_x2", drv_path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["drv_kraken_x2"] = mod

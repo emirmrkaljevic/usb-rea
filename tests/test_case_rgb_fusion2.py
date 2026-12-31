@@ -121,7 +121,7 @@ def build_capture(path: Path) -> Path:
         apply(ch, "pulse", rgb)
 
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(marks))
+    Path(str(path) + ".actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -129,7 +129,7 @@ def build_capture(path: Path) -> Path:
 
 def _load(tmp_path, proto):
     drv_path = tmp_path / "fusion_driver.py"
-    drv_path.write_text(generate(proto))
+    drv_path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("fusion_driver", drv_path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["fusion_driver"] = mod

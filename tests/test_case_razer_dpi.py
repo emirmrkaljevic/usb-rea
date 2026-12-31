@@ -58,13 +58,13 @@ def capture(path, pairs, split=True):
         w.control_in(t + 0.11, GET_REPORT, bytes([0x02]) + pkt[1:])   # status 0x02: done
         t += 1.0
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(marks))
+    Path(str(path) + ".actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
 def _driver(proto, tmp_path):
     path = tmp_path / "razer_driver.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("razer_driver", path)

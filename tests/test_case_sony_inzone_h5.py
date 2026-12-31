@@ -157,7 +157,7 @@ def capture(path: Path) -> Path:
             marks.append({"label": f"seen chatmix {bal}", **at})
         t += 1.0
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
+    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])), encoding="utf-8")
     return path
 
 
@@ -210,7 +210,7 @@ def test_inzone_h5_polls_and_readings(proto):
 
 
 def test_inzone_h5_generated_driver(proto, tmp_path):
-    (tmp_path / "driver.py").write_text(generate(proto))
+    (tmp_path / "driver.py").write_text(generate(proto), encoding="utf-8")
     fake_usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": fake_usb, "usb.core": fake_usb.core}):
         spec = importlib.util.spec_from_file_location("inzone_h5_driver", tmp_path / "driver.py")

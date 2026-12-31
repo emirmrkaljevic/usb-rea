@@ -87,7 +87,7 @@ def capture(path: Path) -> Path:
             marks.append({"label": f"seen fan{i} {rpm}", "start": t + 0.02, "end": t + 0.02})
 
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(marks))
+    Path(str(path) + ".actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -145,7 +145,7 @@ def test_lianli_uni_generated_driver(result, tmp_path):
     proto, _ = result
     code = generate(proto)
     mod_path = tmp_path / "lianli_driver.py"
-    mod_path.write_text(code)
+    mod_path.write_text(code, encoding="utf-8")
     spec = importlib.util.spec_from_file_location("lianli_driver", mod_path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["lianli_driver"] = mod

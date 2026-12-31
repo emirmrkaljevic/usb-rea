@@ -47,7 +47,7 @@ def test_lua_checksums_match_python():
 def test_generated_lua_compiles(tmp_path, device, transport):
     cap, _ = make_capture(tmp_path / f"{device}.pcap", device=device, transport=transport)
     path = tmp_path / "d.lua"
-    path.write_text(generate(analyze(cap)))
+    path.write_text(generate(analyze(cap)), encoding="utf-8")
     subprocess.run([LUA, "-e", f"assert(loadfile('{path}'))"], check=True)
 
 
@@ -55,7 +55,7 @@ def test_cli_dissector(tmp_path, capsys):
     cap, _ = make_capture(tmp_path / "lamp.pcap")
     out = tmp_path / "lamp.lua"
     assert main(["dissector", str(cap), "-n", "mylamp", "-o", str(out)]) == 0
-    src = out.read_text()
+    src = out.read_text(encoding="utf-8")
     assert "register_postdissector" in src and '"mylamp.brightness.value"' in src
 
 
@@ -64,7 +64,7 @@ def test_cli_dissector(tmp_path, capsys):
 def test_tshark_labels_lamp_commands(tmp_path, transport):
     cap, _ = make_capture(tmp_path / "lamp.pcap", transport=transport)
     lua = tmp_path / "lamp.lua"
-    lua.write_text(generate(analyze(cap)))
+    lua.write_text(generate(analyze(cap)), encoding="utf-8")
     assert _info(lua, cap) == ["brightness 0", "brightness 25", "brightness 50", "brightness 75",
                                "brightness 100", "power 0", "power 1", "hue 0", "hue 120", "hue 240"]
     ok = _tshark(lua, cap, "-T", "fields", "-e", "usbrea.checksum_ok").split()
@@ -77,7 +77,7 @@ def test_tshark_decodes_fan_and_dial(tmp_path):
                            ("dial", ["position 2309737967", "level 15"])):
         cap, _ = make_capture(tmp_path / f"{device}.pcap", device=device)
         lua = tmp_path / f"{device}.lua"
-        lua.write_text(generate(analyze(cap)))
+        lua.write_text(generate(analyze(cap)), encoding="utf-8")
         info = _info(lua, cap)
         assert set(expect) <= set(info), info
 
@@ -86,7 +86,7 @@ def test_tshark_decodes_fan_and_dial(tmp_path):
 def test_tshark_flags_bad_checksum(tmp_path):
     cap, _ = make_capture(tmp_path / "lamp.pcap")
     lua = tmp_path / "lamp.lua"
-    lua.write_text(generate(analyze(cap)))
+    lua.write_text(generate(analyze(cap)), encoding="utf-8")
     good = encode("brightness", 50)
     raw = cap.read_bytes()
     assert raw.count(good) == 1

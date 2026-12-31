@@ -109,7 +109,7 @@ def capture(path):
         marks.append({"label": "seen battery unavailable", "start": t + 0.1, "end": t + 0.1})
         t += 1.0
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
+    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])), encoding="utf-8")
     return path
 
 
@@ -171,7 +171,7 @@ def test_g535_battery_unavailable_below_the_curve(proto):
 
 def test_g535_driver(proto, tmp_path):
     path = tmp_path / "g535_driver.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("g535_driver", path)

@@ -29,11 +29,11 @@ def private_runtime(tmp_path, monkeypatch):
 
 
 def write_state(workdir, **state):
-    capture._state_file(str(workdir)).write_text(json.dumps(state))
+    capture._state_file(str(workdir)).write_text(json.dumps(state), encoding="utf-8")
 
 
 def test_pidfile_in_workdir_is_ignored(tmp_path, private_runtime):
-    (tmp_path / ".usb-rea-capture.pid").write_text("-1")
+    (tmp_path / ".usb-rea-capture.pid").write_text("-1", encoding="utf-8")
     assert capture.stop(str(tmp_path)) is False
     assert private_runtime == []
 
@@ -66,7 +66,7 @@ def test_unknown_tool_name_is_not_signalled(tmp_path, private_runtime):
 
 def test_symlinked_state_file_is_not_followed(tmp_path, private_runtime):
     target = tmp_path / "elsewhere.json"
-    target.write_text(json.dumps({"pid": os.getpid(), "tool": "dumpcap"}))
+    target.write_text(json.dumps({"pid": os.getpid(), "tool": "dumpcap"}), encoding="utf-8")
     link = capture._state_file(str(tmp_path))
     try:
         link.symlink_to(target)

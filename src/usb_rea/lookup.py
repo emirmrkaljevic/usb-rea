@@ -786,7 +786,7 @@ def lookup(vid: int, pid: int, online: bool = False, usb_ids: str | Path | None 
            "note": NOTE}
     ids = find_usb_ids(usb_ids)
     if ids:
-        v, p = usb_ids_names(ids.read_text(errors="replace"), vid, pid)
+        v, p = usb_ids_names(ids.read_text(errors="replace", encoding="utf-8"), vid, pid)
         if v or p:
             out["vendor"], out["product"] = v or out["vendor"], out["product"] or p
             out["usb_ids"] = {"vendor": v, "product": p}

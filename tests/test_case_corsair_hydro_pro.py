@@ -119,7 +119,7 @@ def build_capture(path: Path) -> Path:
 
     w.save(path)
     marks_path = path.with_suffix(path.suffix + ".actions.json")
-    marks_path.write_text(json.dumps(marks))
+    marks_path.write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -183,7 +183,7 @@ def test_corsair_hydro_pro(tmp_path):
 
     # Generated driver runs and produces exact wire bytes on unseen values
     drv_path = tmp_path / "driver.py"
-    drv_path.write_text(generate(proto))
+    drv_path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("drv_hydro_pro", drv_path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["drv_hydro_pro"] = mod

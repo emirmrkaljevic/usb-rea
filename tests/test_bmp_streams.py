@@ -37,7 +37,7 @@ def test_driver_send_image_bmp(tmp_path):
     proto = analyze(cap)
     src = generate(proto)
     path = tmp_path / "lcd_driver.py"
-    path.write_text(src)
+    path.write_text(src, encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("lcd_bmp_driver", path)
@@ -91,4 +91,4 @@ def test_jpeg_still_default_and_bmp_flag_checks(tmp_path):
     with pytest.raises(ValueError):
         make_capture(tmp_path / "x.pcap", device="fan", image_stream=True, bmp=True)
     assert main(["demo", "--device", "lcd", "--bmp", "-o", str(tmp_path / "d")]) == 0
-    assert (tmp_path / "d" / "report.md").read_text().count("BMP") >= 1
+    assert (tmp_path / "d" / "report.md").read_text(encoding="utf-8").count("BMP") >= 1

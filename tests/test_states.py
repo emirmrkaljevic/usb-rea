@@ -49,7 +49,7 @@ def test_states_only_for_the_fan(tmp_path):
 
 def _driver(tmp_path, proto):
     path = tmp_path / "fan_states_driver.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("fan_states_driver", path)
     drv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(drv)
@@ -97,4 +97,4 @@ def test_cli_demo_fan_shows_state(tmp_path, capsys):
     assert main(["demo", "--device", "fan", "-o", str(tmp_path / "d")]) == 0
     out = capsys.readouterr().out
     assert "color only sent while mode 3 (3x; other commands ran in mode 1, 2)" in out
-    assert "self._require('mode', 3.0, self.set_mode)" in (tmp_path / "d" / "fan_driver.py").read_text()
+    assert "self._require('mode', 3.0, self.set_mode)" in (tmp_path / "d" / "fan_driver.py").read_text(encoding="utf-8")

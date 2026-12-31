@@ -79,7 +79,7 @@ def capture(path):
         marks.append({"label": f"seen battery {percent(raw)}", "start": t + 0.3, "end": t + 0.3})
         t += 0.55
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
+    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])), encoding="utf-8")
     return path
 
 
@@ -112,7 +112,7 @@ def test_g930_battery_read_back_after_the_poll(proto):
 
 def test_g930_driver(proto, tmp_path):
     path = tmp_path / "g930_driver.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("g930_driver", path)

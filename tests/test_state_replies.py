@@ -18,7 +18,7 @@ def _cmds(proto):
 
 def _driver(tmp_path, proto, name):
     path = tmp_path / f"{name}.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location(name, path)
     drv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(drv)
@@ -79,7 +79,7 @@ def test_no_reported_precondition_on_weak_evidence(tmp_path):
     assert analyze(cap).states == []
     # without 'seen mode ...' markers the mode byte is an unnamed reading: no state to talk about
     cap, m = make_capture(tmp_path / "unnamed.pcap", device="fan", reported=True)
-    m.write_text(json.dumps([x for x in json.loads(m.read_text()) if not x["label"].startswith("seen")]))
+    m.write_text(json.dumps([x for x in json.loads(m.read_text()) if not x["label"].startswith("seen")]), encoding="utf-8")
     proto = analyze(cap)
     assert proto.states == [] and _cmds(proto)["color"].requires is None
 
@@ -183,7 +183,7 @@ def _wrapped(path, enters, backs):
         marks.append({"label": label, "start": t, "end": t + 1.0})
         t += 1.5
     w.save(path)
-    path.with_suffix(".pcap.actions.json").write_text(json.dumps(marks))
+    path.with_suffix(".pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 

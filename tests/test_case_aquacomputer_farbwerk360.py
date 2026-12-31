@@ -77,7 +77,7 @@ def capture(path: Path) -> Path:
             marks += [{"label": f"seen {name} {val}", "start": t + 0.02, "end": t + 0.02}
                       for name, val in seen]
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(marks))
+    Path(str(path) + ".actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -109,7 +109,7 @@ def test_farbwerk360_status_report_sensors(result):
 def test_farbwerk360_driver_decodes_unseen_report(result, tmp_path):
     proto, _ = result
     path = tmp_path / "farbwerk360_driver.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("farbwerk360_driver", path)

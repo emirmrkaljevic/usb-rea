@@ -562,7 +562,7 @@ def make_capture(path, actions: list[str] | None = None, transport: str = "bulk"
     path = Path(path)
     w.save(path)
     mpath = path.with_suffix(path.suffix + ".actions.json")
-    mpath.write_text(json.dumps(marks, indent=1))
+    mpath.write_text(json.dumps(marks, indent=1), encoding="utf-8")
     return path, mpath
 
 
@@ -610,5 +610,5 @@ def capture_from_messages(path, messages, vid: int, pid: int, noise: bool = True
     path = Path(path)
     w.save(path)
     mpath = path.with_suffix(path.suffix + ".actions.json")
-    mpath.write_text(json.dumps(marks, indent=1))
+    mpath.write_text(json.dumps(marks, indent=1), encoding="utf-8")
     return path, mpath

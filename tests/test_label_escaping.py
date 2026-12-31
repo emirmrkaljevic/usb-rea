@@ -14,10 +14,10 @@ TRIPLE = QUOTE * 3
 
 def _labelled(tmp_path, edit):
     cap, markers = make_capture(tmp_path / "lamp.pcap")
-    marks = json.loads(markers.read_text())
+    marks = json.loads(markers.read_text(encoding="utf-8"))
     for m in marks:
         m["label"] = edit(m["label"])
-    markers.write_text(json.dumps(marks))
+    markers.write_text(json.dumps(marks), encoding="utf-8")
     return analyze(cap), cap
 
 

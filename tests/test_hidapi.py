@@ -179,14 +179,14 @@ def test_hidapi_real_demo_capture_cli_and_control_app(tmp_path: Path):
     out_drv = tmp_path / "fan_hid.py"
     rc = cli.main(["scaffold", str(cap), "--backend", "hidapi", "-o", str(out_drv)])
     assert rc == 0
-    src = out_drv.read_text()
+    src = out_drv.read_text(encoding="utf-8")
     assert "import hid" in src
     ast.parse(src)
 
     out_panel = tmp_path / "fan_panel_hid.py"
     rc = cli.main(["panel", str(cap), "--backend", "hidapi", "-o", str(out_panel)])
     assert rc == 0
-    panel_src = out_panel.read_text()
+    panel_src = out_panel.read_text(encoding="utf-8")
     assert "BACKEND = 'hidapi'" in panel_src
     ast.parse(panel_src)
 

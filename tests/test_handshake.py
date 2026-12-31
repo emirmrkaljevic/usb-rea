@@ -15,7 +15,7 @@ T0 = 1_760_000_000.0
 
 def _driver(tmp_path, proto, name):
     path = tmp_path / f"{name}.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location(name, path)
     drv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(drv)
@@ -77,7 +77,7 @@ def test_message_sent_again_later_is_not_handshake(tmp_path):
         marks.append({"label": f"level {v}", "start": t, "end": t + 0.9})
     cap = tmp_path / "x.pcap"
     w.save(cap)
-    (tmp_path / "x.pcap.actions.json").write_text(json.dumps(marks))
+    (tmp_path / "x.pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
     hs = analyze(cap).handshake
     assert [s["request"] for s in hs] == ["10 01 02 03"] and hs[0]["reply"] == "90 00"
     assert hs[0]["request_checksum"] is None and hs[0]["expect"] == "90 00"
@@ -96,7 +96,7 @@ def _token_capture(path):
         w.out(t + 0.3, 0x01, b"\x02" + token + bytes([v]))
         marks.append({"label": f"level {v}", "start": t, "end": t + 0.9})
     w.save(path)
-    path.with_suffix(".pcap.actions.json").write_text(json.dumps(marks))
+    path.with_suffix(".pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -136,7 +136,7 @@ def test_zero_padding_is_not_a_token(tmp_path):
         marks.append({"label": f"level {v}", "start": t, "end": t + 0.9})
     cap = tmp_path / "pad.pcap"
     w.save(cap)
-    (tmp_path / "pad.pcap.actions.json").write_text(json.dumps(marks))
+    (tmp_path / "pad.pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
     p = analyze(cap)
     assert p.handshake[0]["tokens"] == []
     assert p.handshake[0]["expect"].startswith("11 01 00 00 00 00 01 05")
@@ -174,7 +174,7 @@ def test_cli_demo_fan_shows_handshake(tmp_path, capsys):
     assert "handshake (3 messages" in out and "bytes 3-6 = token from step 1" in out
     assert "reply byte 2 = 01 (2x, most common): the steps below" in out
     assert "reply byte 2 = 02 (1x): 5a 00 04 01" in out
-    assert "HANDSHAKE = [{" in (tmp_path / "d" / "fan_driver.py").read_text()
+    assert "HANDSHAKE = [{" in (tmp_path / "d" / "fan_driver.py").read_text(encoding="utf-8")
 
 
 def _retry_capture(path):
@@ -195,7 +195,7 @@ def _retry_capture(path):
         w.out(t + 0.3, 0x01, b"\x02" + token + bytes([v]))
         marks.append({"label": f"level {v}", "start": t, "end": t + 0.9})
     w.save(path)
-    path.with_suffix(".pcap.actions.json").write_text(json.dumps(marks))
+    path.with_suffix(".pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -256,7 +256,7 @@ def test_partial_repeat_is_not_a_reopen(tmp_path):
         marks.append({"label": f"level {v}", "start": t, "end": t + 0.9})
     cap = tmp_path / "x.pcap"
     w.save(cap)
-    (tmp_path / "x.pcap.actions.json").write_text(json.dumps(marks))
+    (tmp_path / "x.pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
     hs = analyze(cap).handshake
     assert [s["request"] for s in hs] == ["11 00 00 00"] and hs[0]["reopens"] == []
 
@@ -325,7 +325,7 @@ def _branch_capture(path, second: bytes):
         w.out(t + 0.3, 0x01, bytes([0x30, v, 0x00, 0x00]))
         marks.append({"label": f"level {v}", "start": t, "end": t + 0.9})
     w.save(path)
-    path.with_suffix(".pcap.actions.json").write_text(json.dumps(marks))
+    path.with_suffix(".pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 

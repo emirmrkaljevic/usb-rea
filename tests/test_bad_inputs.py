@@ -40,7 +40,7 @@ def test_damaged_gzip_is_a_clean_error(tmp_path, capsys):
 ])
 def test_bad_markers_say_what_is_wrong(tmp_path, content, words):
     m = tmp_path / "m.json"
-    m.write_text(json.dumps(content))
+    m.write_text(json.dumps(content), encoding="utf-8")
     with pytest.raises(ValueError, match=words):
         load_markers(m)
 
@@ -48,7 +48,7 @@ def test_bad_markers_say_what_is_wrong(tmp_path, content, words):
 def test_deeply_nested_markers_do_not_crash_the_cli(fan, tmp_path, capsys):
     cap, _ = fan
     m = tmp_path / "deep.json"
-    m.write_text("[" * 100000 + "]" * 100000)
+    m.write_text("[" * 100000 + "]" * 100000, encoding="utf-8")
     assert main(["infer", str(cap), "-m", str(m)]) == 2
     err = capsys.readouterr().err
     assert err.startswith("usb-rea: ") and "Traceback" not in err

@@ -110,13 +110,13 @@ def capture(path, seen=True):
             marks.append({"label": f"seen temp {temp / 10:.1f}, pump rpm {rpm}, pump duty {duty}",
                           "start": ts + 0.1, "end": ts + 0.1})
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
+    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])), encoding="utf-8")
     return path
 
 
 def _driver(proto, tmp_path):
     path = tmp_path / "kraken_x3_driver.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("kraken_x3_driver", path)

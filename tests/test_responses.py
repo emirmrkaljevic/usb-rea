@@ -99,7 +99,7 @@ def _getreport_capture(path, labelled_noise=True):
         w.control_in(tp, bytes([0xA1, 0x01, 0x03, 0x01, 0, 0, 3, 0]), bytes([0x03, temp, 0x00]))
         tp += 0.4
     w.save(path)
-    path.with_suffix(".pcap.actions.json").write_text(json.dumps(marks))
+    path.with_suffix(".pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -138,7 +138,7 @@ def _read_back_capture(path):
             w.control_in(tp + dt, bytes([0xA1, 0x01, 0x03, 0x03, 0, 0, 3, 0]), bytes([0x03, temp, 0x00]))
         tp += 0.4
     w.save(path)
-    path.with_suffix(".pcap.actions.json").write_text(json.dumps(marks))
+    path.with_suffix(".pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -156,7 +156,7 @@ def test_control_read_after_a_poll_is_its_reply(tmp_path):
     assert "Reply to `poll 1` (background poll)" in md and "setup `a1 01 03 03 00 00 03 00`" in md
     assert json.loads(json.dumps(p.to_dict()))["responses"][0]["reply_setup"] == "a101030300000300"
     path = tmp_path / "rb_driver.py"
-    path.write_text(generate(p))
+    path.write_text(generate(p), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict("sys.modules", {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("rb_driver", path)
@@ -187,7 +187,7 @@ def test_json_output(tmp_path):
 
 def _driver(tmp_path, proto):
     path = tmp_path / "drv.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("drv_resp", path)
     drv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(drv)
@@ -251,7 +251,7 @@ def test_poll_reply_after_writes_that_get_none(tmp_path):
         t += 1.0
     cap = tmp_path / "poll.pcap"
     w.save(cap)
-    (tmp_path / "poll.pcap.actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
+    (tmp_path / "poll.pcap.actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])), encoding="utf-8")
     p = analyze(cap)
     r = _by(p)["poll 1"]
     assert r.answered == r.queries == 6
@@ -271,7 +271,7 @@ def _poll_capture(path, replies, marks=()):
     w.save(path)
     t0 = t + 1.1
     Path(str(path) + ".actions.json").write_text(json.dumps(
-        [{"label": label, "start": t0 + i, "end": t0 + i} for i, label in marks]))
+        [{"label": label, "start": t0 + i, "end": t0 + i} for i, label in marks]), encoding="utf-8")
     return path
 
 
@@ -489,7 +489,7 @@ def test_shared_channel_counter_across_interleaved_commands_and_polls(tmp_path):
 
     cap = tmp_path / "shared_counter.pcap"
     w.save(cap)
-    Path(str(cap) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
+    Path(str(cap) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])), encoding="utf-8")
     p = analyze(cap)
     gain = {c.name: c for c in p.commands}["gain"]
     gf = {f.offset: f for f in gain.fields}
@@ -537,7 +537,7 @@ def test_shorter_absent_reply_and_skip_unrelated_in(tmp_path):
             marks.append({"label": f"seen battery {pct}", "start": t + 0.02, "end": t + 0.02})
     cap = tmp_path / "short_absent.pcap"
     w.save(cap)
-    Path(str(cap) + ".actions.json").write_text(json.dumps(marks))
+    Path(str(cap) + ".actions.json").write_text(json.dumps(marks), encoding="utf-8")
 
     p = analyze(cap)
     poll = next(r for r in p.responses if r.source == "background")
@@ -604,7 +604,7 @@ def test_hid_replies_over_64_bytes_and_bulk_cap(tmp_path):
 
     cap = tmp_path / "long_hid_replies.pcap"
     w.save(cap)
-    Path(str(cap) + ".actions.json").write_text(json.dumps(marks))
+    Path(str(cap) + ".actions.json").write_text(json.dumps(marks), encoding="utf-8")
 
     p = analyze(cap)
     ctrl = [r for r in p.responses if r.source == "control read"]
@@ -651,7 +651,7 @@ def test_u16_reading_with_constant_high_byte(tmp_path):
 
     cap = tmp_path / "const_hi.pcap"
     w.save(cap)
-    (tmp_path / "const_hi.pcap.actions.json").write_text(json.dumps(marks))
+    (tmp_path / "const_hi.pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
 
     proto = analyze(cap)
     rep = next(r for r in proto.responses if r.source == "report")
@@ -663,7 +663,7 @@ def test_u16_reading_with_constant_high_byte(tmp_path):
 
     # Verify generated driver decodes an unseen report where BOTH high bytes roll over (0x05 and 0x08)
     mod_path = tmp_path / "const_hi_drv.py"
-    mod_path.write_text(generate(proto))
+    mod_path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("const_hi_drv", mod_path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["const_hi_drv"] = mod
@@ -738,7 +738,7 @@ def test_linear11_reading_and_scaffold(tmp_path):
 
     cap = tmp_path / "lin11.pcap"
     w.save(cap)
-    (tmp_path / "lin11.pcap.actions.json").write_text(json.dumps(marks))
+    (tmp_path / "lin11.pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
 
     proto = analyze(cap)
     rep = next(r for r in proto.responses if r.source == "report")
@@ -750,7 +750,7 @@ def test_linear11_reading_and_scaffold(tmp_path):
     assert "PMBus LINEAR11" in render(proto)
 
     mod_path = tmp_path / "lin11_drv.py"
-    mod_path.write_text(generate(proto))
+    mod_path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("lin11_drv", mod_path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["lin11_drv"] = mod
@@ -814,7 +814,7 @@ def test_u32_reading_with_constant_upper_bytes(tmp_path):
 
     cap = tmp_path / "const_hi32.pcap"
     w.save(cap)
-    (tmp_path / "const_hi32.pcap.actions.json").write_text(json.dumps(marks))
+    (tmp_path / "const_hi32.pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
 
     proto = analyze(cap)
     rep = next(r for r in proto.responses if r.source == "report")
@@ -826,7 +826,7 @@ def test_u32_reading_with_constant_upper_bytes(tmp_path):
     assert by_name["rpm"].offset == 10 and by_name["rpm"].width == 2 and by_name["rpm"].endian == "le"
 
     mod_path = tmp_path / "const_hi32_drv.py"
-    mod_path.write_text(generate(proto))
+    mod_path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("const_hi32_drv", mod_path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["const_hi32_drv"] = mod
@@ -872,7 +872,7 @@ def test_exact_reading_beats_earlier_correlated_linear_fit(tmp_path):
 
     cap = tmp_path / "rails.pcap"
     w.save(cap)
-    (tmp_path / "rails.pcap.actions.json").write_text(json.dumps(marks))
+    (tmp_path / "rails.pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
 
     proto = analyze(cap)
     by_name = {f.name: f for r in proto.responses if r.source == "background" for f in r.fields if f.name}
@@ -911,7 +911,7 @@ def test_non_adjacent_split_decimal_reading(tmp_path):
 
     cap = tmp_path / "split.pcap"
     w.save(cap)
-    (tmp_path / "split.pcap.actions.json").write_text(json.dumps(marks))
+    (tmp_path / "split.pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
 
     proto = analyze(cap)
     by_name = {f.name: f for r in proto.responses for f in r.fields if f.name}
@@ -926,7 +926,7 @@ def test_non_adjacent_split_decimal_reading(tmp_path):
     assert "bytes 10, 14" in md
 
     drv_path = tmp_path / "driver.py"
-    drv_path.write_text(generate(proto))
+    drv_path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("drv_split", drv_path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["drv_split"] = mod
@@ -961,7 +961,7 @@ def test_word_mode_beats_correlated_linear_fit(tmp_path):
 
     cap = tmp_path / "mode_vs_rpm.pcap"
     w.save(cap)
-    (tmp_path / "mode_vs_rpm.pcap.actions.json").write_text(json.dumps(marks))
+    (tmp_path / "mode_vs_rpm.pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
 
     proto = analyze(cap)
     by_name = {f.name: (r, f) for r in proto.responses for f in r.fields if f.name}
@@ -1002,7 +1002,7 @@ def test_pow2_fixed_point_ulinear16_readings(tmp_path):
 
     cap = tmp_path / "ulinear16.pcap"
     w.save(cap)
-    (tmp_path / "ulinear16.pcap.actions.json").write_text(json.dumps(marks))
+    (tmp_path / "ulinear16.pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
 
     proto = analyze(cap)
     by_name = {f.name: f for r in proto.responses for f in r.fields if f.name}
@@ -1012,7 +1012,7 @@ def test_pow2_fixed_point_ulinear16_readings(tmp_path):
         assert (f.offset, f.width, f.endian, f.scale, f.bias) == (3, 2, "le", 4096.0, 0.0)
 
     drv_path = tmp_path / "driver.py"
-    drv_path.write_text(generate(proto))
+    drv_path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("drv_ulin16", drv_path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["drv_ulin16"] = mod

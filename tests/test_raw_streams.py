@@ -16,7 +16,7 @@ from usb_rea.synth import UsbmonWriter, device_descriptor, gradient, make_captur
 
 def _driver(proto, tmp_path, name="drv"):
     path = tmp_path / f"{name}.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location(name, path)
@@ -124,7 +124,7 @@ def _turing_capture(path):
             w.out(t + 0.1, 0x01, turing_cmd(BRIGHTNESS, levels[i]))
             t += 0.5
     w.save(path)
-    (path.parent / (path.name + ".actions.json")).write_text(json.dumps(marks))
+    (path.parent / (path.name + ".actions.json")).write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 

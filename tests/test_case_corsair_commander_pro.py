@@ -141,7 +141,7 @@ def build_capture(path: Path) -> Path:
     t += 0.5
 
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(marks))
+    Path(str(path) + ".actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -208,7 +208,7 @@ def test_corsair_commander_pro_case_study(tmp_path):
 
     # Scaffolded driver runs against a mock USB device on unseen values
     drv_path = tmp_path / "commander_pro_drv.py"
-    drv_path.write_text(generate(proto))
+    drv_path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("commander_pro_drv", drv_path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["commander_pro_drv"] = mod

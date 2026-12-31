@@ -52,7 +52,7 @@ def test_transaction_report_and_driver(tmp_path):
     md = render(p, str(cap))
     assert "## `color [packet 3]`" in md and "multi-packet transaction: 3 packets" in md
     path = tmp_path / "lcd_drv.py"
-    path.write_text(generate(p))
+    path.write_text(generate(p), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("lcd_drv", path)
     drv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(drv)
@@ -87,7 +87,7 @@ def test_zero_sends_only_the_first_packet(tmp_path):
         assert c.encode_all(v) == volume(v)
     assert "for 0 the app sent only packet 1 of 2" in render(p, str(cap))
     path = tmp_path / "vol_drv.py"
-    path.write_text(generate(p))
+    path.write_text(generate(p), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("vol_drv", path)
     drv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(drv)
@@ -111,7 +111,7 @@ def test_pause_between_packets_is_kept(tmp_path):
     assert [x.wait for x in c["color"].steps] == [0.1, 0.1] and c["color"].wait is None
     assert "the app always paused at least 100 ms before a later packet" in render(p, str(cap))
     path = tmp_path / "slow_drv.py"
-    path.write_text(generate(p))
+    path.write_text(generate(p), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("slow_drv", path)
     drv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(drv)
@@ -147,7 +147,7 @@ def test_single_sample_fixed_multi_packet_transaction(tmp_path):
     assert len(c.steps) == 3
     assert c.encode_all() == pkts
     path = tmp_path / "fixed_tx_drv.py"
-    path.write_text(generate(p))
+    path.write_text(generate(p), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("fixed_tx_drv", path)
     drv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(drv)

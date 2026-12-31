@@ -107,7 +107,7 @@ def test_poll_cycle_of_several_queries(tmp_path):
             w.in_(t + 0.02 * i + 0.01, 0x84, bytes([0x21, 0xBB, q, v]) + bytes(4))
     cap = tmp_path / "cycle.pcap"
     w.save(cap)
-    (tmp_path / "cycle.pcap.actions.json").write_text(json.dumps(marks))
+    (tmp_path / "cycle.pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
     bg = find_background(read_transfers(cap))
     assert sorted(b["data"][2] for b in bg) == [0x03, 0x0B, 0x0C]
     p = analyze(cap)
@@ -203,7 +203,7 @@ def test_repeated_channel_burst_is_not_a_counter_poll(tmp_path):
         t += 1.3
     cap = tmp_path / "burst.pcap"
     w.save(cap)
-    (tmp_path / "burst.pcap.actions.json").write_text(json.dumps(marks))
+    (tmp_path / "burst.pcap.actions.json").write_text(json.dumps(marks), encoding="utf-8")
     p = analyze(cap)
     assert p.background == []
     reset = {c.name: c for c in p.commands}["reset"]

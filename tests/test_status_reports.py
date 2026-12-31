@@ -37,7 +37,7 @@ def _capture(path, period=0.25, polled=False, seen=True):
         for ts, temp, rpm in reports[2::6]:
             marks.append({"label": f"seen temp {temp / 10:.1f}, rpm {rpm}", "start": ts + 0.05, "end": ts + 0.05})
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
+    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])), encoding="utf-8")
     return path
 
 

@@ -110,7 +110,7 @@ def capture(path):
         w.in_(t + 0.11, 0x82, ACK)
         t += 1.0
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(marks))
+    Path(str(path) + ".actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 

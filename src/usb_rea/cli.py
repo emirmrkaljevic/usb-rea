@@ -27,7 +27,17 @@ def _maybe_print_update_notice(argv) -> None:
         return
 
 
+def _safe_streams() -> None:
+    # Windows pipes default to cp1252, which can't print arrows and other symbols in reports.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
+
 def main(argv=None) -> int:
+    _safe_streams()
     try:
         rc = _main(argv)
     except (ValueError, OSError, RecursionError) as e:
@@ -246,7 +256,7 @@ def _main(argv=None) -> int:
         d = blind(a.capture, a.device)
         text = json.dumps(d, indent=1, default=str) if a.cmd == "infer" else render_blind(d, a.capture)
         if a.out:
-            Path(a.out).write_text(text)
+            Path(a.out).write_text(text, encoding="utf-8")
             print(f"wrote {a.out}")
         else:
             print(text)
@@ -273,7 +283,7 @@ def _main(argv=None) -> int:
         from .scaffold import generate
         text = generate(proto, backend=a.backend)
     if a.out:
-        Path(a.out).write_text(text)
+        Path(a.out).write_text(text, encoding="utf-8")
         print(f"wrote {a.out}")
     else:
         print(text)
@@ -397,10 +407,10 @@ def _demo(outdir: Path, device: str = "lamp", raw: str | None = None, testcard: 
                           states=device == "fan", image_stream=device == "lcd", raw=raw,
                           testcard=testcard, endpoints=endpoints, inline=inline, bmp=bmp, webp=webp)
     proto = analyze(cap)
-    (outdir / "report.md").write_text(render(proto, str(cap), sha256(cap)))
-    (outdir / f"{device}_driver.py").write_text(generate(proto))
+    (outdir / "report.md").write_text(render(proto, str(cap), sha256(cap)), encoding="utf-8")
+    (outdir / f"{device}_driver.py").write_text(generate(proto), encoding="utf-8")
     from .dissector import generate as dissector
-    (outdir / f"{device}.lua").write_text(dissector(proto))
+    (outdir / f"{device}.lua").write_text(dissector(proto), encoding="utf-8")
     (outdir / "__init__.py").touch()
     print(f"captured {sum(len(c.samples) for c in proto.commands)} labelled actions, "
           f"device {proto.vid:04x}:{proto.pid:04x}\n")

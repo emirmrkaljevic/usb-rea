@@ -39,7 +39,7 @@ def test_fan_encode_unseen_values(tmp_path):
 def test_fan_driver(tmp_path):
     p, _ = proto(tmp_path)
     path = tmp_path / "fan_drv.py"
-    path.write_text(generate(p))
+    path.write_text(generate(p), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("fan_drv", path)
     drv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(drv)
@@ -88,7 +88,7 @@ def test_dial_driver_roundtrip(tmp_path):
     from usb_rea.synth import encode_dial
     p, _ = dial_proto(tmp_path)
     path = tmp_path / "dial_drv.py"
-    path.write_text(generate(p))
+    path.write_text(generate(p), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("dial_drv", path)
     drv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(drv)
@@ -190,7 +190,7 @@ def test_channel_bit_and_byte_per_channel(tmp_path):
     for ch, d in ((1, 100), (2, 0), (3, 47)):
         assert c.encode(ch, d) == _fan_hub(ch, d)
     path = tmp_path / "hub_driver.py"
-    path.write_text(generate(p))
+    path.write_text(generate(p), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict("sys.modules", {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("hub_driver", path)
@@ -317,7 +317,7 @@ def test_crc16_usb_recognition_and_scaffold(tmp_path):
     assert c.encode(33) == pkt(33)
 
     mod_path = tmp_path / "crc16_usb_drv.py"
-    mod_path.write_text(generate(proto))
+    mod_path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("crc16_usb_drv", mod_path)
     drv = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(drv)

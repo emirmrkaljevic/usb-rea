@@ -82,7 +82,7 @@ def test_usb_ids_names(tmp_path):
     assert lookup.usb_ids_names(USB_IDS, 0x1E72, 0x170E) == ("Other Vendor", "Not this one")
     assert lookup.usb_ids_names(USB_IDS, 0x0003, 0x0000) == (None, None)
     f = tmp_path / "usb.ids"
-    f.write_text(USB_IDS)
+    f.write_text(USB_IDS, encoding="utf-8")
     u = lookup.lookup(0x1E71, 0x2007, usb_ids=f)
     assert u["names_from"] == "usb-rea" and u["usb_ids"]["product"] == "Kraken X Series"
     assert u["product"] == "NZXT Kraken X (X53, X63 or X73)"  # the curated name wins
@@ -170,7 +170,7 @@ def test_expanded_known_devices():
 def test_docs_list_every_known_id():
     from pathlib import Path
     docs = Path(__file__).resolve().parents[1] / "docs" / "known-devices.md"
-    text = docs.read_text()
+    text = docs.read_text(encoding="utf-8")
     missing = [f"{vid:04x}:{pid:04x}" for vid, pid in lookup.KNOWN if f"{vid:04x}:{pid:04x}" not in text]
     assert missing == []
 
@@ -196,7 +196,7 @@ def test_more_known_devices_and_no_duplicate_ids():
     msi = lookup.lookup(0x0DB0, 0xCA00)
     assert msi["projects"][0]["url"].endswith("msi.py") and "unsafe" in msi["limits"]
     # every _dev() call adds a new key; a repeated VID:PID would silently overwrite an entry
-    src = (Path(__file__).resolve().parents[1] / "src" / "usb_rea" / "lookup.py").read_text()
+    src = (Path(__file__).resolve().parents[1] / "src" / "usb_rea" / "lookup.py").read_text(encoding="utf-8")
     calls = re.findall(r"^_dev\((0x[0-9A-Fa-f]{4}), (0x[0-9A-Fa-f]{4}),", src, re.M)
     assert len(calls) == len(set(calls)) == len(lookup.KNOWN)
 

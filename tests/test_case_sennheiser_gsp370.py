@@ -99,7 +99,7 @@ def capture(path: Path) -> Path:
         w.in_(t + 0.22, IN, gsp_reply(0xA2, 0x00), xtype=3)
 
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(marks))
+    Path(str(path) + ".actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -155,7 +155,7 @@ def test_gsp370_battery_poll_shorter_offline_and_unsolicited_events(result):
 def test_gsp370_generated_driver(result, tmp_path):
     proto, _ = result
     drv_path = tmp_path / "gsp370_driver.py"
-    drv_path.write_text(generate(proto))
+    drv_path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("gsp370_driver", drv_path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["gsp370_driver"] = mod

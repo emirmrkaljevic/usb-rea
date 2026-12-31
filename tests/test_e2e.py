@@ -14,7 +14,7 @@ def test_generated_driver_sends_correct_bytes(tmp_path):
     cap, _ = make_capture(tmp_path / "lamp.pcap")
     src = generate(analyze(cap))
     path = tmp_path / "drv.py"
-    path.write_text(src)
+    path.write_text(src, encoding="utf-8")
     compile(src, str(path), "exec")
     spec = importlib.util.spec_from_file_location("drv", path)
     drv = importlib.util.module_from_spec(spec)
@@ -52,7 +52,7 @@ def test_cli_demo_dial(tmp_path, capsys):
 def test_cli_report_and_transfers(tmp_path, capsys):
     cap, _ = make_capture(tmp_path / "lamp.pcap")
     assert main(["report", str(cap), "-o", str(tmp_path / "r.md")]) == 0
-    assert "sum8" in (tmp_path / "r.md").read_text()
+    assert "sum8" in (tmp_path / "r.md").read_text(encoding="utf-8")
     assert main(["transfers", str(cap)]) == 0
     assert "aa 01" in capsys.readouterr().out
 
@@ -92,5 +92,5 @@ def test_mark(tmp_path):
     assert main(["mark", "brightness 10%", "-m", str(m)]) == 0
     assert main(["mark", "brightness 20%", "-m", str(m)]) == 0
     import json
-    d = json.loads(m.read_text())
+    d = json.loads(m.read_text(encoding="utf-8"))
     assert d[0]["end"] == d[1]["start"] and d[1]["end"] is None

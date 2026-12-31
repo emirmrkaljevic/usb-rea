@@ -75,17 +75,17 @@ def test_cli_stdout(source, capsys):
 def test_cli_output_file(tmp_path, capsys):
     out = tmp_path / "device.rules"
     assert main(["udev", "1038:1824", "-o", str(out), "--name", "My mouse"]) == 0
-    assert out.read_text() == generate_udev_rules(0x1038, 0x1824, device_name="My mouse")
+    assert out.read_text(encoding="utf-8") == generate_udev_rules(0x1038, 0x1824, device_name="My mouse")
     assert "wrote" in capsys.readouterr().out
     assert main(["udev", "1038:1824", "--output", str(out), "--name", "Updated"]) == 0
-    assert "# udev rules for Updated" in out.read_text()
+    assert "# udev rules for Updated" in out.read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("dangling", [False, True])
 def test_cli_refuses_symlink_output(tmp_path, capsys, dangling):
     target = tmp_path / "target"
     if not dangling:
-        target.write_text("keep")
+        target.write_text("keep", encoding="utf-8")
     link = tmp_path / "link.rules"
     try:
         link.symlink_to(target)
@@ -97,17 +97,17 @@ def test_cli_refuses_symlink_output(tmp_path, capsys, dangling):
     if dangling:
         assert not target.exists()
     else:
-        assert target.read_text() == "keep"
+        assert target.read_text(encoding="utf-8") == "keep"
 
 
 def test_cli_output_does_not_modify_hardlink(tmp_path):
     original = tmp_path / "original"
-    original.write_text("keep")
+    original.write_text("keep", encoding="utf-8")
     link = tmp_path / "hard.rules"
     os.link(original, link)
     assert main(["udev", "1038:1824", "-o", str(link)]) == 0
-    assert original.read_text() == "keep"
-    assert active(link.read_text()) == [USB_RULE, HID_RULE]
+    assert original.read_text(encoding="utf-8") == "keep"
+    assert active(link.read_text(encoding="utf-8")) == [USB_RULE, HID_RULE]
 
 
 def _pcapng(raw):

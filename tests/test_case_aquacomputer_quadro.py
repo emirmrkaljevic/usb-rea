@@ -126,7 +126,7 @@ def capture(path: Path) -> Path:
             w.control_out(t + 0.30, set_setup, make_ctrl(duties))
 
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(marks))
+    Path(str(path) + ".actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -190,7 +190,7 @@ def test_quadro_status_report_sensors(result):
 def test_quadro_generated_driver(result, tmp_path):
     proto, _ = result
     mod_path = tmp_path / "quadro_driver.py"
-    mod_path.write_text(generate(proto))
+    mod_path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("quadro_driver", mod_path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["quadro_driver"] = mod

@@ -97,7 +97,7 @@ def capture(path):
         t += 1.0
         k += 1
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
+    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])), encoding="utf-8")
     return path
 
 
@@ -145,7 +145,7 @@ def test_arctis1_battery_and_offline(proto):
 
 def test_arctis1_driver(proto, tmp_path):
     path = tmp_path / "arctis1_driver.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("arctis1_driver", path)

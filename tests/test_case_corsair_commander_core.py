@@ -145,7 +145,7 @@ def build_capture(path: Path) -> Path:
     act("sleep", [(_cmd([0x01, 0x03, 0x00, 0x01]), _reply(0x01))])
 
     w.save(path)
-    Path(f"{path}.actions.json").write_text(json.dumps(marks, indent=1))
+    Path(f"{path}.actions.json").write_text(json.dumps(marks, indent=1), encoding="utf-8")
     return path
 
 

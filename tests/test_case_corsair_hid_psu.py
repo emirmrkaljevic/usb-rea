@@ -117,7 +117,7 @@ def build_capture(path: Path) -> Path:
         t += 0.5
 
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(marks))
+    Path(str(path) + ".actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -165,7 +165,7 @@ def test_corsair_hid_psu_case_study(tmp_path):
 
     # Generated driver decodes unseen values across different LINEAR11 exponent bands + unseen uptime + fan duty
     drv_path = tmp_path / "hx1200i_driver.py"
-    drv_path.write_text(generate(proto))
+    drv_path.write_text(generate(proto), encoding="utf-8")
     spec = importlib.util.spec_from_file_location("hx1200i_driver", drv_path)
     mod = importlib.util.module_from_spec(spec)
     sys.modules["hx1200i_driver"] = mod

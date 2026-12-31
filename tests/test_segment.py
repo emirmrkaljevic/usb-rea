@@ -18,7 +18,7 @@ def test_cli_labels_file(tmp_path, capsys):
     marks.unlink()
     lf = tmp_path / "labels.txt"
     lf.write_text("# clicked in this order\nbrightness 0%\nbrightness 25%\nbrightness 50%\nbrightness 75%\n"
-                  "brightness 100%\npower off\npower on\nhue 0\nhue 120\nhue 240\n")
+                  "brightness 100%\npower off\npower on\nhue 0\nhue 120\nhue 240\n", encoding="utf-8")
     assert main(["report", str(cap), "--labels", str(lf)]) == 0
     assert "sum8" in capsys.readouterr().out
 

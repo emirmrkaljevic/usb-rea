@@ -136,7 +136,7 @@ def capture(path, pid=0x1988):
 
     w.save(path)
     mp = path.with_name(path.name + ".actions.json")
-    mp.write_text(json.dumps(marks))
+    mp.write_text(json.dumps(marks), encoding="utf-8")
     return path, mp
 
 

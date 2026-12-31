@@ -156,7 +156,7 @@ def build_capture(path: Path) -> Path:
     t += 0.8
 
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(marks))
+    Path(str(path) + ".actions.json").write_text(json.dumps(marks), encoding="utf-8")
     return path
 
 
@@ -206,7 +206,7 @@ def test_asetek_690lc_generated_driver(tmp_path):
     cap = build_capture(tmp_path / "asetek.pcap")
     proto = analyze(cap)
     drv_path = tmp_path / "driver.py"
-    drv_path.write_text(generate(proto))
+    drv_path.write_text(generate(proto), encoding="utf-8")
 
     spec = importlib.util.spec_from_file_location("asetek_drv", drv_path)
     mod = importlib.util.module_from_spec(spec)

@@ -120,7 +120,7 @@ def capture(path, offline=lambda k: OFFLINE):
         marks.append({"label": "seen battery unavailable", "start": t + 0.1, "end": t + 0.1})
         t += 1.0
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])))
+    Path(str(path) + ".actions.json").write_text(json.dumps(sorted(marks, key=lambda m: m["start"])), encoding="utf-8")
     return path
 
 
@@ -217,7 +217,7 @@ def test_g933_headset_off_whatever_follows_byte_2(tmp_path):
     assert f[4].name == "battery" and f[4].blank == (3150, None, "unavailable")
     assert f[6].name == "charging" and all(o["matched"] for o in p.observations)
     path = tmp_path / "g933_tails_driver.py"
-    path.write_text(generate(p))
+    path.write_text(generate(p), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("g933_tails_driver", path)
@@ -236,7 +236,7 @@ def test_g933_headset_off_whatever_follows_byte_2(tmp_path):
 
 def test_g933_driver(proto, tmp_path):
     path = tmp_path / "g933_driver.py"
-    path.write_text(generate(proto))
+    path.write_text(generate(proto), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("g933_driver", path)

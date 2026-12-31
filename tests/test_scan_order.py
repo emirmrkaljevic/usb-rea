@@ -43,7 +43,7 @@ def _capture(path, frames, chunk=1024, head=b""):
             w.out(t + 0.0005 * i, 0x02, p)
         t += 0.0005 * len(pkts) + 0.3
     w.save(path)
-    Path(str(path) + ".actions.json").write_text(json.dumps([]))
+    Path(str(path) + ".actions.json").write_text(json.dumps([]), encoding="utf-8")
     return path
 
 
@@ -59,7 +59,7 @@ def test_scan_order_from_test_card(tmp_path, scan):
     # the generated driver turns an upright Pillow picture into the same bytes
     from PIL import Image
     path = tmp_path / "drv.py"
-    path.write_text(generate(p))
+    path.write_text(generate(p), encoding="utf-8")
     usb = mock.MagicMock()
     with mock.patch.dict(sys.modules, {"usb": usb, "usb.core": usb.core}):
         spec = importlib.util.spec_from_file_location("drv", path)
@@ -98,7 +98,7 @@ def test_one_short_padded_packet_is_not_a_frame(tmp_path):
     for i in range(10):
         w.out(1_760_000_000.0 + i, 0x01, bytes([0x12, 0x01, 0x00, 0x80, i * 10]).ljust(64, b"\x00"), xtype=1)
     w.save(tmp_path / "c.pcap")
-    Path(str(tmp_path / "c.pcap") + ".actions.json").write_text("[]")
+    Path(str(tmp_path / "c.pcap") + ".actions.json").write_text("[]", encoding="utf-8")
     assert analyze(tmp_path / "c.pcap").streams == []
 
 
