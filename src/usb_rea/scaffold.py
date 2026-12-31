@@ -804,11 +804,36 @@ def uses_hid(proto: Protocol) -> bool:
 def generate(proto: Protocol, backend: str = "pyusb") -> str:
     if backend not in BACKENDS:
         raise ValueError(f"unsupported backend {backend!r}; expected one of {', '.join(BACKENDS)}")
-    vid = f"0x{proto.vid:04x}" if proto.vid is not None else "None  # TODO: set from lsusb"
-    pid = f"0x{proto.pid:04x}" if proto.pid is not None else "None  # TODO: set from lsusb"
-    ids = f"{proto.vid:04x}:{proto.pid:04x}" if proto.vid is not None else "(unknown id)"
+    known = proto.vid is not None and proto.pid is not None and (proto.vid, proto.pid) != (0, 0)
+    vid = f"0x{proto.vid:04x}" if known else "None  # TODO: set from lsusb"
+    pid = f"0x{proto.pid:04x}" if known else "None  # TODO: set from lsusb"
+    ids = f"{proto.vid:04x}:{proto.pid:04x}" if known else "(unknown id)"
     header_tpl = HEADER_HIDAPI if backend == "hidapi" else HEADER
     out = [header_tpl.format(vid=vid, pid=pid, ids=ids, checksums=inspect.getsource(checksums).split('"""', 2)[2])]
+    if getattr(proto, "firmware", None):
+        fw = proto.firmware
+        total = sum(u["bytes"] for u in fw)
+        every = " It was uploaded again before every action in the capture." if fw[0].get("every_action") else ""
+        hook = [
+            "# TODO: this device has no firmware of its own. The vendor app or driver uploads the firmware",
+            f"# before it works ({total} bytes of large writes were seen in the capture).{every}",
+            "# The firmware bytes are not included here. Put the firmware file you are allowed to use at",
+            "# FIRMWARE_FILE and call upload_firmware(dev) after opening the device and before any command.",
+            "FIRMWARE_FILE = None  # TODO: path to the firmware file",
+            f"FIRMWARE_ENDPOINT = 0x{fw[0]['endpoint']:02x}",
+            "",
+            "",
+            "def upload_firmware(dev, path=FIRMWARE_FILE, chunk=4096):",
+            '    """Send the firmware file to the device. Call it once after the device is opened."""',
+            "    if not path:",
+            "        raise RuntimeError('Set FIRMWARE_FILE to the firmware file before uploading')",
+            "    with open(path, 'rb') as fh:",
+            "        data = fh.read()",
+            "    for i in range(0, len(data), chunk):",
+            "        dev.write(FIRMWARE_ENDPOINT, data[i:i + chunk])",
+            "",
+        ]
+        out.append("\n".join(hook) + "\n")
     specs = []
     def spec_of(c):
         setup = None

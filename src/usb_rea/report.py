@@ -60,6 +60,20 @@ def render(proto: Protocol, capture: str = "", sha256: str = "") -> str:
         L += _handshake(proto)
     if proto.streams:
         L += _streams(proto)
+    fw = getattr(proto, "firmware", None) or []
+    if fw:
+        L += ["## Firmware or data upload", ""]
+        total = sum(u["bytes"] for u in fw)
+        chan = "bulk OUT" if fw[0]["xfer_type"] == 3 else "vendor control OUT"
+        L.append(f"- Firmware or data upload ({total} bytes): {len(fw)} burst(s) of large {chan} writes on EP 0x{fw[0]['endpoint']:02x}. "
+                 "These writes are not commands, so they are left out of the command analysis.")
+        if fw[0].get("every_action"):
+            L.append("- The upload repeats before every action.")
+        elif len(fw) == 1:
+            L.append("- The upload happens once in this capture.")
+        else:
+            L.append("- The upload does not repeat before every action.")
+        L += ["- The device needs this upload before it works. The generated driver has a placeholder to load the firmware file.", ""]
     bulk = getattr(proto, "bulk_data", None) or []
     if bulk:
         L += ["## Data transfers", ""]

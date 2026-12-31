@@ -992,9 +992,10 @@ def find_bulk_in_data(transfers, min_packet: int = 512, min_total: int = 4096) -
     groups: dict[tuple, list] = {}
     for t in transfers:
         if t.is_in and t.xfer_type == 3 and len(t.data) >= min_packet:
-            groups.setdefault((t.bus, t.device, t.endpoint), []).append(t)
+            groups.setdefault((t.bus, t.endpoint), []).append(t)
     out = []
-    for (bus, dev, ep), pkts in groups.items():
+    for (bus, ep), pkts in groups.items():
+        dev = pkts[0].device
         total = sum(len(t.data) for t in pkts)
         if total < min_total:
             continue
@@ -1012,3 +1013,44 @@ def find_bulk_in_data(transfers, min_packet: int = 512, min_total: int = 4096) -
 def drop_ids(transfers, groups):
     ids = set().union(*(g["ids"] for g in groups)) if groups else set()
     return [t for t in transfers if id(t) not in ids]
+
+
+def find_firmware_uploads(transfers, marks=None, min_packet: int = 512, min_total: int = 4096,
+                         gap: float = 1.0) -> list[dict]:
+    """Bursts of large host-to-device writes (bulk OUT, or vendor control OUT) that look like a
+    firmware or data upload. Returns one entry per burst."""
+    big = [t for t in transfers if t.is_out and len(t.data) >= min_packet
+           and (t.xfer_type == 3 or (t.xfer_type == 2 and t.setup is not None and ((t.setup[0] >> 5) & 3) == 2))]
+    big.sort(key=lambda t: t.ts)
+    bursts: list[list] = []
+    for t in big:
+        if bursts and t.ts - bursts[-1][-1].ts <= gap and t.endpoint == bursts[-1][-1].endpoint:
+            bursts[-1].append(t)
+        else:
+            bursts.append([t])
+    out = []
+    windows = []
+    for m in marks or []:
+        try:
+            windows.append((float(m["start"]), float(m.get("end") or float("inf")), m.get("label", "")))
+        except (KeyError, TypeError, ValueError):
+            continue
+    for b in bursts:
+        total = sum(len(t.data) for t in b)
+        if total < min_total:
+            continue
+        labels = [lb for a, e, lb in windows if a <= b[0].ts <= e]
+        before = bool(windows) and b[0].ts < windows[0][0]
+        out.append({
+            "endpoint": b[0].endpoint, "xfer_type": b[0].xfer_type,
+            "packets": len(b), "bytes": total, "frames": [t.frame for t in b[:5]],
+            "action": labels[0] if labels else ("before the first mark" if before else ""),
+            "ids": {id(t) for t in b},
+        })
+    if out:
+        actions = {u["action"] for u in out if u["action"] and u["action"] != "before the first mark"}
+        every = bool(windows) and len(actions) >= len(windows)
+        for u in out:
+            u["every_action"] = every
+            u["bursts"] = len(out)
+    return out

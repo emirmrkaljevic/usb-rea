@@ -179,11 +179,27 @@ def _main(argv=None) -> int:
                     print(f"recording only bus {bus}, where {selected['bus']}.{selected['devnum']} "
                           f"{selected['vid']:04x}:{selected['pid']:04x} {selected['name']}".rstrip() + " is connected")
             pid = capture.start(a.out, bus)
+            saved = True
             try:
                 devmod.write_sidecar(a.out, snapshot, selected)
-            except OSError:
-                pass
+            except OSError as exc:
+                saved = False
+                print(f"warning: could not save the list of connected devices ({exc}). "
+                      "The analysis still works, but devices may be shown by bus.addr only.", file=sys.stderr)
             print(f"capturing to {a.out} (pid {pid})")
+            if selected is not None and saved:
+                print(f"Saved {selected['vid']:04x}:{selected['pid']:04x} with the capture. "
+                      "report, scaffold and dissector will use it; you do not need to replug the device.")
+                same = [d for d in snapshot if (d["vid"], d["pid"]) == (selected["vid"], selected["pid"])]
+                if len(same) > 1:
+                    print("warning: more than one connected device has this VID:PID. "
+                          "Use --device bus.addr to choose one: "
+                          + ", ".join(f"{d['bus']}.{d['devnum']}" for d in same), file=sys.stderr)
+                if selected.get("hub"):
+                    print("warning: this is a USB hub, probably not the device you want.", file=sys.stderr)
+            elif a.device and selected is None:
+                print("warning: could not look up the connected devices, so the device choice was not saved. "
+                      "Pass --device VID:PID to report, scaffold and dissector.", file=sys.stderr)
             if snapshot and not selected:
                 print("Connected devices (saved with the capture so they can be named later):")
                 for d in snapshot:

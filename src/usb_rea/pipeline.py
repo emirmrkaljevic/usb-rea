@@ -32,6 +32,16 @@ def analyze(capture: str | Path, markers: str | Path | None = None, device: int 
     from .streams import find_bulk_in_data, drop_ids
     bulk_data = find_bulk_in_data(ts)
     ts = drop_ids(ts, bulk_data)
+    from .streams import find_firmware_uploads
+    _mk = None
+    if not labels:
+        try:
+            _p = markers or default_markers(capture)
+            _mk = load_markers(_p) if _p and Path(_p).is_file() else None
+        except (OSError, ValueError):
+            _mk = None
+    firmware = find_firmware_uploads(ts, _mk)
+    ts = drop_ids(ts, firmware)
     # status polls / keep-alives would otherwise split --labels captures at the wrong place
     # and land in random actions, so they are set aside before anything else
     marks = None if labels else load_markers(markers or default_markers(capture))
@@ -63,6 +73,7 @@ def analyze(capture: str | Path, markers: str | Path | None = None, device: int 
     proto.hid = hid_summary(ts, proto)
     proto.streams = [{k: v for k, v in st.items() if k != "ids"} for st in streams]
     proto.bulk_data = [{k: v for k, v in b.items() if k != "ids"} for b in bulk_data]
+    proto.firmware = [{k: v for k, v in f.items() if k != "ids"} for f in firmware]
     proto.background = [{"endpoint": b["key"][1], "xfer_type": b["key"][2],
                          "setup": b["key"][3] or None, "payload": pattern(b["data"], b["mask"]),
                          "count": b["count"], "period": b["period"], "frames": b["frames"][:5]}

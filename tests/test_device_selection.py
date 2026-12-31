@@ -116,7 +116,7 @@ def test_unknown_ids_are_not_shown_as_zeros(tmp_path):
     proto = analyze(cap, marks)
     text = render(proto, str(cap))
     assert "0000:0000" not in text
-    assert "VID:PID unknown, replug the device during capture to record it" in text
+    assert "VID:PID unknown; optional: replug" in text
 
 
 def test_explicit_device_by_vidpid_and_busaddr(tmp_path):

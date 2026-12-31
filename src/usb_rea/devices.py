@@ -35,12 +35,12 @@ class SeenDevice:
 
     @property
     def vid_pid(self) -> str | None:
-        if self.vid and self.pid is not None and (self.vid, self.pid) != (0, 0):
+        if self.vid is not None and self.pid is not None and (self.vid, self.pid) != (0, 0):
             return f"{self.vid:04x}:{self.pid:04x}"
         return None
 
     def label(self) -> str:
-        ids = self.vid_pid or "VID:PID unknown, replug the device during capture to record it"
+        ids = self.vid_pid or "VID:PID unknown"
         text = f"{self.bus_addr} ({ids})"
         if self.name:
             text += f" {self.name}"
@@ -48,6 +48,33 @@ class SeenDevice:
             text += " [hub]"
         return text
 
+
+
+def _int(v):
+    if isinstance(v, bool) or v is None:
+        return None
+    if isinstance(v, int):
+        return v
+    try:
+        text = str(v).strip()
+        return int(text, 16) if text.lower().startswith("0x") else int(text)
+    except ValueError:
+        return None
+
+
+def _norm(d: dict) -> dict | None:
+    out = dict(d)
+    for k in ("bus", "devnum", "vid", "pid"):
+        if k in out:
+            out[k] = _int(out[k])
+    if out.get("bus") is None or out.get("devnum") is None:
+        return None
+    return out
+
+
+def selected_of(sidecar: dict) -> dict | None:
+    s = sidecar.get("selected") if isinstance(sidecar, dict) else None
+    return _norm(s) if isinstance(s, dict) else None
 
 def sidecar_path(capture: str | Path) -> Path:
     return Path(str(capture) + ".devices.json")
@@ -181,7 +208,8 @@ def _descriptor_ids(transfers) -> dict[tuple[int, int], tuple[int, int]]:
 def list_devices(transfers, sidecar: dict | None = None, markers: list[dict] | None = None) -> list[SeenDevice]:
     """Devices seen in the capture, with ids from descriptors or from the sidecar snapshot."""
     sidecar = sidecar or {}
-    snap = [d for d in sidecar.get("devices", []) if isinstance(d, dict)]
+    snap = [_norm(d) for d in sidecar.get("devices", []) if isinstance(d, dict)]
+    snap = [d for d in snap if d is not None]
     ids = _descriptor_ids(transfers)
     classes = _descriptor_classes(transfers)
     seen: dict[tuple[int, int], SeenDevice] = {}
@@ -210,7 +238,7 @@ def list_devices(transfers, sidecar: dict | None = None, markers: list[dict] | N
             d.is_hub = True
         for s in snap:
             if s.get("bus") == d.bus and s.get("devnum") == d.address:
-                if d.vid is None:
+                if d.vid_pid is None and s.get("vid") is not None:
                     d.vid, d.pid = s.get("vid"), s.get("pid")
                     d.sources.add("snapshot")
                 d.name = d.name or s.get("name", "")
@@ -237,10 +265,18 @@ def choose_device(devices: list[SeenDevice], selector=None, sidecar: dict | None
     """Return (device, explanation). Raises AmbiguousDevice when the user must choose."""
     sidecar = sidecar or {}
     sel = parse_selector(selector)
-    if sel is None and isinstance(sidecar.get("selected"), dict):
-        s = sidecar["selected"]
-        sel = ("busaddr", (int(s["bus"]), int(s["devnum"])))
+    selected = selected_of(sidecar)
+    if sel is None and selected is not None:
+        sel = ("busaddr", (selected["bus"], selected["devnum"]))
         auto_note = "selected when the capture was started"
+        if not any((d.bus, d.address) == sel[1] for d in devices):
+            # the device re-connected (for example after a firmware upload) and got a new address:
+            # use the addresses on its bus that were not another known device at capture start
+            moved = _moved_addresses(devices, sidecar, selected)
+            if moved:
+                chosen = moved[0]
+                _apply_selected(chosen, selected)
+                return chosen, auto_note
     else:
         auto_note = ""
     if sel is not None:
@@ -265,6 +301,10 @@ def choose_device(devices: list[SeenDevice], selector=None, sidecar: dict | None
                 "more than one device matches. Use bus.addr:\n" + format_device_list(matches)
             )
         why = auto_note or "chosen with --device"
+        if selected is not None and (matches[0].bus, matches[0].address) == (selected["bus"], selected["devnum"]):
+            _apply_selected(matches[0], selected)
+        elif sel[0] == "vidpid" and matches[0].vid_pid is None:
+            matches[0].vid, matches[0].pid = sel[1]
         return matches[0], why
 
     candidates = [d for d in devices if d.address != 0 and not d.is_hub]
@@ -308,7 +348,13 @@ def select_for_analysis(capture, transfers, device=None, markers=None, labels=No
     chosen, why = choose_device(devices, device, sidecar)
     if chosen is None:
         return transfers, None, ""
-    kept = [t for t in transfers if t.bus == chosen.bus and t.device == chosen.address]
+    keys = addresses_of_selected(devices, sidecar, chosen)
+    kept = [t for t in transfers if (t.bus, t.device) in keys]
+    if chosen.vid_pid is None:
+        for d in devices:
+            if (d.bus, d.address) in keys and d.vid_pid:
+                chosen.vid, chosen.pid = d.vid, d.pid
+                break
     others = len(devices) - 1
     note = f"Using device {chosen.label()} ({why})."
     if others > 0 and device is None and not sidecar.get("selected"):
@@ -320,4 +366,41 @@ def device_text(vid, pid, bus=None, address=None) -> str:
     if vid is not None and pid is not None and (vid, pid) != (0, 0):
         return f"{vid:04x}:{pid:04x}"
     where = f"{bus}.{address}" if bus is not None and address is not None else "this device"
-    return f"{where} (VID:PID unknown, replug the device during capture to record it)"
+    return f"{where} (VID:PID unknown; optional: replug the device during a capture to record it, analysis works without it)"
+
+
+def _apply_selected(d: SeenDevice, selected: dict) -> None:
+    if selected.get("vid") is not None and selected.get("pid") is not None:
+        d.vid, d.pid = selected["vid"], selected["pid"]
+    d.name = d.name or selected.get("name", "")
+
+
+def _known_others(sidecar: dict, selected: dict) -> set:
+    out = set()
+    for s in sidecar.get("devices", []) or []:
+        n = _norm(s) if isinstance(s, dict) else None
+        if n and (n["bus"], n["devnum"]) != (selected["bus"], selected["devnum"]):
+            out.add((n["bus"], n["devnum"]))
+    return out
+
+
+def _moved_addresses(devices: list[SeenDevice], sidecar: dict, selected: dict) -> list[SeenDevice]:
+    others = _known_others(sidecar, selected)
+    found = [d for d in devices if d.bus == selected["bus"] and d.address != 0 and not d.is_hub
+             and (d.bus, d.address) not in others
+             and (d.vid_pid is None or d.vid_pid == f"{selected['vid']:04x}:{selected['pid']:04x}")]
+    return sorted(found, key=lambda d: (-d.out_cmds, -d.packets))
+
+
+def addresses_of_selected(devices: list[SeenDevice], sidecar: dict, chosen: SeenDevice) -> set:
+    """All (bus, address) pairs that belong to the chosen device, including addresses it got after reconnecting."""
+    keys = {(chosen.bus, chosen.address)}
+    selected = selected_of(sidecar)
+    if selected is None or chosen.bus != selected["bus"]:
+        return keys
+    if (chosen.bus, chosen.address) != (selected["bus"], selected["devnum"]) and chosen not in _moved_addresses(devices, sidecar, selected):
+        return keys
+    keys.add((selected["bus"], selected["devnum"]))
+    for d in _moved_addresses(devices, sidecar, selected):
+        keys.add((d.bus, d.address))
+    return keys
