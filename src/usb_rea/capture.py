@@ -298,9 +298,14 @@ def stop(workdir: str = ".") -> bool:
     if not isinstance(state, dict):
         return False
     if sys.platform.startswith("win") and not _matches(state):
+        pid = state.get("pid")
+        info = _windows_process_info(pid) if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0 else None
+        if info is None:
+            # The process is gone or cannot be read, so there is nothing left to stop.
+            return True
         raise ValueError(
             "refusing to stop the capture: the saved process is no longer the USBPcapCMD.exe "
-            "that usb-rea started (it may have exited already). Stop USBPcapCMD.exe from Task Manager if it is still running."
+            "that usb-rea started. Stop USBPcapCMD.exe from Task Manager if it is still running."
         )
     if _matches(state):
         try:

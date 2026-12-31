@@ -260,7 +260,6 @@ def test_windows_stop_signals_matching_usbpcap(tmp_path, private_runtime, monkey
 @pytest.mark.parametrize("info,start", [
     (("notepad.exe", "12345"), "12345"),   # PID reused by another program
     (("usbpcapcmd.exe", "99999"), "12345"),  # same name, different start time
-    (None, "12345"),                        # process gone or not readable
     (("usbpcapcmd.exe", "12345"), None),    # no stored start time
 ])
 def test_windows_stop_refuses_when_pid_is_not_the_capture(tmp_path, private_runtime, monkeypatch, info, start):
@@ -268,4 +267,11 @@ def test_windows_stop_refuses_when_pid_is_not_the_capture(tmp_path, private_runt
     write_state(tmp_path, pid=4242, tool="usbpcapcmd.exe", start_time=start)
     with pytest.raises(ValueError, match="refusing to stop the capture"):
         capture.stop(str(tmp_path))
+    assert private_runtime == []
+
+
+def test_windows_stop_of_exited_process_is_quiet(tmp_path, private_runtime, monkeypatch):
+    _windows_stop_setup(monkeypatch, None)
+    write_state(tmp_path, pid=4242, tool="usbpcapcmd.exe", start_time="12345")
+    assert capture.stop(str(tmp_path)) is True
     assert private_runtime == []
