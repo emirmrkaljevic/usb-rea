@@ -13,7 +13,7 @@ from collections import Counter, defaultdict
 from .actions import find_background, pattern
 from .checksums import CHECKSUMS, compute, covered
 from .model import Transfer
-from .pcap import find_ids, read_transfers
+from .pcap import read_transfers
 from .report import _md_code
 
 PREFIX = 2          # messages on one channel that share this many first bytes form a group
@@ -137,20 +137,13 @@ def _group_messages(msgs: list[Transfer], poll_ids: set[int] | frozenset[int] = 
 
 def blind(capture: str, device: int | None = None) -> dict:
     ts = read_transfers(capture)
-    ids = find_ids(ts)
     desc_ids = _std_descriptor_ids(ts)
-    if device is None:
-        counts: dict[int, int] = {}
-        for t in ts:
-            if t.is_out and t.data and t.device != 0:
-                counts[t.device] = counts.get(t.device, 0) + 1
-        if not counts:
-            for t in ts:
-                if t.is_in and t.data and t.device != 0 and id(t) not in desc_ids:
-                    counts[t.device] = counts.get(t.device, 0) + 1
-        device = max(counts, key=counts.get) if counts else None
-    ts = [t for t in ts if device is None or t.device == device]
-    vid, pid = ids.get(device, (None, None))
+    from .devices import select_for_analysis
+    ts, chosen, note = select_for_analysis(capture, ts, device)
+    device = chosen.address if chosen else None
+    vid, pid = (chosen.vid, chosen.pid) if chosen else (None, None)
+    if vid == 0 and pid == 0:
+        vid = pid = None
     outs = sorted((t for t in ts if t.is_out and (t.data or t.is_vendor_control_out)), key=lambda t: t.ts)
     ins_all = [t for t in ts if t.is_in and t.data]
     ins = sorted((t for t in ins_all if id(t) not in desc_ids), key=lambda t: t.ts)
@@ -164,6 +157,9 @@ def blind(capture: str, device: int | None = None) -> dict:
         "note": "No action markers or labels were given, so this is a structural overview only. "
                 "Groups, counters and checksums are hypotheses; nothing is named after a setting.",
         "vid": vid,
+        "selection_note": note,
+        "bus": chosen.bus if chosen else None,
+        "address": chosen.address if chosen else None,
         "pid": pid,
         "device": device,
         "host_to_device_messages": len(outs),
@@ -226,8 +222,12 @@ def render_blind(d: dict, capture: str = "") -> str:
     lines = ["# usb-rea blind analysis (no labels)", ""]
     if capture:
         lines += [f"Capture: `{_md_code(capture)}`", ""]
-    dev = f"{d['vid']:04x}:{d['pid']:04x}" if d["vid"] is not None else "unknown"
-    lines += [f"Device: `{dev}`", "", f"> {d['note']}", "",
+    from .devices import device_text
+    dev = device_text(d["vid"], d["pid"], d.get("bus"), d.get("address"))
+    lines += [f"Device: `{dev}`", ""]
+    if d.get("selection_note"):
+        lines += [d["selection_note"], ""]
+    lines += [ f"> {d['note']}", "",
               f"Host-to-device messages: {d['host_to_device_messages']}; "
               f"device-to-host messages with data: {d['device_to_host_messages']}.", "",
               "Frame numbers match Wireshark's `frame.number`.", "",

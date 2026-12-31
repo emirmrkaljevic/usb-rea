@@ -141,6 +141,16 @@ def _parse_multipart(content_type: str, body: bytes) -> dict[str, tuple[bytes, s
     return fields
 
 
+def _generic_analysis_error(state, display_name, exc):
+    print(f"usb-rea ui: could not analyze {display_name}: {type(exc).__name__}: "
+          f"{state._clean_message(str(exc))}", file=sys.stderr)
+    shown = _safe_filename(display_name)
+    return ValueError(
+        f"Could not analyze {shown}. Make sure it is a valid USB capture (.pcap, .pcapng or .gz) "
+        "and that the labels or markers file matches it."
+    )
+
+
 class UIState:
     """Thread-safe state for one local usb-rea UI server session."""
 
@@ -219,6 +229,8 @@ class UIState:
                 "suggested_backend": "hidapi" if (has_proto and uses_hid(self.protocol)) else "pyusb",
                 "default_backend": "hidapi" if (has_proto and uses_hid(self.protocol)) else "pyusb",
                 "update_available": dict(self.update_available) if self.update_available else None,
+                "devices_found": list(getattr(self, "devices_found", [])),
+                "device_choice_needed": bool(getattr(self, "device_choice_needed", False)),
                 "can_export": {
                     "driver": has_proto,
                     "report": has_proto or has_blind,
@@ -227,6 +239,16 @@ class UIState:
                     "udev": self._udev_ids() is not None,
                 },
             }
+
+    def choose_device(self, device: str) -> dict[str, Any]:
+        last = getattr(self, "_last_analysis", None)
+        if last is None:
+            raise ValueError("Open or record a capture first.")
+        device = str(device or "").strip()
+        if not device or len(device) > 20:
+            raise ValueError("Pick a device from the list.")
+        cap_path, display_name, markers_path, labels = last
+        return self._run_analysis(cap_path, display_name, markers_path=markers_path, labels=labels, device=device)
 
     def reset(self) -> dict[str, Any]:
         with self._lock:
@@ -266,6 +288,11 @@ class UIState:
                     f"Could not start live USB capture: {exc}. "
                     "You can still open an existing .pcap or .pcapng file."
                 ) from exc
+            try:
+                from ..devices import snapshot_connected, write_sidecar
+                write_sidecar(cap, snapshot_connected())
+            except OSError:
+                pass
             self.mode = "record"
             self.recording = True
             self.started_at = time.time()
@@ -385,16 +412,55 @@ class UIState:
         *,
         markers_path: Path | None,
         labels: list[str] | None,
+        device: str | None = None,
     ) -> dict[str, Any]:
+        from ..devices import AmbiguousDevice, list_devices, read_sidecar
+        from ..pcap import read_transfers
+        self._last_analysis = (cap_path, display_name, markers_path, labels)
+        try:
+            found = list_devices(read_transfers(cap_path), read_sidecar(cap_path))
+        except Exception:
+            found = []
+        self.devices_found = [
+            {
+                "id": d.bus_addr,
+                "label": (d.name or (d.vid_pid or f"USB device {d.bus_addr}")),
+                "detail": d.label(),
+                "packets": d.packets,
+                "hub": d.is_hub or d.address == 0,
+            }
+            for d in found
+        ]
+        self.device_choice_needed = False
         proto: Protocol | None = None
         blind_data: dict[str, Any] | None = None
         try:
             if markers_path is not None or labels:
-                proto = analyze(cap_path, markers=markers_path, labels=labels)
+                proto = analyze(cap_path, markers=markers_path, device=device, labels=labels)
                 summary = summarize_protocol(proto, display_name)
             else:
-                blind_data = blind(str(cap_path))
+                blind_data = blind(str(cap_path), device)
                 summary = summarize_blind(blind_data, display_name)
+        except AmbiguousDevice:
+            self.device_choice_needed = True
+            with self._lock:
+                self.mode = "results"
+                self.recording = False
+                self.capture_path = cap_path
+                self.markers_path = markers_path
+                self.filename = display_name
+                self.protocol = None
+                self.blind_data = None
+                self.summary = None
+                self.control = None
+            snap = self.snapshot()
+            snap["notice"] = "This recording has more than one USB device. Which device is yours?"
+            return snap
+        except ValueError as exc:
+            if device is None:
+                raise _generic_analysis_error(self, display_name, exc) from exc
+            print(f"usb-rea ui: could not use device {device}: {self._clean_message(str(exc))}", file=sys.stderr)
+            raise ValueError("That device could not be used for this recording. Pick one from the list.") from None
         except Exception as exc:
             # Parser and inference errors can contain internal details; show a generic message
             # and keep the details on the server console only.
@@ -720,6 +786,11 @@ def _make_handler(state: UIState, bind_host: str) -> type[BaseHTTPRequestHandler
                     self._send_json(HTTPStatus.OK, state.add_label(str(label)))
                 elif path == "/api/capture/stop":
                     self._send_json(HTTPStatus.OK, state.stop_capture())
+                elif path == "/api/device":
+                    payload = json.loads(body.decode("utf-8")) if body else {}
+                    if not isinstance(payload, dict):
+                        raise ValueError("Expected JSON.")
+                    self._send_json(HTTPStatus.OK, state.choose_device(str(payload.get("device") or "")))
                 elif path == "/api/analyze":
                     self._handle_analyze(body)
                 elif path == "/api/control/send":

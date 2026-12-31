@@ -31,6 +31,7 @@ def build():
     def capture_start(
         out: Annotated[str, Field(description="Output pcapng path (overwritten if it already exists)")] = "capture.pcapng",
         bus: Annotated[int, Field(description="usbmon bus number N for /dev/usbmonN; ignored on Windows/USBPcap. Default 0")] = 0,
+        device: Annotated[str | None, Field(description="VID:PID (e.g. '04b8:0131') or bus.addr of the device to focus on. On Linux only its bus is recorded, and later analysis uses only this device")] = None,
     ) -> str:
         """Start a USB traffic capture into `out` (usbmon on Linux, USBPcap on Windows).
 
@@ -39,7 +40,22 @@ def build():
         touch the device itself. Pair every start with capture_stop; do not start a second capture
         while one is running. Prefer this over analysis tools when you still need live traffic.
         """
-        return f"capturing to {out}, pid {cap.start(out, bus)}"
+        from . import devices as devmod
+        snapshot = devmod.snapshot_connected()
+        selected = None
+        if device:
+            selected = devmod.resolve_connected(device)
+            if selected is None and snapshot:
+                return json.dumps({"error": f"device {device} is not connected", "connected": snapshot})
+            if selected is not None and not bus:
+                bus = selected["bus"]
+        pid = cap.start(out, bus)
+        try:
+            devmod.write_sidecar(out, snapshot, selected)
+        except OSError:
+            pass
+        return json.dumps({"status": f"capturing to {out}, pid {pid}", "bus": bus,
+                           "selected": selected, "connected": snapshot}, default=str)
 
     @app.tool()
     def capture_stop() -> str:
@@ -81,7 +97,7 @@ def build():
     def diff_actions(
         capture: Annotated[str, Field(description="Path to a usbmon or USBPcap pcap/pcapng file")],
         markers: Annotated[str | None, Field(description="Markers JSON path; default <capture>.actions.json. Ignored when labels is set")] = None,
-        device: Annotated[int | None, Field(description="USB device address to analyse; default = bus address with the most host→device payloads")] = None,
+        device: Annotated[int | str | None, Field(description="Which device to analyse: VID:PID (e.g. '04b8:0131'), bus.addr (e.g. '1.4') or a device address. Default: picked automatically; if several devices are plausible the tool asks you to choose")] = None,
         labels: Annotated[str | None, Field(description="Marker-free mode: ';'-separated labels in click order, or a text file path (one label per line). Splits traffic at the largest pauses between host→device messages")] = None,
     ) -> str:
         """Diff packets per labelled action and infer the protocol (JSON: byte roles + evidence frames).
@@ -136,7 +152,7 @@ def build():
     def report(
         capture: Annotated[str, Field(description="Path to a usbmon or USBPcap pcap/pcapng file")],
         markers: Annotated[str | None, Field(description="Markers JSON path; default <capture>.actions.json. Ignored when labels is set")] = None,
-        device: Annotated[int | None, Field(description="USB device address to analyse; default = bus address with the most host→device payloads")] = None,
+        device: Annotated[int | str | None, Field(description="Which device to analyse: VID:PID (e.g. '04b8:0131'), bus.addr (e.g. '1.4') or a device address. Default: picked automatically; if several devices are plausible the tool asks you to choose")] = None,
         labels: Annotated[str | None, Field(description="Marker-free mode: ';'-separated labels in click order, or a text file path (one label per line)")] = None,
     ) -> str:
         """Generate a Markdown evidence report: every claim links to frame numbers in the capture.
@@ -161,7 +177,7 @@ def build():
     def scaffold_driver(
         capture: Annotated[str, Field(description="Path to a usbmon or USBPcap pcap/pcapng file")],
         markers: Annotated[str | None, Field(description="Markers JSON path; default <capture>.actions.json. Ignored when labels is set")] = None,
-        device: Annotated[int | None, Field(description="USB device address to analyse; default = bus address with the most host→device payloads")] = None,
+        device: Annotated[int | str | None, Field(description="Which device to analyse: VID:PID (e.g. '04b8:0131'), bus.addr (e.g. '1.4') or a device address. Default: picked automatically; if several devices are plausible the tool asks you to choose")] = None,
         labels: Annotated[str | None, Field(description="Marker-free mode: ';'-separated labels in click order, or a text file path (one label per line)")] = None,
         backend: Annotated[str, Field(description="Driver backend: 'pyusb' (default) or 'hidapi' (for HID devices)")] = "pyusb",
     ) -> str:
@@ -190,7 +206,7 @@ def build():
     def wireshark_dissector(
         capture: Annotated[str, Field(description="Path to a usbmon or USBPcap pcap/pcapng file")],
         markers: Annotated[str | None, Field(description="Markers JSON path; default <capture>.actions.json. Ignored when labels is set")] = None,
-        device: Annotated[int | None, Field(description="USB device address to analyse; default = bus address with the most host→device payloads")] = None,
+        device: Annotated[int | str | None, Field(description="Which device to analyse: VID:PID (e.g. '04b8:0131'), bus.addr (e.g. '1.4') or a device address. Default: picked automatically; if several devices are plausible the tool asks you to choose")] = None,
         name: Annotated[str, Field(description="Wireshark protocol/filter prefix (fields become <name>.command, <name>.checksum_ok, …)")] = "usbrea",
         labels: Annotated[str | None, Field(description="Marker-free mode: ';'-separated labels in click order, or a text file path (one label per line)")] = None,
     ) -> str:

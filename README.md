@@ -46,13 +46,16 @@ Add `--try` to the fan demo and usb-rea then loads the driver it just wrote and 
 On a real device, label each click in the vendor app, then infer:
 
 ```sh
+lsusb                                                     # find your device's VID:PID, e.g. 04b8:0131
 sudo modprobe usbmon
-usb-rea capture start -o lamp.pcapng
+usb-rea capture start -o lamp.pcapng --device 04b8:0131   # records only that device's bus
 usb-rea mark -m lamp.pcapng.actions.json "brightness 0%"   # then click it; 3+ values per setting
 usb-rea capture stop
 usb-rea report lamp.pcapng -o report.md
 usb-rea scaffold lamp.pcapng -o lamp_driver.py
 ```
+
+A capture without `--device` contains every USB device on the computer. usb-rea then lists them and picks the one that received commands around your marks, or asks you to choose with `--device VID:PID`.
 
 Captured on Windows with USBPcap and no markers? List the actions in order and usb-rea splits the traffic at the pauses. The full CLI, including markers, replies, handshakes, image streams and HID, is in [usage](docs/usage.md).
 

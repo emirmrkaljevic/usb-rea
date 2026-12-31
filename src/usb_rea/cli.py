@@ -58,6 +58,8 @@ def _main(argv=None) -> int:
     c.add_argument("op", choices=["start", "stop"])
     c.add_argument("-o", "--out", default="capture.pcapng")
     c.add_argument("--bus", type=int, default=0)
+    c.add_argument("-d", "--device", help="record only this device's bus and analyse only this device: "
+                   "VID:PID (e.g. 04b8:0131) or bus.addr (e.g. 1.4)")
 
     m = sub.add_parser("mark", help="mark the action you are about to do in the vendor app, "
                        "or what it shows right now ('seen rpm 1180 temp 34', 'seen mode turbo')")
@@ -73,7 +75,8 @@ def _main(argv=None) -> int:
         s.add_argument("-m", "--markers")
         s.add_argument("-l", "--labels", help="no markers? actions in the order you clicked them, "
                        "';'-separated or a file with one per line; split at the pauses between them")
-        s.add_argument("-d", "--device", type=int)
+        s.add_argument("-d", "--device", help="which device to analyse: VID:PID (e.g. 04b8:0131), bus.addr (e.g. 1.4) "
+                       "or a device address")
         s.add_argument("-o", "--out")
         if name == "dissector":
             s.add_argument("-n", "--name", default="usbrea", help="protocol/filter name in Wireshark")
@@ -159,7 +162,34 @@ def _main(argv=None) -> int:
     if a.cmd == "capture":
         from . import capture
         if a.op == "start":
-            print(f"capturing to {a.out} (pid {capture.start(a.out, a.bus)})")
+            from . import devices as devmod
+            bus = a.bus
+            selected = None
+            snapshot = devmod.snapshot_connected()
+            if a.device:
+                sel = devmod.parse_selector(a.device)
+                if sel[0] == "addr":
+                    raise ValueError("use VID:PID (for example 04b8:0131) or bus.addr (for example 1.4) with capture start --device")
+                selected = devmod.resolve_connected(a.device)
+                if selected is None and snapshot:
+                    known = ", ".join(f"{d['bus']}.{d['devnum']} {d['vid']:04x}:{d['pid']:04x} {d['name']}".rstrip() for d in snapshot)
+                    raise ValueError(f"device {a.device} is not connected. Connected devices: {known}")
+                if selected is not None and not bus:
+                    bus = selected["bus"]
+                    print(f"recording only bus {bus}, where {selected['bus']}.{selected['devnum']} "
+                          f"{selected['vid']:04x}:{selected['pid']:04x} {selected['name']}".rstrip() + " is connected")
+            pid = capture.start(a.out, bus)
+            try:
+                devmod.write_sidecar(a.out, snapshot, selected)
+            except OSError:
+                pass
+            print(f"capturing to {a.out} (pid {pid})")
+            if snapshot and not selected:
+                print("Connected devices (saved with the capture so they can be named later):")
+                for d in snapshot:
+                    tag = " [hub]" if d.get("hub") else ""
+                    print(f"  {d['bus']}.{d['devnum']} {d['vid']:04x}:{d['pid']:04x} {d['name']}{tag}")
+                print("To focus on one device next time: usb-rea capture start -o FILE --device VID:PID")
         else:
             stopped = capture.stop()
             print("stopped" if stopped else "no capture running")
@@ -257,6 +287,8 @@ def _main(argv=None) -> int:
         # no markers and no labels: structural overview instead of an error about the missing file
         from .blind import blind, render_blind
         d = blind(a.capture, a.device)
+        if d.get("selection_note"):
+            print(d["selection_note"], file=sys.stderr)
         text = json.dumps(d, indent=1, default=str) if a.cmd == "infer" else render_blind(d, a.capture)
         if a.out:
             Path(a.out).write_text(text, encoding="utf-8")
@@ -265,6 +297,8 @@ def _main(argv=None) -> int:
             print(text)
         return 0
     proto = analyze(a.capture, a.markers, a.device, labels)
+    if getattr(proto, "selection_note", ""):
+        print(proto.selection_note, file=sys.stderr)
     if a.cmd == "infer":
         text = json.dumps(proto.to_dict(), indent=1, default=str)
     elif a.cmd == "report":

@@ -88,16 +88,24 @@ Then replug the device. `uaccess` gives the logged-in user access; on a system w
 
 On Arch Linux, install with `pipx install usb-rea` and `pacman -S wireshark-cli` so `dumpcap` is on your PATH. Details are in the [FAQ](faq.md).
 
+Find your device with `lsusb`. The ID at the start of its line, for example `04b8:0131`, is its VID:PID:
+
 ```bash
+lsusb
 sudo modprobe usbmon
-usb-rea capture start -o lamp.pcapng
+usb-rea capture start -o lamp.pcapng --device 04b8:0131
 usb-rea mark -m lamp.pcapng.actions.json "brightness 0%"    # then click it in the vendor app
 usb-rea mark -m lamp.pcapng.actions.json "brightness 50%"   # ...repeat for 3+ values per setting
 usb-rea capture stop
-usb-rea report lamp.pcapng -o report.md
-usb-rea scaffold lamp.pcapng -o lamp_driver.py
-usb-rea dissector lamp.pcapng -o lamp.lua      # Wireshark dissector for the same protocol
+usb-rea report lamp.pcapng -o report.md --device 04b8:0131
+usb-rea scaffold lamp.pcapng -o lamp_driver.py --device 04b8:0131
+usb-rea dissector lamp.pcapng -o lamp.lua --device 04b8:0131   # Wireshark dissector for the same protocol
 ```
+
+`--device` takes the VID:PID from `lsusb`, or a `bus.addr` such as `1.4` if two identical devices are connected. With `--device`, `capture start` records only the USB bus your device is on, and saves which device you meant, so the report, driver and dissector look only at that device. If you leave it out, usb-rea lists the devices it saw and picks the one that received commands from the computer around your marks. If it cannot tell, it stops and shows the list so you can pass `--device`.
+
+usb-rea is meant to record what the vendor app sends to the device: the commands that change brightness, start a scan, and so on. Printer and scanner data (the page or the scanned image) travels as large bulk transfers and shows up as large payloads. Those payloads are the data itself, not the commands, so a report full of long runs of `00` usually means the bulk data of a printer or scanner was analysed instead of the app's commands. Pass `--device` for your device and mark the clicks you make in the vendor app.
+
 Captured on Windows with USBPcap/Wireshark and no markers? Click each action with a short pause in between, then just list them in order, and usb-rea splits the traffic at the pauses:
 ```bash
 usb-rea report lamp.pcapng --labels "brightness 0%; brightness 50%; brightness 100%; power off; power on"

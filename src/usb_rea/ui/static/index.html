@@ -1155,6 +1155,10 @@ table.bytes td.idx { padding-top: 3px; }
   .pane-scroll.panel-scroll { padding: 24px 24px 12px; }
   .pane-footer.panel-footer { margin: 0 24px; padding: 16px 0 24px; }
 }
+  .device-pick { margin: 8px 0 22px; }
+  .device-pick p { margin: 0 0 10px; font-weight: 600; }
+  .device-pick-btn { display: block; width: 100%; text-align: left; margin: 0 0 6px; padding: 10px 12px; border: 1px solid var(--line, #ccc); background: transparent; color: inherit; border-radius: 8px; cursor: pointer; font: inherit; }
+  .device-pick-btn:hover { text-decoration: underline; }
 </style>
 </head>
 <body>
@@ -1823,6 +1827,38 @@ table.bytes td.idx { padding-top: 3px; }
     header.appendChild(title);
     header.appendChild(sub);
     paneScrollEl.appendChild(header);
+
+    const found = appState.devices_found || [];
+    if (appState.device_choice_needed || found.length > 1) {
+      const pick = document.createElement("div");
+      pick.className = "device-pick";
+      const q = document.createElement("p");
+      q.textContent = appState.device_choice_needed
+        ? "Which device is yours? This recording has more than one USB device."
+        : "Which device is yours? Pick it if the result below is not the device you used.";
+      pick.appendChild(q);
+      found.forEach(function (d) {
+        if (d.hub) return;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "device-pick-btn";
+        b.textContent = d.label + " - " + d.detail + ", " + d.packets + " messages";
+        b.addEventListener("click", async function () {
+          try {
+            appState = await apiPostJson("/api/device", { device: d.id });
+            noticeText = "";
+            activeCmdIndex = defaultCommandIndex();
+            renderAll();
+          } catch (err) {
+            errorText = err.message || "Could not use that device.";
+            renderPane();
+          }
+        });
+        pick.appendChild(b);
+      });
+      paneScrollEl.appendChild(pick);
+      if (appState.device_choice_needed) return;
+    }
 
     if (!cmds.length) {
       const empty = document.createElement("div");
@@ -2564,6 +2600,7 @@ table.bytes td.idx { padding-top: 3px; }
     errorText = "";
     try {
       appState = await apiUploadPcap(file);
+      noticeText = appState.notice || "";
       selectedDevice = null;
       activeCmdIndex = defaultCommandIndex();
       renderAll();

@@ -1,0 +1,323 @@
+"""Device selection for captures that contain more than one USB device.
+
+A capture of usbmon0 contains every device on the machine. This module lists the devices in a
+capture, maps VID:PID or bus.addr to a bus and address, and picks the target device sensibly.
+The connected devices can be saved next to the capture (sidecar) when recording starts, so a
+device that was plugged in before the capture (no descriptors recorded) can still be named.
+"""
+from __future__ import annotations
+
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+SYSFS = Path("/sys/bus/usb/devices")
+
+
+@dataclass
+class SeenDevice:
+    bus: int
+    address: int
+    vid: int | None = None
+    pid: int | None = None
+    name: str = ""
+    packets: int = 0
+    bytes: int = 0
+    out_cmds: int = 0
+    marker_hits: int = 0
+    is_hub: bool = False
+    sources: set = field(default_factory=set)
+
+    @property
+    def bus_addr(self) -> str:
+        return f"{self.bus}.{self.address}"
+
+    @property
+    def vid_pid(self) -> str | None:
+        if self.vid and self.pid is not None and (self.vid, self.pid) != (0, 0):
+            return f"{self.vid:04x}:{self.pid:04x}"
+        return None
+
+    def label(self) -> str:
+        ids = self.vid_pid or "VID:PID unknown, replug the device during capture to record it"
+        text = f"{self.bus_addr} ({ids})"
+        if self.name:
+            text += f" {self.name}"
+        if self.is_hub:
+            text += " [hub]"
+        return text
+
+
+def sidecar_path(capture: str | Path) -> Path:
+    return Path(str(capture) + ".devices.json")
+
+
+def snapshot_connected(root: Path | None = None) -> list[dict]:
+    """Connected USB devices from sysfs (Linux). Empty list elsewhere or when sysfs is missing."""
+    base = root or SYSFS
+    out: list[dict] = []
+    try:
+        entries = sorted(base.iterdir())
+    except OSError:
+        return out
+    for d in entries:
+        if ":" in d.name:
+            continue
+        try:
+            vid = int((d / "idVendor").read_text().strip(), 16)
+            pid = int((d / "idProduct").read_text().strip(), 16)
+            bus = int((d / "busnum").read_text().strip())
+            dev = int((d / "devnum").read_text().strip())
+        except (OSError, ValueError):
+            continue
+
+        def rd(name: str) -> str:
+            try:
+                return (d / name).read_text(errors="replace").strip()
+            except OSError:
+                return ""
+
+        cls = rd("bDeviceClass")
+        product, manuf = rd("product"), rd("manufacturer")
+        name = " ".join(x for x in (manuf, product) if x)
+        out.append({
+            "vid": vid, "pid": pid, "bus": bus, "devnum": dev,
+            "product": product, "manufacturer": manuf, "name": name,
+            "hub": cls == "09" or d.name.startswith("usb"),
+        })
+    return out
+
+
+def write_sidecar(capture: str | Path, devices: list[dict], selected: dict | None = None) -> None:
+    data = {"devices": devices, "selected": selected}
+    sidecar_path(capture).write_text(json.dumps(data, indent=1), encoding="utf-8")
+
+
+def read_sidecar(capture: str | Path) -> dict:
+    p = sidecar_path(capture)
+    try:
+        if p.is_file() and p.stat().st_size < 4 * 1024 * 1024:
+            data = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return data
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+_VIDPID = re.compile(r"(?:0x)?([0-9a-fA-F]{1,4}):(?:0x)?([0-9a-fA-F]{1,4})")
+_BUSADDR = re.compile(r"(\d+)\.(\d+)")
+
+
+def parse_selector(value) -> tuple[str, tuple[int, ...]] | None:
+    """Return ('vidpid', (vid, pid)), ('busaddr', (bus, addr)), ('addr', (addr,)) or None."""
+    if value is None:
+        return None
+    if isinstance(value, int) and not isinstance(value, bool):
+        return ("addr", (value,))
+    text = str(value).strip()
+    if not text:
+        return None
+    m = _VIDPID.fullmatch(text)
+    if m:
+        return ("vidpid", (int(m[1], 16), int(m[2], 16)))
+    m = _BUSADDR.fullmatch(text)
+    if m:
+        return ("busaddr", (int(m[1]), int(m[2])))
+    if text.isdigit():
+        return ("addr", (int(text),))
+    raise ValueError(
+        f"cannot read device {value!r}: use VID:PID (for example 04b8:0131), bus.addr (for example 1.4) "
+        "or a device address"
+    )
+
+
+def resolve_connected(selector, root: Path | None = None) -> dict | None:
+    """Find a connected device for VID:PID or bus.addr in the sysfs snapshot."""
+    sel = parse_selector(selector)
+    if sel is None:
+        return None
+    kind, val = sel
+    for d in snapshot_connected(root):
+        if kind == "vidpid" and (d["vid"], d["pid"]) == val:
+            return d
+        if kind == "busaddr" and (d["bus"], d["devnum"]) == val:
+            return d
+    return None
+
+
+def _descriptor_classes(transfers) -> dict[tuple[int, int], int]:
+    classes: dict[tuple[int, int], int] = {}
+    pending: dict[tuple[int, int], bool] = {}
+    for t in transfers:
+        if t.xfer_type != 2:
+            continue
+        key = (t.bus, t.device)
+        if t.setup and t.setup[1] == 6 and t.setup[3] == 1:
+            pending[key] = True
+        elif pending.get(key) and len(t.data) >= 18 and t.data[1] == 1:
+            classes[key] = t.data[4]
+            pending[key] = False
+    return classes
+
+
+def _descriptor_ids(transfers) -> dict[tuple[int, int], tuple[int, int]]:
+    ids: dict[tuple[int, int], tuple[int, int]] = {}
+    pending: dict[tuple[int, int], bool] = {}
+    import struct
+    for t in transfers:
+        if t.xfer_type != 2:
+            continue
+        key = (t.bus, t.device)
+        if t.setup and t.setup[1] == 6 and t.setup[3] == 1:
+            pending[key] = True
+        elif pending.get(key) and len(t.data) >= 12 and t.data[1] == 1:
+            ids[key] = struct.unpack("<HH", t.data[8:12])
+            pending[key] = False
+    return ids
+
+
+def list_devices(transfers, sidecar: dict | None = None, markers: list[dict] | None = None) -> list[SeenDevice]:
+    """Devices seen in the capture, with ids from descriptors or from the sidecar snapshot."""
+    sidecar = sidecar or {}
+    snap = [d for d in sidecar.get("devices", []) if isinstance(d, dict)]
+    ids = _descriptor_ids(transfers)
+    classes = _descriptor_classes(transfers)
+    seen: dict[tuple[int, int], SeenDevice] = {}
+    windows = []
+    for m in markers or []:
+        try:
+            windows.append((float(m["start"]), float(m.get("end") or m["start"]) + 2.0))
+        except (KeyError, TypeError, ValueError):
+            continue
+    for t in transfers:
+        key = (t.bus, t.device)
+        d = seen.get(key)
+        if d is None:
+            d = seen[key] = SeenDevice(t.bus, t.device)
+        d.packets += 1
+        d.bytes += len(t.data)
+        if t.is_out and t.data and len(t.data) <= 64 and t.xfer_type in (1, 2, 3):
+            d.out_cmds += 1
+            if any(a <= t.ts <= b for a, b in windows):
+                d.marker_hits += 1
+    for key, d in seen.items():
+        if key in ids:
+            d.vid, d.pid = ids[key]
+            d.sources.add("descriptor")
+        if classes.get(key) == 9:
+            d.is_hub = True
+        for s in snap:
+            if s.get("bus") == d.bus and s.get("devnum") == d.address:
+                if d.vid is None:
+                    d.vid, d.pid = s.get("vid"), s.get("pid")
+                    d.sources.add("snapshot")
+                d.name = d.name or s.get("name", "")
+                if s.get("hub"):
+                    d.is_hub = True
+    return sorted(seen.values(), key=lambda d: (d.bus, d.address))
+
+
+def format_device_list(devices: list[SeenDevice]) -> str:
+    lines = ["Devices in this capture:"]
+    for d in devices:
+        lines.append(
+            f"  {d.label()}: {d.packets} packets, {d.bytes} bytes, {d.out_cmds} host-to-device messages"
+        )
+    lines.append("Pick one with --device VID:PID or --device bus.addr")
+    return "\n".join(lines)
+
+
+class AmbiguousDevice(ValueError):
+    pass
+
+
+def choose_device(devices: list[SeenDevice], selector=None, sidecar: dict | None = None) -> tuple[SeenDevice | None, str]:
+    """Return (device, explanation). Raises AmbiguousDevice when the user must choose."""
+    sidecar = sidecar or {}
+    sel = parse_selector(selector)
+    if sel is None and isinstance(sidecar.get("selected"), dict):
+        s = sidecar["selected"]
+        sel = ("busaddr", (int(s["bus"]), int(s["devnum"])))
+        auto_note = "selected when the capture was started"
+    else:
+        auto_note = ""
+    if sel is not None:
+        kind, val = sel
+        matches = []
+        for d in devices:
+            if kind == "addr" and d.address == val[0]:
+                matches.append(d)
+            elif kind == "busaddr" and (d.bus, d.address) == val:
+                matches.append(d)
+            elif kind == "vidpid" and (d.vid, d.pid) == val:
+                matches.append(d)
+        if not matches and kind == "vidpid":
+            # the device may be in the snapshot but have no traffic; still report clearly
+            raise ValueError(
+                f"device {val[0]:04x}:{val[1]:04x} was not found in this capture.\n" + format_device_list(devices)
+            )
+        if not matches:
+            raise ValueError("device was not found in this capture.\n" + format_device_list(devices))
+        if len(matches) > 1 and kind != "busaddr":
+            raise AmbiguousDevice(
+                "more than one device matches. Use bus.addr:\n" + format_device_list(matches)
+            )
+        why = auto_note or "chosen with --device"
+        return matches[0], why
+
+    candidates = [d for d in devices if d.address != 0 and not d.is_hub]
+    if not candidates:
+        return None, "no device found"
+    if len(candidates) == 1:
+        return candidates[0], "the only non-hub device in the capture"
+
+    def score(d: SeenDevice) -> tuple:
+        return (d.marker_hits, d.out_cmds, -d.bytes)
+
+    ranked = sorted(candidates, key=score, reverse=True)
+    best, second = ranked[0], ranked[1]
+    if best.marker_hits and best.marker_hits > second.marker_hits:
+        return best, "its commands line up with your action markers"
+    if best.out_cmds >= 3 and best.out_cmds >= 2 * max(1, second.out_cmds) and best.marker_hits >= second.marker_hits:
+        return best, "it has the most host-to-device commands"
+    raise AmbiguousDevice(
+        "more than one USB device is in this capture, and it is not clear which one is yours.\n"
+        + format_device_list(devices)
+    )
+
+
+def select_for_analysis(capture, transfers, device=None, markers=None, labels=None):
+    """Pick the device and return (transfers of that device only, device or None, note)."""
+    from .actions import load_markers
+    from .pipeline import default_markers
+
+    marks = None
+    if not labels:
+        path = markers or default_markers(capture)
+        try:
+            if path and Path(path).is_file():
+                marks = load_markers(path)
+        except (OSError, ValueError):
+            marks = None
+    sidecar = read_sidecar(capture)
+    devices = list_devices(transfers, sidecar, marks)
+    if not devices:
+        return transfers, None, ""
+    chosen, why = choose_device(devices, device, sidecar)
+    if chosen is None:
+        return transfers, None, ""
+    kept = [t for t in transfers if t.bus == chosen.bus and t.device == chosen.address]
+    others = len(devices) - 1
+    note = f"Using device {chosen.label()} ({why})."
+    if others > 0 and device is None and not sidecar.get("selected"):
+        note += f" {others} other device(s) in this capture. To use another one, add --device VID:PID or --device bus.addr."
+    return kept, chosen, note
+
+
+def device_text(vid, pid, bus=None, address=None) -> str:
+    if vid is not None and pid is not None and (vid, pid) != (0, 0):
+        return f"{vid:04x}:{pid:04x}"
+    where = f"{bus}.{address}" if bus is not None and address is not None else "this device"
+    return f"{where} (VID:PID unknown, replug the device during capture to record it)"
