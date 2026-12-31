@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## v0.10.3 (2026-12-31)
+- New `--device` option on `capture start`, `report`, `scaffold`, `dissector`, `panel` and the MCP tools. It takes a VID:PID such as `04b8:0131` or a bus.addr such as `1.4`; a plain device address still works for analysis.
+- On Linux, `capture start --device VID:PID` records only the USB bus that device is on. The connected devices are saved next to the capture, so they can be named even when the capture has no descriptors.
+- When no device is given, usb-rea leaves out address 0 and hubs and prefers the device that received commands around your marks. It says which device it used and how to pick another, and asks you to pass `--device` when it cannot tell.
+- A device whose VID:PID is not known is shown as `bus.addr (VID:PID unknown, replug the device during capture to record it)` instead of `0000:0000`.
+- The browser interface asks "Which device is yours?" and lists the devices in the recording with their names.
+- Labels with the number first or in the middle, such as "50 DPI scan" or "scan at 75 dpi", are grouped as one setting.
+- Large bulk IN transfers (scan or print data) are summarized as data transfers instead of being decoded byte by byte.
+- A note that repeats many times is shown once with a count, and the report explains low confidence at the top.
+- The Linux real-device workflow in the README and docs/usage.md now starts with `lsusb` and uses `--device VID:PID`.
+
 ## v0.10.2 (2026-12-31)
 - Live capture no longer fails silently. Before recording, usb-rea checks that usbmon is loaded and readable on Linux, and that USBPcap is installed and has root hubs on Windows, and explains how to fix it when not.
 - On Windows, live capture records all USB root hubs when no bus is chosen, so devices on any hub are captured.
