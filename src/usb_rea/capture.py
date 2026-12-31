@@ -10,6 +10,7 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 CAPTURE_TOOLS = {"dumpcap", "tshark", "usbpcapcmd", "usbpcapcmd.exe"}
@@ -17,6 +18,7 @@ _USBP_HUB_RE = re.compile(r"\\\\\.\\USBPcap(\d+)", re.IGNORECASE)
 
 # Captures started by this process (the MCP server keeps one alive between calls).
 _running: dict[str, subprocess.Popen] = {}
+_running_extra: dict[str, list[subprocess.Popen]] = {}
 
 
 def _existing_absolute_file(path: Path) -> str | None:
@@ -195,22 +197,256 @@ def _proc_name(pid: int) -> str | None:
         return None
 
 
+def _is_windows() -> bool:
+    return sys.platform.startswith("win")
+
+
+LINUX_USB_FIX = (
+    "Load usbmon: sudo modprobe usbmon. "
+    "Then allow your user to read it: sudo setfacl -m u:$USER:r /dev/usbmon* "
+    "(or add your user to the wireshark group and log in again), or run the capture with sudo."
+)
+WINDOWS_USB_FIX = (
+    "Run the terminal or usb-rea as Administrator. If you just installed USBPcap, reboot Windows first."
+)
+
+
+def linux_preflight() -> None:
+    """Raise a clear error when Linux live capture cannot work (usbmon missing or not readable)."""
+    nodes = sorted(Path("/dev").glob("usbmon*"))
+    debug_dir = Path("/sys/kernel/debug/usb/usbmon")
+    try:
+        has_debug = debug_dir.is_dir()
+    except OSError:
+        has_debug = False
+    if not nodes and not has_debug:
+        raise RuntimeError(
+            "usbmon is not available, so USB traffic cannot be captured. "
+            "Load it with: sudo modprobe usbmon"
+        )
+    if hasattr(os, "geteuid") and os.geteuid() == 0:
+        return
+    if nodes and any(os.access(n, os.R_OK) for n in nodes):
+        return
+    tool = shutil.which("dumpcap") or shutil.which("tshark")
+    if tool and _has_capture_capability(tool):
+        return
+    if not nodes:
+        return
+    raise PermissionError(
+        "No permission to read USB traffic (/dev/usbmon* is not readable by your user). " + LINUX_USB_FIX
+    )
+
+
+def _has_capture_capability(tool: str) -> bool:
+    """True if dumpcap/tshark has file capabilities (set by the wireshark package)."""
+    try:
+        return bool(os.getxattr(os.path.realpath(tool), "security.capability"))
+    except (OSError, AttributeError):
+        return False
+
+
+def windows_preflight(bus: int = 0) -> list[int]:
+    """Return the USBPcap hub numbers to capture, or raise a clear error."""
+    if not find_usbpcap_exe():
+        raise RuntimeError(
+            "USBPcapCMD.exe not found. Install USBPcap (https://desowin.org/usbpcap/ "
+            "or select USBPcap in the Wireshark installer) and reboot."
+        )
+    hubs = []
+    for h in list_usbpcap_hubs():
+        m = _USBP_HUB_RE.search(h)
+        if m:
+            hubs.append(int(m.group(1)))
+    if bus:
+        return [bus]
+    if not hubs:
+        raise RuntimeError(
+            "USBPcap is installed but no USB root hubs were found. "
+            "This usually means Windows was not restarted after installing USBPcap. "
+            "Reboot Windows and try again. " + WINDOWS_USB_FIX
+        )
+    return sorted(set(hubs))
+
+
+def _hub_file(out: str, hub: int) -> str:
+    return f"{out}.hub{hub}"
+
+
+def _stderr_file(out: str, hub: int | None = None) -> Path:
+    return Path(f"{out}.stderr" if hub is None else f"{out}.hub{hub}.stderr")
+
+
+def _read_stderr(paths: list[Path]) -> str:
+    parts = []
+    for p in paths:
+        try:
+            text = p.read_text(encoding="utf-8", errors="replace").strip()
+        except OSError:
+            continue
+        if text:
+            parts.append(text)
+    return "\n".join(parts)
+
+
+def _explain_tool_error(text: str) -> str:
+    low = text.lower()
+    if _is_windows():
+        if "access" in low and "denied" in low or "error 5" in low or "administrator" in low:
+            return "Windows denied access to USBPcap. " + WINDOWS_USB_FIX
+        if "cannot find" in low or "does not exist" in low or "error 2" in low or "error 433" in low:
+            return ("USBPcap could not open the USB root hub. Reboot Windows if USBPcap was just installed. "
+                    + WINDOWS_USB_FIX)
+        return "USBPcapCMD stopped with an error. " + WINDOWS_USB_FIX
+    if "permission" in low or "not permitted" in low or "don't have permission" in low:
+        return "No permission to capture USB traffic. " + LINUX_USB_FIX
+    if "no such device" in low or "usbmon" in low and ("not" in low or "no such" in low):
+        return "usbmon is not available. Load it with: sudo modprobe usbmon"
+    return "The capture tool stopped with an error."
+
+
+def merge_captures(parts: list[str], out: str) -> None:
+    """Merge per-hub capture files into one file at `out` (pcap or pcapng)."""
+    blobs = []
+    for p in parts:
+        try:
+            data = Path(p).read_bytes()
+        except OSError:
+            continue
+        if data:
+            blobs.append(data)
+    if not blobs:
+        return
+    first = blobs[0]
+    if first[:4] == b"\x0a\x0d\x0d\x0a":
+        merged = b"".join(blobs)  # pcapng: sections can simply be concatenated
+    elif first[:4] in (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d"):
+        merged = first + b"".join(b[24:] for b in blobs[1:] if b[:4] == first[:4])
+    else:
+        merged = first
+    Path(out).write_bytes(merged)
+
+
+def _count_packets(path: str | Path) -> tuple[int, int]:
+    """(all packets, packets that involve a device other than a hub) in a capture."""
+    from .pcap import iter_packets, parse_usbmon, parse_usbpcap, LINUX, LINUX_MMAPPED, USBPCAP
+
+    total = 0
+    devices: dict[tuple[int, int], int] = {}
+    hub_addrs: set[tuple[int, int]] = set()
+    try:
+        for frame, ts, lt, raw in iter_packets(path):
+            total += 1
+            t = None
+            try:
+                if lt == LINUX_MMAPPED and len(raw) >= 64:
+                    t = parse_usbmon(frame, ts, raw, 64)
+                elif lt == LINUX and len(raw) >= 48:
+                    t = parse_usbmon(frame, ts, raw, 48)
+                elif lt == USBPCAP and len(raw) >= 27:
+                    t = parse_usbpcap(frame, ts, raw)
+            except Exception:
+                t = None
+            if t is None:
+                continue
+            key = (t.bus, t.device)
+            devices[key] = devices.get(key, 0) + 1
+            # GET_DESCRIPTOR(DEVICE) reply: byte 4 of the descriptor is the device class (9 = hub)
+            if t.is_in and len(t.data) >= 18 and t.data[0] == 18 and t.data[1] == 1 and t.data[4] == 9:
+                hub_addrs.add(key)
+    except (OSError, ValueError):
+        return 0, 0
+    non_hub = sum(n for key, n in devices.items() if key not in hub_addrs and key[1] != 0)
+    if not devices and total:
+        non_hub = total
+    return total, non_hub
+
+
+def empty_capture_message(path: str | Path) -> str | None:
+    """Plain-English explanation when a finished capture recorded nothing useful, else None."""
+    total, non_hub = _count_packets(path)
+    if total and non_hub:
+        return None
+    if _is_windows():
+        fixes = [
+            "Unplug the device and plug it in again after recording has started.",
+            "Use the device while recording (print a page, press buttons, change settings in its app).",
+            "Run the terminal or usb-rea as Administrator.",
+            "If you just installed USBPcap, reboot Windows.",
+            "If you chose a bus, try another one, or leave the bus unset to record all USB root hubs.",
+        ]
+    else:
+        fixes = [
+            "Unplug the device and plug it in again after recording has started.",
+            "Use the device while recording (print a page, press buttons, change settings in its app).",
+            "Check that usbmon is loaded: sudo modprobe usbmon.",
+            "Check permissions: " + LINUX_USB_FIX,
+            "If you chose a bus with --bus, try --bus 0 to record all USB buses.",
+        ]
+    head = ("Nothing was recorded: the capture file has no USB traffic." if not total else
+            "Nothing was recorded from a USB device: the capture only contains USB hub traffic.")
+    return head + " Things to try: " + " ".join(f"{i}. {f}" for i, f in enumerate(fixes, 1))
+
+
+
+def _spawn(cmd: list[str], err_path: Path) -> subprocess.Popen:
+    err = open(err_path, "wb")
+    try:
+        kwargs: dict[str, object] = {"stdout": subprocess.DEVNULL, "stderr": err}
+        if _is_windows():
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
+        return subprocess.Popen(cmd, **kwargs)
+    finally:
+        err.close()
+
+
 def start(out: str, bus: int = 0, workdir: str = ".") -> int:
-    cmd = capture_command(out, bus)
-    popen_kwargs: dict[str, object] = {
-        "stdout": subprocess.DEVNULL,
-        "stderr": subprocess.DEVNULL,
-    }
-    if sys.platform.startswith("win"):
-        popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
-    proc = subprocess.Popen(cmd, **popen_kwargs)
+    procs: list[tuple[subprocess.Popen, int | None, str]] = []
+    if _is_windows():
+        exe = find_usbpcap_exe()
+        hubs = windows_preflight(bus)
+        for hub in hubs:
+            target = out if len(hubs) == 1 else _hub_file(out, hub)
+            cmd = [exe, "-d", rf"\\.\USBPcap{hub}", "-o", target, "-A"]
+            procs.append((_spawn(cmd, _stderr_file(out, hub)), hub, target))
+    else:
+        if sys.platform.startswith("linux"):
+            linux_preflight()
+        cmd = capture_command(out, bus)
+        procs.append((_spawn(cmd, _stderr_file(out)), None, out))
+
+    # Give the tool a moment to fail (permissions, missing usbmon, access denied).
+    time.sleep(0.8)
+    failed = [(proc, hub) for proc, hub, _ in procs if proc.poll() is not None and proc.returncode != 0]
+    if failed and len(failed) == len(procs):
+        errs = [_stderr_file(out, hub) for _, hub in failed]
+        text = _read_stderr(errs)
+        for proc, hub, _ in procs:
+            _stop_process(proc)
+        msg = _explain_tool_error(text)
+        if text:
+            msg += f" Details: {text[:400]}"
+        raise RuntimeError(msg)
+
     f = _state_file(workdir)
-    _running[str(f)] = proc
-    state = {"pid": proc.pid, "tool": Path(cmd[0]).name.lower(), "start_time": _start_time(proc.pid)}
+    _running[str(f)] = procs[0][0]
+    if len(procs) > 1:
+        _running_extra[str(f)] = [p for p, _, _ in procs[1:]]
+    first = procs[0][0]
+    state = {
+        "pid": first.pid,
+        "tool": Path(cmd[0]).name.lower(),
+        "start_time": _start_time(first.pid),
+        "out": str(out),
+        "procs": [
+            {"pid": p.pid, "start_time": _start_time(p.pid), "hub": hub, "file": target}
+            for p, hub, target in procs
+        ],
+    }
     fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0), 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         json.dump(state, fh)
-    return proc.pid
+    return first.pid
 
 
 def _matches(state: dict) -> bool:
@@ -281,9 +517,26 @@ def _stop_process(proc: subprocess.Popen) -> None:
         pass
 
 
+def _signal_pid(state: dict, pid: int, start_time) -> None:
+    """Signal one saved capture PID after the same identity checks as the main PID."""
+    sub = dict(state, pid=pid, start_time=start_time)
+    if not _matches(sub):
+        return
+    try:
+        if sys.platform.startswith("win"):
+            os.kill(pid, getattr(signal, "CTRL_BREAK_EVENT", signal.SIGTERM))
+        else:
+            os.kill(pid, signal.SIGINT)
+    except (ProcessLookupError, PermissionError, OSError):
+        pass
+
+
 def stop(workdir: str = ".") -> bool:
+    global last_stop_note
+    last_stop_note = None
     f = _state_file(workdir)
     proc = _running.pop(str(f), None)
+    extra = _running_extra.pop(str(f), [])
     state = None
     if f.exists() and not f.is_symlink():
         try:
@@ -294,27 +547,67 @@ def stop(workdir: str = ".") -> bool:
         f.unlink()
     if proc is not None:
         _stop_process(proc)
-        return True
-    if not isinstance(state, dict):
-        return False
-    if sys.platform.startswith("win") and not _matches(state):
-        pid = state.get("pid")
-        info = _windows_process_info(pid) if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0 else None
-        if info is None or state.get("tool") not in CAPTURE_TOOLS:
-            # Nothing to stop: the process is gone or cannot be read, or the saved state
-            # does not name a capture tool. Nothing was signalled.
-            return True
-        raise ValueError(
-            "refusing to stop the capture: the saved process is no longer the USBPcapCMD.exe "
-            "that usb-rea started. Stop USBPcapCMD.exe from Task Manager if it is still running."
-        )
-    if _matches(state):
-        try:
-            if sys.platform.startswith("win"):
-                sig = getattr(signal, "CTRL_BREAK_EVENT", signal.SIGTERM)
-                os.kill(state["pid"], sig)
-            else:
-                os.kill(state["pid"], signal.SIGINT)
-        except (ProcessLookupError, PermissionError, OSError):
-            pass
+        for p in extra:
+            _stop_process(p)
+    else:
+        if not isinstance(state, dict):
+            return False
+        if sys.platform.startswith("win") and not _matches(state):
+            pid = state.get("pid")
+            info = _windows_process_info(pid) if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0 else None
+            if info is None or state.get("tool") not in CAPTURE_TOOLS:
+                # Nothing to stop: the process is gone or cannot be read, or the saved state
+                # does not name a capture tool. Nothing was signalled.
+                _finish_files(state)
+                return True
+            raise ValueError(
+                "refusing to stop the capture: the saved process is no longer the USBPcapCMD.exe "
+                "that usb-rea started. Stop USBPcapCMD.exe from Task Manager if it is still running."
+            )
+        if _matches(state):
+            try:
+                if sys.platform.startswith("win"):
+                    sig = getattr(signal, "CTRL_BREAK_EVENT", signal.SIGTERM)
+                    os.kill(state["pid"], sig)
+                else:
+                    os.kill(state["pid"], signal.SIGINT)
+            except (ProcessLookupError, PermissionError, OSError):
+                pass
+        for item in state.get("procs", [])[1:] if isinstance(state.get("procs"), list) else []:
+            if isinstance(item, dict):
+                _signal_pid(state, item.get("pid"), item.get("start_time"))
+        time.sleep(0.5)
+    if isinstance(state, dict):
+        _finish_files(state)
     return True
+
+
+def _finish_files(state: dict) -> None:
+    """Merge per-hub files into the output and remember why a capture may be empty."""
+    global last_stop_note
+    out = state.get("out")
+    procs = state.get("procs") if isinstance(state.get("procs"), list) else []
+    if not isinstance(out, str) or not out:
+        return
+    parts = [i.get("file") for i in procs if isinstance(i, dict) and isinstance(i.get("file"), str)]
+    if len(parts) > 1:
+        merge_captures(parts, out)
+        for part in parts:
+            try:
+                Path(part).unlink()
+            except OSError:
+                pass
+    errs = [_stderr_file(out, i.get("hub")) for i in procs if isinstance(i, dict)] or [_stderr_file(out)]
+    text = _read_stderr(errs)
+    for e in errs:
+        try:
+            e.unlink()
+        except OSError:
+            pass
+    note = empty_capture_message(out)
+    if note and text:
+        note += f" The capture tool reported: {text[:400]}"
+    last_stop_note = note
+
+
+last_stop_note: str | None = None

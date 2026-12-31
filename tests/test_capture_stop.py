@@ -79,6 +79,8 @@ def test_symlinked_state_file_is_not_followed(tmp_path, private_runtime):
 
 def test_start_then_stop_signals_own_child(tmp_path, private_runtime, monkeypatch):
     monkeypatch.setattr(capture, "capture_command", lambda out, bus=0: [sys.executable, "-c", "import time; time.sleep(30)"])
+    monkeypatch.setattr(capture, "linux_preflight", lambda: None)
+    monkeypatch.setattr(capture.sys, "platform", "linux")
     pid = capture.start("x.pcapng", workdir=str(tmp_path))
     proc = capture._running[str(capture._state_file(str(tmp_path)))]
     assert not (tmp_path / ".usb-rea-capture.pid").exists()
@@ -151,7 +153,8 @@ def test_list_usbpcap_hubs_empty_on_linux(monkeypatch):
 
 def test_windows_start_sets_process_group_and_clean_stop(tmp_path, private_runtime, monkeypatch):
     monkeypatch.setattr(capture.sys, "platform", "win32")
-    monkeypatch.setattr(capture, "capture_command", lambda out, bus=0: ["USBPcapCMD.exe", "-d", r"\\.\USBPcap1", "-o", out, "-A"])
+    monkeypatch.setattr(capture, "find_usbpcap_exe", lambda: "USBPcapCMD.exe")
+    monkeypatch.setattr(capture, "windows_preflight", lambda bus=0: [1])
     monkeypatch.setattr(capture.subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200, raising=False)
     monkeypatch.setattr(capture.signal, "CTRL_BREAK_EVENT", 1, raising=False)
 
