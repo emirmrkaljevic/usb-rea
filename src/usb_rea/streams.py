@@ -1017,35 +1017,90 @@ def drop_ids(transfers, groups):
 
 def find_firmware_uploads(transfers, marks=None, min_packet: int = 512, min_total: int = 4096,
                          gap: float = 1.0) -> list[dict]:
-    """Bursts of large host-to-device writes (bulk OUT, or vendor control OUT) that look like a
-    firmware or data upload. Returns one entry per burst."""
+    """Bursts of large host-to-device writes (bulk OUT, or vendor control OUT) or sequences of
+    smaller vendor control OUT memory writes (e.g. 64-byte GT6801 firmware blocks) that look like
+    a firmware or data upload. Returns one entry per burst."""
+    import struct as _st
+    from collections import Counter as _Counter
+
+    def _is_vendor_ctrl_out(t) -> bool:
+        return (t.is_out and t.xfer_type == 2 and t.setup is not None
+                and ((t.setup[0] >> 5) & 3) == 2)
+
+    # Pass 1: large bulk OUT or vendor control OUT (>= min_packet)
     big = [t for t in transfers if t.is_out and len(t.data) >= min_packet
-           and (t.xfer_type == 3 or (t.xfer_type == 2 and t.setup is not None and ((t.setup[0] >> 5) & 3) == 2))]
+           and (t.xfer_type == 3 or _is_vendor_ctrl_out(t))]
     big.sort(key=lambda t: t.ts)
     bursts: list[list] = []
+    used_ids: set[int] = set()
     for t in big:
-        if bursts and t.ts - bursts[-1][-1].ts <= gap and t.endpoint == bursts[-1][-1].endpoint:
+        if bursts and t.ts - bursts[-1][-1].ts <= gap and t.endpoint == bursts[-1][-1].endpoint and t.xfer_type == bursts[-1][-1].xfer_type:
             bursts[-1].append(t)
         else:
             bursts.append([t])
-    out = []
+    bursts = [b for b in bursts if sum(len(t.data) for t in b) >= min_total]
+    for b in bursts:
+        used_ids.update(id(t) for t in b)
+
+    # Pass 2: smaller vendor control OUT memory-write bursts (e.g. 64-byte firmware blocks)
+    ctrl = [t for t in transfers if _is_vendor_ctrl_out(t) and 16 <= len(t.data) < min_packet
+            and id(t) not in used_ids]
+    ctrl.sort(key=lambda t: t.ts)
+    cbursts: list[list] = []
+    for t in ctrl:
+        key = (t.setup[0], t.setup[1], t.setup[2:4])
+        if cbursts:
+            prev = cbursts[-1][-1]
+            pkey = (prev.setup[0], prev.setup[1], prev.setup[2:4])
+            if t.ts - prev.ts <= gap and key == pkey:
+                cbursts[-1].append(t)
+                continue
+        cbursts.append([t])
+    for b in cbursts:
+        total = sum(len(t.data) for t in b)
+        if len(b) < 16 or total < min_total:
+            continue
+        windexes = {t.setup[4:6] for t in b}
+        distinct_data = {t.data for t in b}
+        if len(windexes) >= 2 or len(distinct_data) >= 8:
+            bursts.append(b)
+            used_ids.update(id(t) for t in b)
+
+    bursts.sort(key=lambda b: b[0].ts)
     windows = []
     for m in marks or []:
         try:
             windows.append((float(m["start"]), float(m.get("end") or float("inf")), m.get("label", "")))
         except (KeyError, TypeError, ValueError):
             continue
+
+    ctrl_ins = [t for t in transfers if t.is_in and t.xfer_type == 2]
+    out = []
     for b in bursts:
         total = sum(len(t.data) for t in b)
-        if total < min_total:
-            continue
         labels = [lb for a, e, lb in windows if a <= b[0].ts <= e]
         before = bool(windows) and b[0].ts < windows[0][0]
+        ids = {id(t) for t in b}
+        chunk_size = _Counter(len(t.data) for t in b).most_common(1)[0][0]
+        setup_hex = b[0].setup.hex() if b[0].xfer_type == 2 and b[0].setup is not None else None
+        windex_step = 0
+        if b[0].xfer_type == 2 and len(b) >= 2 and b[0].setup is not None:
+            wis = [_st.unpack("<H", t.setup[4:6])[0] for t in b]
+            steps = [wis[i + 1] - wis[i] for i in range(len(wis) - 1)]
+            if steps and len(set(steps)) == 1 and steps[0] > 0:
+                windex_step = steps[0]
+            # Also exclude paired vendor control IN verification reads inside the burst window
+            t_start, t_end = b[0].ts, b[-1].ts + 0.05
+            in_win = [t for t in ctrl_ins if t_start <= t.ts <= t_end]
+            if len(in_win) >= len(b) // 2:
+                for t in in_win:
+                    ids.add(id(t))
         out.append({
             "endpoint": b[0].endpoint, "xfer_type": b[0].xfer_type,
             "packets": len(b), "bytes": total, "frames": [t.frame for t in b[:5]],
+            "chunk_size": chunk_size, "setup": setup_hex, "windex_step": windex_step,
             "action": labels[0] if labels else ("before the first mark" if before else ""),
-            "ids": {id(t) for t in b},
+            "ids": ids,
         })
     if out:
         actions = {u["action"] for u in out if u["action"] and u["action"] != "before the first mark"}

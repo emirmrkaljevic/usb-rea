@@ -1,0 +1,289 @@
+"""End-to-end regression test for a firmware-less GT6801 USB scanner (05d8:4002).
+
+Protocol ground truth from SANE sane-backends (https://gitlab.com/sane-project/backends):
+- backend/gt68xx_devices.c: 0x05d8:0x4002 (Mustek BearPaw 1200 CU / Artec Ultima 2000),
+  mustek_gt6801_command_set (bmRequestType=0x40, bRequest=0x01, memory_write=0x2009,
+  memory_read=0x200a, send_cmd=0x2010/wIndex=0x3f40, recv_res=0x2011/wIndex=0x3f00).
+- backend/gt68xx_gt6801.c: gt6801_download_firmware sends 64-byte vendor control OUT blocks
+  (wValue=0x2009, wIndex=addr) with 64-byte memory_read checks (wValue=0x200a), then boot_req
+  (69 01 c0 1c).
+- backend/gt68xx_generic.c: gt68xx_generic_setup_scan builds a 64-byte command packet (20 01 ...)
+  with xdpi (u16le) at bytes 12-13, scan_bpl at 16-17, scan_ys at 18-19, ydpi (u16le) at 22-23,
+  and 0x00 padding in bytes 24-63.
+- backend/gt68xx_low.c: gt68xx_device_read_raw reads scanned image data over bulk IN.
+"""
+import json
+import os
+import stat
+import struct
+import sys
+import time
+from pathlib import Path
+
+import pytest
+
+from usb_rea import capture, devices
+from usb_rea.cli import main
+from usb_rea.pipeline import analyze
+from usb_rea.synth import UsbmonWriter
+from usb_rea.ui.server import UIState
+
+BT = chr(96)
+
+
+def make_gt6801_capture(
+    out_pcap: Path,
+    mark_times: list[tuple[str, float]],
+    *,
+    reenumerate: bool = False,
+    upload_every_scan: bool = True,
+) -> None:
+    """Build a usbmon pcap of a GT6801 (05d8:4002) scan session with unrelated bus-1 devices."""
+    w = UsbmonWriter(bus=1, dev=7)
+
+    def dev_req(ts, bus, dev, payload64, reply_cmd=None):
+        w.bus, w.dev = bus, dev
+        setup_out = struct.pack("<BBHHH", 0x40, 0x01, 0x2010, 0x3F40, 64)
+        w.control_out(ts, setup_out, payload64)
+        setup_in = struct.pack("<BBHHH", 0xC0, 0x01, 0x2011, 0x3F00, 64)
+        rep = bytearray(64)
+        rep[0] = 0x00
+        rep[1] = payload64[0] if reply_cmd is None else reply_cmd
+        w.control_in(ts + 0.002, setup_in, bytes(rep))
+
+    def cmd_pkt(b0, b1=0x01, extra=b""):
+        buf = bytearray(64)
+        buf[0] = b0
+        buf[1] = b1
+        buf[2:2 + len(extra)] = extra
+        return bytes(buf)
+
+    def setup_scan_pkt(dpi: int) -> bytes:
+        buf = bytearray(64)
+        buf[0x00] = 0x20
+        buf[0x01] = 0x01
+        struct.pack_into("<HHHH", buf, 0x02, 307, 7062, 0, 5125)
+        buf[0x0A] = 0x08
+        buf[0x0B] = 0x20
+        struct.pack_into("<H", buf, 0x0C, dpi)
+        buf[0x0E] = 0x12
+        buf[0x0F] = 0x00
+        scan_bpl = ((dpi * 8 + 63) // 64) * 64
+        scan_ys = dpi * 11
+        struct.pack_into("<HH", buf, 0x10, scan_bpl, scan_ys)
+        buf[0x14] = 0x07
+        buf[0x15] = 0x04
+        struct.pack_into("<H", buf, 0x16, dpi)
+        return bytes(buf)
+
+    cur_dev = 7
+    for i, (label, start_ts) in enumerate(mark_times):
+        dpi = int(label.split()[-1])
+        ts = start_ts + 0.02
+
+        # Unrelated bus-1 devices: root hub (1.1), keyboard (1.2), mouse (1.3)
+        w.bus, w.dev = 1, 1
+        w.in_(ts + 0.005, 0x81, b"\x02")
+        w.bus, w.dev = 1, 2
+        w.in_(ts + 0.01, 0x81, bytes([0, 0, 0x28, 0, 0, 0, 0, 0]))
+        w.bus, w.dev = 1, 3
+        for m in range(10):
+            w.in_(ts + 0.01 + m * 0.02, 0x81, bytes([0, (m % 3) & 0xFF, 0, 0]))
+
+        # Firmware check + 64-byte vendor control OUT download
+        need_fw = upload_every_scan or i == 0
+        dev_req(ts + 0.02, 1, cur_dev, cmd_pkt(0x50, 0x01, b"\x80"), reply_cmd=0x00 if need_fw else 0x50)
+        if need_fw:
+            w.bus, w.dev = 1, cur_dev
+            for blk in range(128):
+                addr = blk * 64
+                ft = ts + 0.04 + blk * 0.002
+                w.control_out(ft, struct.pack("<BBHHH", 0x40, 0x01, 0x2009, addr, 64),
+                              bytes([(blk + b) & 0xFF for b in range(64)]))
+                chk = bytearray(64)
+                chk[0], chk[1] = 0x00, 0x09
+                w.control_in(ft + 0.0005, struct.pack("<BBHHH", 0xC0, 0x01, 0x200A, 0x3F00, 64), bytes(chk))
+            dev_req(ts + 0.35, 1, cur_dev, cmd_pkt(0x69, 0x01, b"\xc0\x1c"))
+            if reenumerate:
+                cur_dev += 1
+
+        # Per-scan setup + bulk IN scan data + stop
+        t = ts + 0.40
+        dev_req(t, 1, cur_dev, cmd_pkt(0x10, 0x01))
+        dev_req(t + 0.01, 1, cur_dev, cmd_pkt(0x25, 0x01, b"\x01"))
+        dev_req(t + 0.02, 1, cur_dev, cmd_pkt(0x12, 0x01))
+        dev_req(t + 0.03, 1, cur_dev, cmd_pkt(0x24, 0x01))
+        dev_req(t + 0.04, 1, cur_dev, cmd_pkt(0x22, 0x01, b"\x00\x00\x00\x00\x00\x00"))
+        dev_req(t + 0.05, 1, cur_dev, cmd_pkt(0x76, 0x01, b"\x10\x00\x10\x00\x10\x00"))
+        dev_req(t + 0.06, 1, cur_dev, setup_scan_pkt(dpi))
+        dev_req(t + 0.07, 1, cur_dev, cmd_pkt(0x43, 0x01))
+        for p in range(2):
+            dev_req(t + 0.10 + p * 0.03, 1, cur_dev, cmd_pkt(0x35, 0x01))
+
+        w.bus, w.dev = 1, cur_dev
+        for c in range(max(4, dpi // 10)):
+            w.in_(t + 0.20 + c * 0.01, 0x81, b"\x00" * 4096, xtype=3)
+
+        dev_req(t + 0.50, 1, cur_dev, cmd_pkt(0x42, 0x01))
+        dev_req(t + 0.51, 1, cur_dev, cmd_pkt(0x12, 0x01))
+        dev_req(t + 0.52, 1, cur_dev, cmd_pkt(0x24, 0x01))
+
+    w.save(out_pcap)
+
+
+def _make_sysfs(tmp_path: Path) -> Path:
+    root = tmp_path / "sysfs"
+    root.mkdir()
+    rows = [
+        ("usb1", "1d6b", "0002", 1, 1, "09", "Linux", "xHCI Host Controller"),
+        ("1-2", "046d", "c52b", 1, 2, "00", "Logitech", "USB Keyboard"),
+        ("1-3", "046d", "c077", 1, 3, "00", "Logitech", "USB Mouse"),
+        ("1-7", "05d8", "4002", 1, 7, "00", "Artec", "Ultima 2000"),
+    ]
+    for name, vid, pid, bus, dev, cls, man, prod in rows:
+        d = root / name
+        d.mkdir()
+        for k, v in dict(
+            idVendor=vid, idProduct=pid, busnum=str(bus), devnum=str(dev),
+            bDeviceClass=cls, manufacturer=man, product=prod,
+        ).items():
+            (d / k).write_text(v + "\n", encoding="utf-8")
+    return root
+
+
+@pytest.mark.skipif(sys.platform.startswith("win"), reason="Linux usbmon/sysfs end-to-end CLI flow")
+def test_scanner_full_cli_workflow_with_dumpcap_shim(tmp_path, monkeypatch, capsys):
+    root = _make_sysfs(tmp_path)
+    monkeypatch.setattr(devices, "SYSFS", root)
+    monkeypatch.setattr(capture, "linux_preflight", lambda: None)
+
+    # Shim dumpcap on PATH: waits until SIGTERM/SIGINT, then writes the replayed capture
+    # aligned to the real marks written during the session.
+    shim_dir = tmp_path / "bin"
+    shim_dir.mkdir()
+    dumpcap = shim_dir / "dumpcap"
+    dumpcap.write_text(
+        f"#!{sys.executable}\n"
+        "import signal, sys, time\n"
+        "out = sys.argv[sys.argv.index('-w') + 1]\n"
+        "iface = sys.argv[sys.argv.index('-i') + 1]\n"
+        "open(out + '.iface', 'w').write(iface)\n"
+        "stop = False\n"
+        "def _h(*_): global stop; stop = True\n"
+        "signal.signal(signal.SIGTERM, _h)\n"
+        "signal.signal(signal.SIGINT, _h)\n"
+        "while not stop:\n"
+        "    time.sleep(0.05)\n",
+        encoding="utf-8",
+    )
+    dumpcap.chmod(dumpcap.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setenv("PATH", str(shim_dir) + os.pathsep + os.environ.get("PATH", ""))
+    monkeypatch.chdir(tmp_path)
+
+    # 1) capture start --device 05d8:4002
+    assert main(["capture", "start", "-o", "scanner.pcapng", "--device", "05d8:4002"]) == 0
+    start_out = capsys.readouterr().out
+    assert "recording only bus 1" in start_out
+    assert "05d8:4002" in start_out
+    assert "you do not need to replug" in start_out
+    assert (tmp_path / "scanner.pcapng.iface").read_text() == "usbmon1"
+
+    # 2) mark 4 DPI values with realistic spacing
+    base = time.time()
+    mark_times = []
+    for i, dpi in enumerate((50, 75, 100, 150)):
+        assert main(["mark", "-m", "scanner.pcapng.actions.json", f"dpi {dpi}"]) == 0
+        capsys.readouterr()
+        mark_times.append((f"dpi {dpi}", base + i * 2.0))
+
+    # Align mark timestamps to the synthetic scan windows so the test stays fast
+    marks = json.loads((tmp_path / "scanner.pcapng.actions.json").read_text())
+    for m, (_, ts) in zip(marks, mark_times):
+        m["start"] = ts
+        m["end"] = None
+    (tmp_path / "scanner.pcapng.actions.json").write_text(json.dumps(marks))
+
+    # 3) replay the prepared pcap into scanner.pcapng before stopping (as dumpcap would flush it)
+    make_gt6801_capture(tmp_path / "scanner.pcapng", mark_times)
+    assert main(["capture", "stop"]) == 0
+    stop_out = capsys.readouterr().out
+    assert "stopped" in stop_out and "Nothing was recorded" not in stop_out
+
+    # 4) report, scaffold, dissector
+    assert main(["report", "scanner.pcapng", "-o", "report.md"]) == 0
+    rep_err = capsys.readouterr().err
+    assert "05d8:4002" in rep_err and "Artec Ultima 2000" in rep_err
+    assert "VID:PID unknown" not in rep_err and "replug" not in rep_err
+
+    assert main(["scaffold", "scanner.pcapng", "-o", "scanner_driver.py"]) == 0
+    capsys.readouterr()
+    assert main(["dissector", "scanner.pcapng", "-o", "scanner.lua"]) == 0
+    capsys.readouterr()
+
+    report = (tmp_path / "report.md").read_text(encoding="utf-8")
+    assert f"Device: {BT}05d8:4002{BT}" in report
+    assert "0000:0000" not in report
+    assert "## Firmware or data upload" in report
+    assert "32768 bytes" in report
+    assert "repeats before every action" in report
+    assert "## Data transfers" in report
+    assert f"## {BT}dpi{BT}" in report
+    assert "- Confidence: 100%" in report
+    assert "| 12 | value | " + BT + "round(value * 1 + 0)" + BT + " |" in report
+    assert "| 22 | value | " + BT + "round(value * 1 + 0)" + BT + " |" in report
+    assert "fewer than 3 samples" not in report
+    assert "23-63 | const" in report
+
+    driver = (tmp_path / "scanner_driver.py").read_text(encoding="utf-8")
+    compile(driver, "scanner_driver.py", "exec")
+    assert "VID = 0x05d8" in driver and "PID = 0x4002" in driver
+    assert "def upload_firmware(" in driver
+    assert "ctrl_transfer(0x40, 0x01, 0x2009, i, block)" in driver
+    assert "def set_dpi(" in driver
+    assert "query_control_read_c0010a20" not in driver
+
+    lua = (tmp_path / "scanner.lua").read_text(encoding="utf-8")
+    assert "05d8:4002" in lua and "dpi" in lua
+    assert "Proto(" in lua
+
+
+def test_scanner_reenumeration_groups_all_four_actions(tmp_path):
+    t0 = 1_798_748_530.0
+    mark_times = [(f"dpi {d}", t0 + i * 25.0) for i, d in enumerate((50, 75, 100, 150))]
+    cap = tmp_path / "scanner.pcapng"
+    marks_path = tmp_path / "scanner.pcapng.actions.json"
+    marks_path.write_text(json.dumps([{"label": lb, "start": ts, "end": None} for lb, ts in mark_times]))
+    snap = devices.snapshot_connected(_make_sysfs(tmp_path))
+    sel = next(d for d in snap if d["vid"] == 0x05D8)
+    devices.write_sidecar(cap, snap, sel)
+    make_gt6801_capture(cap, mark_times, reenumerate=True)
+
+    proto = analyze(cap, marks_path)
+    assert (proto.vid, proto.pid) == (0x05D8, 0x4002)
+    assert [c.name for c in proto.commands] == ["dpi"]
+    assert proto.commands[0].confidence == 1.0
+    assert len({lb for lb, _, _ in proto.commands[0].samples}) == 4
+    assert not any("ignored" in n for n in proto.commands[0].notes)
+    assert proto.firmware and len(proto.firmware) == 4
+
+
+def test_scanner_ui_state_uses_sidecar_name_and_ids(tmp_path):
+    t0 = 1_798_748_530.0
+    mark_times = [(f"dpi {d}", t0 + i * 25.0) for i, d in enumerate((50, 75, 100, 150))]
+    cap = tmp_path / "scanner.pcapng"
+    marks_path = tmp_path / "scanner.pcapng.actions.json"
+    marks_path.write_text(json.dumps([{"label": lb, "start": ts, "end": None} for lb, ts in mark_times]))
+    snap = devices.snapshot_connected(_make_sysfs(tmp_path))
+    sel = next(d for d in snap if d["vid"] == 0x05D8)
+    devices.write_sidecar(cap, snap, sel)
+    make_gt6801_capture(cap, mark_times)
+
+    ui = UIState()
+    try:
+        state = ui.load_file(cap)
+        assert state["mode"] == "results"
+        assert state["summary"]["vid_pid"] == "05d8:4002"
+        assert state["summary"]["device_name"] == "Artec Ultima 2000"
+        assert [c["name"] for c in state["summary"]["commands"]] == ["dpi"]
+    finally:
+        ui.reset()

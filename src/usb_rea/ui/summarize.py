@@ -183,6 +183,7 @@ def _lookup_name(vid: int | None, pid: int | None) -> tuple[str | None, str]:
 def summarize_protocol(proto: Protocol, filename: str = "") -> dict[str, Any]:
     """Convert an inferred Protocol into a calm, UI-ready dictionary."""
     vid_pid, device_name = _lookup_name(proto.vid, proto.pid)
+    device_name = device_name or getattr(proto, "device_name", "")
     commands: list[dict[str, Any]] = []
     for cmd in proto.commands:
         samples, shown_len = _format_samples(cmd)

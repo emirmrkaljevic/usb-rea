@@ -349,7 +349,12 @@ def select_for_analysis(capture, transfers, device=None, markers=None, labels=No
     if chosen is None:
         return transfers, None, ""
     keys = addresses_of_selected(devices, sidecar, chosen)
-    kept = [t for t in transfers if (t.bus, t.device) in keys]
+    if len(keys) > 1:
+        from dataclasses import replace
+        kept = [replace(t, device=chosen.address) if t.device != chosen.address else t
+                for t in transfers if (t.bus, t.device) in keys]
+    else:
+        kept = [t for t in transfers if (t.bus, t.device) in keys]
     if chosen.vid_pid is None:
         for d in devices:
             if (d.bus, d.address) in keys and d.vid_pid:
@@ -388,7 +393,7 @@ def _moved_addresses(devices: list[SeenDevice], sidecar: dict, selected: dict) -
     others = _known_others(sidecar, selected)
     found = [d for d in devices if d.bus == selected["bus"] and d.address != 0 and not d.is_hub
              and (d.bus, d.address) not in others
-             and (d.vid_pid is None or d.vid_pid == f"{selected['vid']:04x}:{selected['pid']:04x}")]
+             and (d.vid is None or d.vid == selected["vid"])]
     return sorted(found, key=lambda d: (-d.out_cmds, -d.packets))
 
 

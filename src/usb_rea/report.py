@@ -95,11 +95,18 @@ def render(proto: Protocol, capture: str = "", sha256: str = "") -> str:
             f = fields.pop(0)
             run = [f]
             # one value written to several bytes in a row (e.g. one duty per temperature step): one row
-            while f.kind == "value" and f.width == 1 and fields and fields[0].offset == run[-1].offset + 1 \
-                    and fields[0].kind == "value" and fields[0].describe() == f.describe():
-                run.append(fields.pop(0))
-            if len(run) >= 3:
+            if f.kind == "value" and f.width == 1:
+                while fields and fields[0].offset == run[-1].offset + 1 \
+                        and fields[0].kind == "value" and fields[0].describe() == f.describe():
+                    run.append(fields.pop(0))
+            elif f.kind == "const" and f.width == 1:
+                while fields and fields[0].offset == run[-1].offset + 1 \
+                        and fields[0].kind == "const" and fields[0].const == f.const:
+                    run.append(fields.pop(0))
+            if f.kind == "value" and len(run) >= 3:
                 L.append(f"| {f.offset}-{run[-1].offset} | value | `{f.describe()}` (each byte) |")
+            elif f.kind == "const" and len(run) >= 4:
+                L.append(f"| {f.offset}-{run[-1].offset} | const | `{f.describe()}` ({len(run)} bytes) |")
             else:
                 L += [f"| {x.offset} | {x.kind} | `{x.describe()}` |" for x in run]
         L += ["", "Evidence:", "", "| Action | Payload | Frame |", "|---|---|---|"]
@@ -427,6 +434,13 @@ def _responses(proto: Protocol) -> list[str]:
             while f.kind == "reading" and f.width == 1 and not f.name and fields and fields[0].kind == "reading" \
                     and fields[0].width == 1 and not fields[0].name and fields[0].offset == run[-1].offset + 1:
                 run.append(fields.pop(0))
+            if f.kind == "const" and f.width == 1:
+                while fields and fields[0].kind == "const" and fields[0].width == 1 \
+                        and fields[0].const == f.const and fields[0].offset == run[-1].offset + 1:
+                    run.append(fields.pop(0))
+                if len(run) >= 4:
+                    L.append(f"| {f.offset}-{run[-1].offset} | const | `{f.describe()}` ({len(run)} bytes) |")
+                    continue
             if len(run) >= 4:  # a block of unnamed byte readings: one row
                 lo, hi = min(x.limits[0] for x in run), max(x.limits[1] for x in run)
                 L.append(f"| {f.offset}-{run[-1].offset} | reading | `u8 readings, seen {lo}..{hi}` |")

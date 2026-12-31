@@ -371,7 +371,14 @@ class UIState:
             if sidecar.stat().st_size > MAX_UPLOAD_BYTES:
                 raise ValueError("Markers file exceeds the 64 MB size limit.")
             markers_raw = sidecar.read_bytes()
-        return self.analyze_bytes(raw, src.name, labels=labels_list, markers_bytes=markers_raw)
+        from ..devices import sidecar_path
+        dev_side = sidecar_path(src)
+        devices_raw: bytes | None = None
+        if dev_side.is_file() and dev_side.stat().st_size < 4 * 1024 * 1024:
+            devices_raw = dev_side.read_bytes()
+        return self.analyze_bytes(
+            raw, src.name, labels=labels_list, markers_bytes=markers_raw, devices_bytes=devices_raw
+        )
 
     def analyze_bytes(
         self,
@@ -380,6 +387,7 @@ class UIState:
         *,
         labels: list[str] | None = None,
         markers_bytes: bytes | None = None,
+        devices_bytes: bytes | None = None,
     ) -> dict[str, Any]:
         if not raw:
             raise ValueError("Capture file is empty.")
@@ -396,6 +404,13 @@ class UIState:
             _write_private(markers_path, markers_bytes)
         elif default_markers(dest).exists():
             default_markers(dest).unlink()
+
+        from ..devices import sidecar_path
+        dev_dest = sidecar_path(dest)
+        if devices_bytes:
+            _write_private(dev_dest, devices_bytes)
+        elif dev_dest.exists():
+            dev_dest.unlink()
 
         return self._run_analysis(dest, safe_name, markers_path=markers_path, labels=labels)
 

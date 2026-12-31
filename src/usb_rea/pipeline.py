@@ -27,7 +27,11 @@ def analyze(capture: str | Path, markers: str | Path | None = None, device: int 
     from .streams import drop_streams, find_streams
     # pictures or video sent to a screen: thousands of image chunks that would drown the commands,
     # so the stream's packets and its per-frame acks are set aside first
-    streams = find_streams(ts)
+    streams = [
+        st for st in find_streams(ts)
+        if not (st.get("raw") and not st.get("header_packet") and not st.get("header_len")
+                and not st.get("ack") and (st.get("fps") is None or st["fps"] < 0.05))
+    ]
     ts = drop_streams(ts, streams)
     from .streams import find_bulk_in_data, drop_ids
     bulk_data = find_bulk_in_data(ts)

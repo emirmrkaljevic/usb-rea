@@ -814,23 +814,42 @@ def generate(proto: Protocol, backend: str = "pyusb") -> str:
         fw = proto.firmware
         total = sum(u["bytes"] for u in fw)
         every = " It was uploaded again before every action in the capture." if fw[0].get("every_action") else ""
+        chunk = fw[0].get("chunk_size") or 4096
+        if fw[0].get("xfer_type") == 2 and fw[0].get("setup"):
+            import struct as _st
+            req_type, req, wval, widx, _ = _st.unpack("<BBHHH", bytes.fromhex(fw[0]["setup"]))
+            step = fw[0].get("windex_step") or 0
+            idx_expr = "i" if step else f"0x{widx:04x}"
+            send_lines = [
+                "    for i in range(0, len(data), chunk):",
+                "        block = data[i:i + chunk]",
+                "        if len(block) < chunk:",
+                "            block = block + bytes(chunk - len(block))",
+                f"        dev.ctrl_transfer(0x{req_type:02x}, 0x{req:02x}, 0x{wval:04x}, {idx_expr}, block)",
+            ]
+            ep_line = f"FIRMWARE_CONTROL = (0x{req_type:02x}, 0x{req:02x}, 0x{wval:04x})"
+        else:
+            send_lines = [
+                "    for i in range(0, len(data), chunk):",
+                "        dev.write(FIRMWARE_ENDPOINT, data[i:i + chunk])",
+            ]
+            ep_line = f"FIRMWARE_ENDPOINT = 0x{fw[0]['endpoint']:02x}"
         hook = [
             "# TODO: this device has no firmware of its own. The vendor app or driver uploads the firmware",
             f"# before it works ({total} bytes of large writes were seen in the capture).{every}",
             "# The firmware bytes are not included here. Put the firmware file you are allowed to use at",
             "# FIRMWARE_FILE and call upload_firmware(dev) after opening the device and before any command.",
             "FIRMWARE_FILE = None  # TODO: path to the firmware file",
-            f"FIRMWARE_ENDPOINT = 0x{fw[0]['endpoint']:02x}",
+            ep_line,
             "",
             "",
-            "def upload_firmware(dev, path=FIRMWARE_FILE, chunk=4096):",
+            f"def upload_firmware(dev, path=FIRMWARE_FILE, chunk={chunk}):",
             '    """Send the firmware file to the device. Call it once after the device is opened."""',
             "    if not path:",
             "        raise RuntimeError('Set FIRMWARE_FILE to the firmware file before uploading')",
             "    with open(path, 'rb') as fh:",
             "        data = fh.read()",
-            "    for i in range(0, len(data), chunk):",
-            "        dev.write(FIRMWARE_ENDPOINT, data[i:i + chunk])",
+            *send_lines,
             "",
         ]
         out.append("\n".join(hook) + "\n")
