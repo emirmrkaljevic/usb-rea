@@ -1,6 +1,14 @@
 # Changelog
 
 ## Unreleased
+
+## v0.10.0 (2026-12-31)
+- Windows support. Live capture in `usb-rea capture` and `usb-rea ui` now starts and stops USBPcapCMD.exe cleanly, finds the USBPcap root hubs and explains what to install when USBPcap is missing.
+- Export driver in `usb-rea ui` opens a small panel where you pick Linux or Windows and download a ready zip: the driver plus udev rules and a README for Linux, or the driver plus `run.bat` and `README-windows.txt` for Windows. A capture made on one system can be exported for the other. The driver library choice moved under Advanced.
+- Generated pyusb drivers fall back to `libusb-package` when no system libusb is found, and USB errors now say what to do on each OS.
+- New `usb-rea doctor` command checks capture tools, USB backends and permissions on Linux and Windows.
+- Generated files are always written as UTF-8, and console output no longer crashes on Windows code pages.
+- CI now runs the full test suite and a wheel smoke test on Windows, plus ruff and security checks.
 - Added Linux udev rules for pyusb and hidapi devices: generate them with `usb-rea udev` or download `udev.rules` from the local browser interface.
 
 ## v0.9.1 (2026-12-30)
