@@ -300,8 +300,9 @@ def stop(workdir: str = ".") -> bool:
     if sys.platform.startswith("win") and not _matches(state):
         pid = state.get("pid")
         info = _windows_process_info(pid) if isinstance(pid, int) and not isinstance(pid, bool) and pid > 0 else None
-        if info is None:
-            # The process is gone or cannot be read, so there is nothing left to stop.
+        if info is None or state.get("tool") not in CAPTURE_TOOLS:
+            # Nothing to stop: the process is gone or cannot be read, or the saved state
+            # does not name a capture tool. Nothing was signalled.
             return True
         raise ValueError(
             "refusing to stop the capture: the saved process is no longer the USBPcapCMD.exe "
