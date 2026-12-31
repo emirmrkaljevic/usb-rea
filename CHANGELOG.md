@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v0.10.2 (2026-12-31)
+- Live capture no longer fails silently. Before recording, usb-rea checks that usbmon is loaded and readable on Linux, and that USBPcap is installed and has root hubs on Windows, and explains how to fix it when not.
+- On Windows, live capture records all USB root hubs when no bus is chosen, so devices on any hub are captured.
+- If the capture tool exits right away, its error message is shown.
+- When a recording stops with no USB device traffic, the CLI, the browser interface and the MCP server say that nothing was recorded and list what to try.
+- `usb-rea doctor` also checks whether live capture can work.
+
 ## v0.10.1 (2026-12-31)
 - Security hardening: on Windows, USBPcapCMD.exe is located only in the standard USBPcap install folders or absolute PATH entries, never in the current folder.
 - On Windows, `usb-rea capture stop` checks that the saved process is still the USBPcapCMD.exe that usb-rea started before stopping it.
