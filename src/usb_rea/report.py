@@ -49,13 +49,25 @@ def render(proto: Protocol, capture: str = "", sha256: str = "") -> str:
     L = ["# usb-rea protocol report", ""]
     if capture:
         L.append(f"Capture: `{_md_code(capture)}`" + (f" (sha256 `{sha256[:16]}…`)" if sha256 else ""))
-    ids = f"{proto.vid:04x}:{proto.pid:04x}" if proto.vid is not None else "unknown (no GET_DESCRIPTOR in capture)"
-    L += [f"Device: `{ids}`", "",
+    from .devices import device_text
+    ids = device_text(proto.vid, proto.pid, getattr(proto, "bus", None), getattr(proto, "address", None))
+    L += [f"Device: `{ids}`", ""]
+    if getattr(proto, "selection_note", ""):
+        L += [proto.selection_note, ""]
+    L += [
           "Frame numbers match Wireshark's `frame.number`; open the capture and jump to them to verify each claim.", ""]
     if proto.handshake:
         L += _handshake(proto)
     if proto.streams:
         L += _streams(proto)
+    bulk = getattr(proto, "bulk_data", None) or []
+    if bulk:
+        L += ["## Data transfers", ""]
+        for b in bulk:
+            zeros = f", {b['zero_share']:.0%} of the bytes are 0x00" if b["zero_share"] >= 0.5 else ""
+            L.append(f"- Data transfer ({b['bytes']} bytes, likely image/print data) on bulk IN EP 0x{b['endpoint']:02x}: "
+                     f"{b['packets']} packets{zeros}. These are the data itself, not commands, so their bytes are not decoded.")
+        L.append("")
     hid_by_cmd = {k: v for h in proto.hid for k, v in h.get("commands", {}).items()}
     for c in [x for c0 in proto.commands for x in (c0, *c0.steps)]:
         chan = f"{XFER_NAMES.get(c.xfer_type)} EP 0x{c.endpoint:02x}"
@@ -113,7 +125,35 @@ def render(proto: Protocol, capture: str = "", sha256: str = "") -> str:
         L += _observations(proto)
     if proto.unmatched:
         L += ["## Actions with no host→device data", ""] + [f"- {_md(u)}" for u in proto.unmatched] + [""]
-    return "\n".join(L)
+    return "\n".join(_collapse_notes(L))
+
+
+def _collapse_notes(L: list[str]) -> list[str]:
+    """Show each repeated note once, with how many times it appeared, and explain low confidence at the top."""
+    counts: dict[str, int] = {}
+    for line in L:
+        if line.startswith("> Note: "):
+            counts[line] = counts.get(line, 0) + 1
+    out: list[str] = []
+    seen: set[str] = set()
+    for line in L:
+        if line.startswith("> Note: ") and counts[line] > 1:
+            if line in seen:
+                if out and out[-1] == "":
+                    out.pop()
+                continue
+            seen.add(line)
+            line = f"{line} (repeated {counts[line]} times)"
+        out.append(line)
+    few = sum(n for line, n in counts.items() if "fewer than 3 samples" in line)
+    if few:
+        explain = ("Why confidence is low: some commands were seen with fewer than 3 different values. "
+                   "usb-rea needs at least 3 values of the same setting, labelled with the same words and only the number changed "
+                   "(for example '50 DPI scan', '75 DPI scan', '100 DPI scan'), to tell which bytes carry the value. "
+                   f"The note about this appeared {few} time(s) and is shown once below.")
+        at = next((i for i, line in enumerate(out) if line.startswith("Frame numbers")), 2)
+        out[at:at] = [explain, ""]
+    return out
 
 
 def _streams(proto: Protocol) -> list[str]:

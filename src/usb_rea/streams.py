@@ -985,3 +985,30 @@ def _scan_order(cards: list[bytes], fmt: str, order: str, endian: str | None, si
     (best, _), = votes.items()
     (w, h), sc = tries[best]
     return {"scan": dict(SCANS[sc]), "scan_share": round(min(shares[best]), 3), "scan_size": [w, h]}
+
+
+def find_bulk_in_data(transfers, min_packet: int = 512, min_total: int = 4096) -> list[dict]:
+    """Large bulk IN transfers: scan images, read-back data. Summarised, not decoded byte by byte."""
+    groups: dict[tuple, list] = {}
+    for t in transfers:
+        if t.is_in and t.xfer_type == 3 and len(t.data) >= min_packet:
+            groups.setdefault((t.bus, t.device, t.endpoint), []).append(t)
+    out = []
+    for (bus, dev, ep), pkts in groups.items():
+        total = sum(len(t.data) for t in pkts)
+        if total < min_total:
+            continue
+        zeros = sum(t.data.count(0) for t in pkts)
+        out.append({
+            "bus": bus, "device": dev, "endpoint": ep,
+            "packets": len(pkts), "bytes": total,
+            "zero_share": round(zeros / total, 3) if total else 0,
+            "frames": [t.frame for t in pkts[:5]],
+            "ids": {id(t) for t in pkts},
+        })
+    return out
+
+
+def drop_ids(transfers, groups):
+    ids = set().union(*(g["ids"] for g in groups)) if groups else set()
+    return [t for t in transfers if id(t) not in ids]

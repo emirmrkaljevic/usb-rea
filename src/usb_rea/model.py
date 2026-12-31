@@ -73,6 +73,16 @@ def split_label(label: str) -> tuple[str, float | None]:
     m = re.match(r"^(.*?)[\s=:]+(-?\d+(?:\.\d+)?)\s*%?$", label)
     if m:
         return m.group(1).strip().lower(), float(m.group(2))
+    # the number can come first or in the middle: '50 DPI scan', 'scan at 75 dpi'
+    toks = re.split(r"\s+", label)
+    nums = [i for i, t in enumerate(toks) if re.fullmatch(r"-?\d+(?:\.\d+)?%?", t)]
+    units = {"dpi", "hz", "khz", "mhz", "%", "rpm", "ms"}
+    leading_or_unit = nums and (nums[0] == 0 or (nums[0] + 1 < len(toks) and toks[nums[0] + 1].lower() in units))
+    if len(nums) == 1 and len(toks) >= 2 and leading_or_unit:
+        i = nums[0]
+        name = " ".join(toks[:i] + toks[i + 1:]).strip().lower()
+        if name:
+            return name, float(toks[i].rstrip("%"))
     words = label.lower().split()
     if len(words) >= 2 and words[-1] in ("on", "off", "true", "false", "yes", "no"):
         return " ".join(words[:-1]), 1.0 if words[-1] in ("on", "true", "yes") else 0.0
