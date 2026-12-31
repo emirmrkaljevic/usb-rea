@@ -1,2 +1,2 @@
 """usb-rea: Reverse Engineer any USB gadget."""
-__version__ = "0.10.3"
+__version__ = "0.10.4"

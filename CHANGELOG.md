@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## v0.10.4 (2027-01-01)
+- The VID:PID and name saved at `capture start --device` are used by report, scaffold, dissector, the browser interface and the MCP server when the capture has no descriptors, also when the device reconnects and gets a new address.
+- A device whose VID:PID is not known is shown as `bus.addr (VID:PID unknown)`, and replugging is only mentioned as optional.
+- `capture start --device` confirms that the device was saved, and warns right away if the device list could not be saved, if several connected devices share the VID:PID, or if the chosen device is a hub.
+- Large host-to-device uploads, such as firmware uploaded to a scanner, are listed in the report as "Firmware or data upload" and left out of the command analysis. The generated driver gets a placeholder for loading a firmware file you provide.
+- The generated driver no longer writes 0x0000 as a VID or PID.
+- docs/usage.md says that replugging is not needed with `--device`, and that labels can be `dpi 50` or `50 DPI scan`.
+
 ## v0.10.3 (2026-12-31)
 - New `--device` option on `capture start`, `report`, `scaffold`, `dissector`, `panel` and the MCP tools. It takes a VID:PID such as `04b8:0131` or a bus.addr such as `1.4`; a plain device address still works for analysis.
 - On Linux, `capture start --device VID:PID` records only the USB bus that device is on. The connected devices are saved next to the capture, so they can be named even when the capture has no descriptors.
