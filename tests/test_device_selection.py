@@ -74,7 +74,7 @@ def _snapshot(tmp_path):
         for k, v in dict(idVendor=vid, idProduct=pid, busnum=str(bus), devnum=str(dev),
                          bDeviceClass=cls, manufacturer=man, product=prod).items():
             (d / k).write_text(v + "\n")
-    (root / "1-3:1.0").mkdir()
+    (root / "1-3_iface").mkdir()  # interface dirs are skipped by name; ":" is not allowed on Windows
     return root
 
 
