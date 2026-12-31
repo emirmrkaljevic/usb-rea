@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## v0.10.1 (2026-12-31)
+- Security hardening: on Windows, USBPcapCMD.exe is located only in the standard USBPcap install folders or absolute PATH entries, never in the current folder.
+- On Windows, `usb-rea capture stop` checks that the saved process is still the USBPcapCMD.exe that usb-rea started before stopping it.
+- Example commands in the README files of exported driver bundles use sanitized command names.
+- The local browser interface shows a generic message when a capture cannot be analyzed, and logs details only on the local console.
+- GitHub Actions workflows are pinned to commit SHAs.
+
 ## v0.10.0 (2026-12-31)
 - Windows support. Live capture in `usb-rea capture` and `usb-rea ui` now starts and stops USBPcapCMD.exe cleanly, finds the USBPcap root hubs and explains what to install when USBPcap is missing.
 - Export driver in `usb-rea ui` opens a small panel where you pick Linux or Windows and download a ready zip: the driver plus udev rules and a README for Linux, or the driver plus `run.bat` and `README-windows.txt` for Windows. A capture made on one system can be exported for the other. The driver library choice moved under Advanced.
