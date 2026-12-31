@@ -178,3 +178,24 @@ def test_http_state_default_backend():
         httpd.server_close()
         state.cleanup()
         t.join(timeout=3)
+
+
+def test_bundle_readme_example_sanitizes_command_name():
+    from usb_rea.bundle import safe_command_name
+    hostile = 'mode\r\necho injected & calc | whoami %PATH% ^ "x"'
+    proto = _sample_proto()
+    proto.commands[0].name = hostile
+    for target, readme_name, runner in (("linux", "README.txt", "python3 fan_driver.py"),
+                                        ("windows", "README-windows.txt", "run.bat")):
+        _, data = build_bundle(proto, target_os=target, slug="fan")
+        with zipfile.ZipFile(io.BytesIO(data)) as zf:
+            readme = zf.read(readme_name).decode("utf-8")
+        assert "\r" not in readme
+        assert f"{runner} mode echo injected calc whoami path x 50" in readme.splitlines()[-1] or \
+            any(f"{runner} mode echo injected calc whoami path x 50" in ln for ln in readme.splitlines())
+        example = next(ln for ln in readme.splitlines() if runner + " " in ln)
+        for bad in ("&", "|", "%", "^", '"'):
+            assert bad not in example
+    assert safe_command_name("\r\n\x00") == "command"
+    assert safe_command_name(None) == "command"
+    assert safe_command_name("Fan Speed") == "fan speed"

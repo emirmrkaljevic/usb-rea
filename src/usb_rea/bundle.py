@@ -38,10 +38,23 @@ def sanitize_slug(name: str | None, fallback: str = "device") -> str:
     return cleaned[:48].rstrip("_-") or fallback
 
 
+_SAFE_COMMAND = re.compile(r"[^a-z0-9_ -]+")
+
+
+def safe_command_name(name: object, fallback: str = "command") -> str:
+    """Command name safe to paste into cmd.exe, PowerShell or sh: only letters, digits, space, _ and -.
+
+    Marker labels come with a shared capture and may contain quotes, &, |, %, ^ or line breaks.
+    """
+    text = "".join(" " if (not ch.isprintable()) else ch for ch in str(name or ""))
+    text = " ".join(_SAFE_COMMAND.sub(" ", text.lower()).split())
+    return text[:60].strip() or fallback
+
+
 def _example_usage(proto: Protocol, runner: str) -> str:
     if proto.commands:
         cmd = proto.commands[0]
-        return f"{runner} {cmd.name} 50"
+        return f"{runner} {safe_command_name(cmd.name)} 50"
     return f"{runner} --help"
 
 
