@@ -189,3 +189,83 @@ def test_windows_start_sets_process_group_and_clean_stop(tmp_path, private_runti
     assert capture.stop(str(tmp_path)) is True
     assert proc.signals == [1]
     assert private_runtime == []  # never calls os.kill(..., SIGINT) on Windows
+
+# --- Windows executable lookup must not search the current directory ---------
+
+def _touch_exe(directory):
+    directory.mkdir(parents=True, exist_ok=True)
+    exe = directory / "USBPcapCMD.exe"
+    exe.write_bytes(b"")
+    return exe
+
+
+def _no_default_install(monkeypatch, tmp_path):
+    # Point the standard install folders at empty directories.
+    monkeypatch.setenv("ProgramFiles", str(tmp_path / "no-pf"))
+    monkeypatch.setenv("ProgramFiles(x86)", str(tmp_path / "no-pf-x86"))
+    real = capture._existing_absolute_file
+    monkeypatch.setattr(capture, "_existing_absolute_file",
+                        lambda p: None if "Program Files" in str(p) else real(p))
+
+
+def test_windows_lookup_ignores_exe_in_current_directory(tmp_path, monkeypatch):
+    cwd_exe = _touch_exe(tmp_path / "download")
+    monkeypatch.chdir(cwd_exe.parent)
+    _no_default_install(monkeypatch, tmp_path)
+    for path_value in ("", ".", "relative/bin", os.pathsep.join(["", ".", cwd_exe.parent.name])):
+        monkeypatch.setenv("PATH", path_value)
+        assert capture.find_usbpcap_exe() is None
+
+
+def test_windows_lookup_prefers_program_files_over_path(tmp_path, monkeypatch):
+    pf_exe = _touch_exe(tmp_path / "Program Files" / "USBPcap")
+    other = _touch_exe(tmp_path / "elsewhere")
+    monkeypatch.setenv("ProgramFiles", str(tmp_path / "Program Files"))
+    monkeypatch.delenv("ProgramFiles(x86)", raising=False)
+    monkeypatch.setenv("PATH", str(other.parent))
+    assert capture.find_usbpcap_exe() == str(pf_exe)
+
+
+def test_windows_lookup_uses_absolute_path_entries_only(tmp_path, monkeypatch):
+    real = _touch_exe(tmp_path / "tools")
+    _no_default_install(monkeypatch, tmp_path)
+    monkeypatch.setenv("PATH", os.pathsep.join(["", ".", "rel", str(real.parent)]))
+    found = capture.find_usbpcap_exe()
+    assert found == str(real)
+    assert capture.Path(found).is_absolute()
+
+
+def test_windows_lookup_does_not_call_shutil_which(monkeypatch):
+    def boom(*a, **k):
+        raise AssertionError("shutil.which must not be used for USBPcapCMD.exe")
+    monkeypatch.setattr(capture.shutil, "which", boom)
+    capture.find_usbpcap_exe()
+
+
+# --- Windows capture stop checks the process identity ------------------------
+
+def _windows_stop_setup(monkeypatch, info):
+    monkeypatch.setattr(capture.sys, "platform", "win32")
+    monkeypatch.setattr(capture.signal, "CTRL_BREAK_EVENT", 1, raising=False)
+    monkeypatch.setattr(capture, "_windows_process_info", lambda pid: info)
+
+
+def test_windows_stop_signals_matching_usbpcap(tmp_path, private_runtime, monkeypatch):
+    _windows_stop_setup(monkeypatch, ("usbpcapcmd.exe", "12345"))
+    write_state(tmp_path, pid=4242, tool="usbpcapcmd.exe", start_time="12345")
+    assert capture.stop(str(tmp_path)) is True
+    assert private_runtime == [(4242, 1)]
+
+
+@pytest.mark.parametrize("info,start", [
+    (("notepad.exe", "12345"), "12345"),   # PID reused by another program
+    (("usbpcapcmd.exe", "99999"), "12345"),  # same name, different start time
+    (None, "12345"),                        # process gone or not readable
+    (("usbpcapcmd.exe", "12345"), None),    # no stored start time
+])
+def test_windows_stop_refuses_when_pid_is_not_the_capture(tmp_path, private_runtime, monkeypatch, info, start):
+    _windows_stop_setup(monkeypatch, info)
+    write_state(tmp_path, pid=4242, tool="usbpcapcmd.exe", start_time=start)
+    with pytest.raises(ValueError, match="refusing to stop the capture"):
+        capture.stop(str(tmp_path))
+    assert private_runtime == []

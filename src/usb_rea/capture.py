@@ -141,8 +141,46 @@ def _state_file(workdir: str) -> Path:
     return _state_dir() / f"capture-{key}.json"
 
 
+def _windows_process_info(pid: int) -> tuple[str, str] | None:
+    """(image file name, creation time) of a running Windows process, or None if it cannot be read."""
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        kernel32.OpenProcess.restype = wintypes.HANDLE
+        kernel32.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+        kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+        kernel32.QueryFullProcessImageNameW.argtypes = [
+            wintypes.HANDLE, wintypes.DWORD, wintypes.LPWSTR, ctypes.POINTER(wintypes.DWORD)]
+        kernel32.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+        handle = kernel32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not handle:
+            return None
+        try:
+            size = wintypes.DWORD(32768)
+            buf = ctypes.create_unicode_buffer(size.value)
+            if not kernel32.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size)):
+                return None
+            created, exited, kernel, user = (wintypes.FILETIME() for _ in range(4))
+            if not kernel32.GetProcessTimes(
+                handle, ctypes.byref(created), ctypes.byref(exited),
+                ctypes.byref(kernel), ctypes.byref(user),
+            ):
+                return None
+            stamp = (created.dwHighDateTime << 32) | created.dwLowDateTime
+            return Path(buf.value).name.lower(), str(stamp)
+        finally:
+            kernel32.CloseHandle(handle)
+    except (ImportError, OSError, AttributeError, ValueError):
+        return None
+
+
 def _start_time(pid: int) -> str | None:
-    """Process start time from /proc (Linux), used to tell a reused PID apart."""
+    """Process start time, used to tell a reused PID apart (/proc on Linux, GetProcessTimes on Windows)."""
+    if sys.platform.startswith("win"):
+        info = _windows_process_info(pid)
+        return info[1] if info else None
     try:
         stat_line = Path(f"/proc/{pid}/stat").read_text()
     except OSError:
@@ -182,6 +220,16 @@ def _matches(state: dict) -> bool:
         return False
     if state.get("tool") not in CAPTURE_TOOLS:
         return False
+    if sys.platform.startswith("win"):
+        # No /proc on Windows: ask the system which program owns the PID and when it started.
+        info = _windows_process_info(pid)
+        if info is None:
+            return False
+        image, started = info
+        tool = state["tool"]
+        if image != tool and image != tool + ".exe":
+            return False
+        return state.get("start_time") is not None and started == state["start_time"]
     if os.path.isdir("/proc"):
         name = _proc_name(pid)
         if name is None or not state["tool"].startswith(name[:15]):
@@ -249,6 +297,11 @@ def stop(workdir: str = ".") -> bool:
         return True
     if not isinstance(state, dict):
         return False
+    if sys.platform.startswith("win") and not _matches(state):
+        raise ValueError(
+            "refusing to stop the capture: the saved process is no longer the USBPcapCMD.exe "
+            "that usb-rea started (it may have exited already). Stop USBPcapCMD.exe from Task Manager if it is still running."
+        )
     if _matches(state):
         try:
             if sys.platform.startswith("win"):
