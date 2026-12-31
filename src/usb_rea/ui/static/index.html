@@ -742,6 +742,17 @@ table.bytes td.idx {
   color: var(--error);
 }
 
+.notice-msg {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border: 1px solid var(--hair);
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink);
+  white-space: pre-line;
+}
+
 .update-bar {
   display: flex;
   align-items: center;
@@ -1220,6 +1231,7 @@ table.bytes td.idx { padding-top: 3px; }
   let lastSuggestedFile = "";
   let controlError = "";
   let errorText = "";
+  let noticeText = "";
   let pendingLabelsFile = null;
   let inlineLabelsText = "";
   let timerHandle = null;
@@ -1691,6 +1703,13 @@ table.bytes td.idx { padding-top: 3px; }
     dropBox.appendChild(opt);
     block.appendChild(dropBox);
 
+    if (noticeText) {
+      const note = document.createElement("div");
+      note.className = "notice-msg";
+      note.setAttribute("role", "status");
+      note.textContent = noticeText;
+      block.appendChild(note);
+    }
     if (errorText) {
       const err = document.createElement("div");
       err.className = "error-msg";
@@ -2506,6 +2525,7 @@ table.bytes td.idx { padding-top: 3px; }
 
   async function handleStartCapture() {
     errorText = "";
+    noticeText = "";
     try {
       appState = await apiPostJson("/api/capture/start", {});
       activeCmdIndex = -1;
@@ -2532,6 +2552,7 @@ table.bytes td.idx { padding-top: 3px; }
     try {
       appState = await apiPostJson("/api/capture/stop", {});
       activeCmdIndex = defaultCommandIndex();
+      noticeText = appState.notice || "";
       renderAll();
     } catch (err) {
       errorText = err.message || "Could not stop capture.";

@@ -161,7 +161,10 @@ def _main(argv=None) -> int:
         if a.op == "start":
             print(f"capturing to {a.out} (pid {capture.start(a.out, a.bus)})")
         else:
-            print("stopped" if capture.stop() else "no capture running")
+            stopped = capture.stop()
+            print("stopped" if stopped else "no capture running")
+            if stopped and capture.last_stop_note:
+                print(capture.last_stop_note)
         return 0
     if a.cmd == "mark":
         from .actions import append_marker

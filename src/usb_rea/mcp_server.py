@@ -49,7 +49,11 @@ def build():
         capture_start is left on disk for report/diff_actions/scaffold_driver. Returns
         'no capture running' if nothing was started (not an error). Call this before analysing.
         """
-        return "stopped" if cap.stop() else "no capture running"
+        if not cap.stop():
+            return "no capture running"
+        if cap.last_stop_note:
+            return "stopped. " + cap.last_stop_note
+        return "stopped"
 
     @app.tool()
     def mark_action(

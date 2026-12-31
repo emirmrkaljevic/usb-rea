@@ -310,15 +310,17 @@ class UIState:
             marks = self.markers_path
             fname = self.filename
             has_labels = bool(self.labels)
-        if not cap.exists() or cap.stat().st_size == 0:
-            if host_os() == "windows":
-                raise ValueError(
-                    "No USB traffic was captured. Check that USBPcap is installed and capturing the right root hub, "
-                    "or open an existing capture file."
+        note = capture_mod.last_stop_note
+        if note is None and cap.exists() and cap.stat().st_size > 0:
+            note = capture_mod.empty_capture_message(cap)
+        if note or not cap.exists() or cap.stat().st_size == 0:
+            if not note:
+                note = capture_mod.empty_capture_message(cap) or (
+                    "Nothing was recorded: the capture file has no USB traffic."
                 )
-            raise ValueError(
-                "No USB traffic was captured. Check usbmon permissions or open an existing capture file."
-            )
+            snap = self.reset()
+            snap["notice"] = note
+            return snap
         return self._run_analysis(
             cap,
             fname,

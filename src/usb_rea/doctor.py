@@ -176,6 +176,7 @@ def run_doctor(platform: str | None = None) -> dict[str, Any]:
         _check_pyusb(os_name),
         _check_hidapi(),
         _check_permissions(os_name),
+        _check_live_capture(os_name),
     ]
     return {
         "os": os_name,
@@ -192,3 +193,28 @@ def format_doctor(report: dict[str, Any]) -> str:
         if c.get("hint"):
             lines.append(f"         hint: {c['hint']}")
     return "\n".join(lines)
+
+
+def _check_live_capture(os_name: str) -> dict[str, Any]:
+    """Preflight the same conditions that make live capture record nothing."""
+    from . import capture
+    try:
+        if os_name == "windows":
+            hubs = capture.windows_preflight(0)
+            return {
+                "name": "live capture",
+                "ok": True,
+                "detail": f"ready, {len(hubs)} USB root hub(s) will be recorded",
+                "hint": "If a capture is empty, run usb-rea as Administrator.",
+            }
+        if os_name == "linux":
+            capture.linux_preflight()
+            return {
+                "name": "live capture",
+                "ok": True,
+                "detail": "usbmon is available and readable",
+                "hint": "",
+            }
+    except (RuntimeError, PermissionError, OSError) as exc:
+        return {"name": "live capture", "ok": False, "detail": str(exc), "hint": ""}
+    return {"name": "live capture", "ok": True, "detail": "not checked on this system", "hint": ""}
