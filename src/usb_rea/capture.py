@@ -19,28 +19,54 @@ _USBP_HUB_RE = re.compile(r"\\\\\.\\USBPcap(\d+)", re.IGNORECASE)
 _running: dict[str, subprocess.Popen] = {}
 
 
-def find_usbpcap_exe() -> str | None:
-    """Locate USBPcapCMD.exe on PATH or in standard Windows install directories."""
-    for name in ("USBPcapCMD.exe", "USBPcapCMD"):
-        found = shutil.which(name)
+def _existing_absolute_file(path: Path) -> str | None:
+    try:
+        if path.is_absolute() and path.is_file():
+            return str(path)
+    except OSError:
+        pass
+    return None
+
+
+def _windows_path_lookup(filename: str) -> str | None:
+    """Find filename in absolute PATH entries only.
+
+    Unlike shutil.which, this never searches the current directory: empty, relative and
+    "." PATH entries are skipped, and only an absolute path to an existing file is returned.
+    """
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        entry = entry.strip().strip('"')
+        if not entry or entry == os.curdir:
+            continue
+        directory = Path(entry)
+        if not directory.is_absolute():
+            continue
+        found = _existing_absolute_file(directory / filename)
         if found:
             return found
+    return None
+
+
+def find_usbpcap_exe() -> str | None:
+    """Locate USBPcapCMD.exe in the standard Windows install directories, then in absolute PATH entries.
+
+    The current directory is never searched, so a USBPcapCMD.exe placed next to a downloaded
+    capture cannot be run by mistake.
+    """
     candidates: list[Path] = []
     for env_key in ("ProgramFiles", "ProgramFiles(x86)"):
         base = os.environ.get(env_key)
-        if base:
+        if base and Path(base).is_absolute():
             candidates.append(Path(base) / "USBPcap" / "USBPcapCMD.exe")
     for default_base in (r"C:\Program Files", r"C:\Program Files (x86)"):
         p = Path(default_base) / "USBPcap" / "USBPcapCMD.exe"
         if p not in candidates:
             candidates.append(p)
     for path in candidates:
-        try:
-            if path.is_file():
-                return str(path)
-        except OSError:
-            continue
-    return None
+        found = _existing_absolute_file(path)
+        if found:
+            return found
+    return _windows_path_lookup("USBPcapCMD.exe")
 
 
 def list_usbpcap_hubs() -> list[str]:
