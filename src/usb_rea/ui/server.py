@@ -7,6 +7,7 @@ import json
 import os
 import secrets
 import shutil
+import sys
 import tempfile
 import threading
 import time
@@ -392,10 +393,16 @@ class UIState:
             else:
                 blind_data = blind(str(cap_path))
                 summary = summarize_blind(blind_data, display_name)
-        except ValueError as exc:
-            raise ValueError(self._clean_message(f"Could not analyze capture: {exc}")) from exc
         except Exception as exc:
-            raise ValueError("Could not parse capture file. Ensure it is a valid .pcap or .pcapng file.") from exc
+            # Parser and inference errors can contain internal details; show a generic message
+            # and keep the details on the server console only.
+            print(f"usb-rea ui: could not analyze {display_name}: {type(exc).__name__}: "
+                  f"{self._clean_message(str(exc))}", file=sys.stderr)
+            shown = _safe_filename(display_name)
+            raise ValueError(
+                f"Could not analyze {shown}. Make sure it is a valid USB capture (.pcap, .pcapng or .gz) "
+                "and that the labels or markers file matches it."
+            ) from exc
 
         with self._lock:
             self.mode = "results"

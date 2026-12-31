@@ -471,3 +471,30 @@ def test_standalone_control_app_hardening(fan, tmp_path):
         httpd.shutdown()
         httpd.server_close()
         t.join(timeout=3)
+
+
+def test_ui_analysis_errors_are_generic(fan, monkeypatch, capsys):
+    cap, marks = fan
+    httpd, state, port, thread = _start()
+    try:
+        def boom(*a, **k):
+            raise ValueError("could not convert string to float: 'turbo'")
+        monkeypatch.setattr(ui_server, "analyze", boom)
+        st, _, body = _req(port, "POST", "/api/analyze", headers={
+            "Content-Type": "multipart/form-data; boundary=xx",
+            "X-USB-REA-Token": state.token,
+        }, body=(
+            b"--xx\r\nContent-Disposition: form-data; name=\"pcap\"; filename=\"fan.pcap\"\r\n\r\n"
+            + cap.read_bytes()
+            + b"\r\n--xx\r\nContent-Disposition: form-data; name=\"markers_file\"; filename=\"fan.pcap.actions.json\"\r\n\r\n"
+            + marks.read_bytes()
+            + b"\r\n--xx--\r\n"
+        ))
+        assert st == 400
+        msg = json.loads(body)["error"]
+        assert "turbo" not in msg
+        assert "could not convert" not in msg
+        assert msg.startswith("Could not analyze fan.pcap.")
+        assert "turbo" in capsys.readouterr().err
+    finally:
+        _stop(httpd, state, thread)
