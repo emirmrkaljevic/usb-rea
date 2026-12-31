@@ -63,7 +63,7 @@ def test_linux_preflight_missing_usbmon(monkeypatch, tmp_path):
 def test_linux_preflight_permission(monkeypatch):
     monkeypatch.setattr(capture.Path, "glob", lambda self, pat: iter([Path("/dev/usbmon0")]))
     monkeypatch.setattr(capture.os, "access", lambda p, m: False)
-    monkeypatch.setattr(capture.os, "geteuid", lambda: 1000)
+    monkeypatch.setattr(capture.os, "geteuid", lambda: 1000, raising=False)
     monkeypatch.setattr(capture.shutil, "which", lambda n: None)
     with pytest.raises(PermissionError, match="setfacl"):
         capture.linux_preflight()
