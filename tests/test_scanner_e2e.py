@@ -269,7 +269,10 @@ def test_scanner_reenumeration_groups_all_four_actions(tmp_path):
     assert proto.firmware and len(proto.firmware) == 4
 
 
-def test_scanner_ui_state_uses_sidecar_name_and_ids(tmp_path):
+def test_scanner_ui_state_uses_sidecar_name_and_ids(tmp_path, monkeypatch):
+    # The saved name is a fallback: ignore whichever USB ID database is installed on this machine.
+    from usb_rea.ui import summarize
+    monkeypatch.setattr(summarize, "_lookup_name", lambda vid, pid: (f"{vid:04x}:{pid:04x}", ""))
     t0 = 1_798_748_530.0
     mark_times = [(f"dpi {d}", t0 + i * 25.0) for i, d in enumerate((50, 75, 100, 150))]
     cap = tmp_path / "scanner.pcapng"
