@@ -213,6 +213,8 @@ def summarize_protocol(proto: Protocol, filename: str = "") -> dict[str, Any]:
         "commands": commands,
         "unmatched": list(proto.unmatched),
         "streams_count": len(proto.streams),
+        "is_data_device": bool(getattr(proto, "bulk_data", None)) and bool(proto.commands),
+        "has_firmware": bool(getattr(proto, "firmware", None)),
         "background_count": len(proto.background),
     }
 

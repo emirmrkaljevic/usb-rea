@@ -33,10 +33,7 @@ def analyze(capture: str | Path, markers: str | Path | None = None, device: int 
                 and not st.get("ack") and (st.get("fps") is None or st["fps"] < 0.05))
     ]
     ts = drop_streams(ts, streams)
-    from .streams import find_bulk_in_data, drop_ids
-    bulk_data = find_bulk_in_data(ts)
-    ts = drop_ids(ts, bulk_data)
-    from .streams import find_firmware_uploads
+    from .streams import find_bulk_in_data, find_firmware_uploads, infer_data_stream, drop_ids
     _mk = None
     if not labels:
         try:
@@ -44,6 +41,8 @@ def analyze(capture: str | Path, markers: str | Path | None = None, device: int 
             _mk = load_markers(_p) if _p and Path(_p).is_file() else None
         except (OSError, ValueError):
             _mk = None
+    bulk_data = find_bulk_in_data(ts, _mk)
+    ts = drop_ids(ts, bulk_data)
     firmware = find_firmware_uploads(ts, _mk)
     ts = drop_ids(ts, firmware)
     # status polls / keep-alives would otherwise split --labels captures at the wrong place
@@ -77,7 +76,9 @@ def analyze(capture: str | Path, markers: str | Path | None = None, device: int 
     proto.hid = hid_summary(ts, proto)
     proto.streams = [{k: v for k, v in st.items() if k != "ids"} for st in streams]
     proto.bulk_data = [{k: v for k, v in b.items() if k != "ids"} for b in bulk_data]
-    proto.firmware = [{k: v for k, v in f.items() if k != "ids"} for f in firmware]
+    proto.firmware = [{k: v for k, v in f.items() if k not in ("ids", "data")} for f in firmware]
+    proto._firmware_bytes = firmware[0]["data"] if firmware and firmware[0].get("data") else None
+    proto.data_stream = infer_data_stream(proto, bulk_data, acts, everything)
     proto.background = [{"endpoint": b["key"][1], "xfer_type": b["key"][2],
                          "setup": b["key"][3] or None, "payload": pattern(b["data"], b["mask"]),
                          "count": b["count"], "period": b["period"], "frames": b["frames"][:5]}
@@ -147,4 +148,3 @@ def hid_summary(transfers, proto: Protocol) -> list[dict]:
 
 def sha256(path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
-

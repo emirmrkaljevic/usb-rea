@@ -88,6 +88,16 @@ def _main(argv=None) -> int:
                 help="USB backend for generated code (default: pyusb; use hidapi for HID devices)",
             )
 
+    bn = sub.add_parser("bundle", help="build a ready-to-run Windows or Linux driver ZIP bundle")
+    bn.add_argument("capture")
+    bn.add_argument("--os", dest="target_os", choices=["linux", "windows"], default="windows",
+                    help="target OS for the bundle (windows or linux)")
+    bn.add_argument("--backend", choices=["pyusb", "hidapi"], default="pyusb",
+                    help="USB library for the generated script")
+    bn.add_argument("-m", "--markers", help="markers json (default: <capture>.actions.json)")
+    bn.add_argument("-l", "--labels", help="';'-separated labels or file when there are no markers")
+    bn.add_argument("-d", "--device", help="which device to analyse: VID:PID or bus.addr")
+    bn.add_argument("-o", "--out", help="output .zip path (default: <name>-<os>.zip)")
     h = sub.add_parser("hid", help="decode a HID report descriptor (from a capture or hex)")
     h.add_argument("source", help="capture file, or descriptor hex (e.g. from /sys/class/hidraw/*/device/report_descriptor)")
     h.add_argument("--decode", metavar="HEX", help="also decode one report payload")
@@ -190,6 +200,8 @@ def _main(argv=None) -> int:
             if selected is not None and saved:
                 print(f"Saved {selected['vid']:04x}:{selected['pid']:04x} with the capture. "
                       "report, scaffold and dissector will use it; you do not need to replug the device.")
+                print("If this device loads firmware from the computer (many old scanners do), "
+                      "unplug it now and plug it back in after recording has started, so the firmware upload is recorded.")
                 same = [d for d in snapshot if (d["vid"], d["pid"]) == (selected["vid"], selected["pid"])]
                 if len(same) > 1:
                     print("warning: more than one connected device has this VID:PID. "
@@ -211,6 +223,8 @@ def _main(argv=None) -> int:
             print("stopped" if stopped else "no capture running")
             if stopped and capture.last_stop_note:
                 print(capture.last_stop_note)
+            if stopped and getattr(capture, "last_stop_info", None):
+                print(capture.last_stop_info)
         return 0
     if a.cmd == "mark":
         from .actions import append_marker
@@ -332,12 +346,32 @@ def _main(argv=None) -> int:
             has_streams=bool(proto.streams),
         )
         text = generate_control_app(proto, device_type=dtype, backend=a.backend)
+    elif a.cmd == "bundle":
+        from .bundle import build_bundle
+        stem = Path(a.capture).stem.split(".")[0] or "device"
+        zip_name, zip_bytes = build_bundle(
+            proto,
+            target_os=a.target_os,
+            backend=a.backend,
+            slug=stem,
+            device_name=getattr(proto, "device_name", None),
+        )
+        out_path = Path(a.out) if a.out else Path(zip_name)
+        out_path.write_bytes(zip_bytes)
+        print(f"wrote {out_path} ({len(zip_bytes)} bytes)")
+        return 0
     else:
         from .scaffold import generate
         text = generate(proto, backend=a.backend)
     if a.out:
-        Path(a.out).write_text(text, encoding="utf-8")
+        out_p = Path(a.out)
+        out_p.write_text(text, encoding="utf-8")
         print(f"wrote {a.out}")
+        fw_bytes = getattr(proto, "_firmware_bytes", None)
+        if a.cmd == "scaffold" and fw_bytes:
+            fw_path = out_p.parent / "firmware.bin"
+            fw_path.write_bytes(fw_bytes)
+            print(f"wrote {fw_path} ({len(fw_bytes)} bytes)")
     else:
         print(text)
     return 0

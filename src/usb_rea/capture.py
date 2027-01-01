@@ -532,8 +532,9 @@ def _signal_pid(state: dict, pid: int, start_time) -> None:
 
 
 def stop(workdir: str = ".") -> bool:
-    global last_stop_note
+    global last_stop_note, last_stop_info, last_stop_info
     last_stop_note = None
+    last_stop_info = None
     f = _state_file(workdir)
     proc = _running.pop(str(f), None)
     extra = _running_extra.pop(str(f), [])
@@ -584,7 +585,7 @@ def stop(workdir: str = ".") -> bool:
 
 def _finish_files(state: dict) -> None:
     """Merge per-hub files into the output and remember why a capture may be empty."""
-    global last_stop_note
+    global last_stop_note, last_stop_info
     out = state.get("out")
     procs = state.get("procs") if isinstance(state.get("procs"), list) else []
     if not isinstance(out, str) or not out:
@@ -608,6 +609,52 @@ def _finish_files(state: dict) -> None:
     if note and text:
         note += f" The capture tool reported: {text[:400]}"
     last_stop_note = note
+    last_stop_info = None if note else capture_stop_summary(out)
+
+
+def capture_stop_summary(path: str | Path) -> str | None:
+    """Summarize replug and firmware status for a finished non-empty capture."""
+    try:
+        from .devices import select_for_analysis, addresses_of_selected, read_sidecar, list_devices
+        from .pcap import read_transfers
+        from .streams import find_bulk_in_data, find_firmware_uploads
+        ts = read_transfers(path)
+    except Exception:
+        return None
+    if not ts:
+        return None
+    try:
+        kept, chosen, _ = select_for_analysis(path, ts)
+    except Exception:
+        kept, chosen = ts, None
+    notes: list[str] = []
+    # Detect replug: non-hub GET_DESCRIPTOR(DEVICE) reply or multiple USB addresses for the selected device
+    replugged = any(
+        t.is_in and t.xfer_type == 2 and len(t.data) >= 18
+        and t.data[0] == 18 and t.data[1] == 1 and t.data[4] != 9
+        for t in ts
+    )
+    if not replugged and chosen is not None:
+        sidecar = read_sidecar(path)
+        devs = list_devices(ts, sidecar)
+        if len(addresses_of_selected(devs, sidecar, chosen)) > 1:
+            replugged = True
+    if replugged:
+        notes.append("Device re-plug detected during capture.")
+
+    bulk = find_bulk_in_data(kept)
+    fw = find_firmware_uploads(kept)
+    if fw:
+        total = fw[0].get("bytes") or sum(u.get("bytes", 0) for u in fw)
+        notes.append(f"Firmware upload recorded ({total} bytes).")
+    elif bulk:
+        notes.append(
+            "No firmware upload was found in this capture, even though the device streamed bulk data. "
+            "If this device loads firmware from the computer (many old scanners do), unplug it, "
+            "start recording, plug it back in, and run one scan before stopping."
+        )
+    return " ".join(notes) if notes else None
 
 
 last_stop_note: str | None = None
+last_stop_info: str | None = None

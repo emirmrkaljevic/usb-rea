@@ -2048,6 +2048,14 @@ table.bytes td.idx { padding-top: 3px; }
       adv.id = "export-advanced";
 
       function exportNoteText(osVal, bkVal) {
+        const s = (appState && appState.summary) || {};
+        if (s.is_data_device && bkVal === "pyusb") {
+          const fw = s.has_firmware ? "firmware.bin, " : "";
+          if (osVal === "windows") {
+            return "Ready-to-run Windows package: scan.py, " + fw + "run.bat, and step-by-step Zadig setup.";
+          }
+          return "Ready-to-run Linux package: scan.py, " + fw + "udev permission rule, and setup steps.";
+        }
         if (osVal === "windows") {
           return bkVal === "hidapi"
             ? "Ready to run on Windows. Includes the driver, quick-start script, and setup notes."

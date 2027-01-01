@@ -987,25 +987,73 @@ def _scan_order(cards: list[bytes], fmt: str, order: str, endian: str | None, si
     return {"scan": dict(SCANS[sc]), "scan_share": round(min(shares[best]), 3), "scan_size": [w, h]}
 
 
-def find_bulk_in_data(transfers, min_packet: int = 512, min_total: int = 4096) -> list[dict]:
+def _mark_windows(marks) -> list[tuple[float, float, str]]:
+    if not marks:
+        return []
+    raw = []
+    for m in marks:
+        try:
+            s = float(m["start"])
+            e = float(m["end"]) if m.get("end") is not None else None
+            raw.append((s, e, str(m.get("label", ""))))
+        except (KeyError, TypeError, ValueError):
+            continue
+    raw.sort(key=lambda x: x[0])
+    out = []
+    for i, (s, e, lb) in enumerate(raw):
+        if e is None:
+            e = raw[i + 1][0] if i + 1 < len(raw) else float("inf")
+        out.append((s, e, lb))
+    return out
+
+
+def find_bulk_in_data(transfers, marks=None, min_packet: int = 512, min_total: int = 4096) -> list[dict]:
     """Large bulk IN transfers: scan images, read-back data. Summarised, not decoded byte by byte."""
+    import re as _re
+    from collections import Counter as _Counter
     groups: dict[tuple, list] = {}
+    all_bulk_in: dict[tuple, list] = {}
     for t in transfers:
-        if t.is_in and t.xfer_type == 3 and len(t.data) >= min_packet:
-            groups.setdefault((t.bus, t.endpoint), []).append(t)
+        if t.is_in and t.xfer_type == 3 and t.data:
+            all_bulk_in.setdefault((t.bus, t.endpoint), []).append(t)
+            if len(t.data) >= min_packet:
+                groups.setdefault((t.bus, t.endpoint), []).append(t)
+    windows = _mark_windows(marks)
     out = []
     for (bus, ep), pkts in groups.items():
         dev = pkts[0].device
-        total = sum(len(t.data) for t in pkts)
+        # Include trailing short image chunks (>= 64 bytes, within 0.05s of a large chunk)
+        large_ts = [t.ts for t in pkts]
+        ep_pkts = [
+            t for t in all_bulk_in.get((bus, ep), pkts)
+            if len(t.data) >= min_packet or (len(t.data) >= 64 and any(0 <= t.ts - lt <= 0.05 for lt in large_ts))
+        ]
+        total = sum(len(t.data) for t in ep_pkts)
         if total < min_total:
             continue
-        zeros = sum(t.data.count(0) for t in pkts)
+        zeros = sum(t.data.count(0) for t in ep_pkts)
+        chunk_size = _Counter(len(t.data) for t in pkts).most_common(1)[0][0]
+        per_action = []
+        for s, e, lb in windows:
+            in_win = [t for t in ep_pkts if s <= t.ts < e]
+            if in_win:
+                nums = _re.findall(r"-?\d+(?:\.\d+)?", lb)
+                per_action.append({
+                    "label": lb,
+                    "value": float(nums[0]) if nums else None,
+                    "bytes": sum(len(t.data) for t in in_win),
+                    "packets": len(in_win),
+                    "first_ts": in_win[0].ts,
+                    "last_ts": in_win[-1].ts,
+                })
         out.append({
             "bus": bus, "device": dev, "endpoint": ep,
-            "packets": len(pkts), "bytes": total,
+            "packets": len(ep_pkts), "bytes": total,
+            "chunk_size": chunk_size,
             "zero_share": round(zeros / total, 3) if total else 0,
-            "frames": [t.frame for t in pkts[:5]],
-            "ids": {id(t) for t in pkts},
+            "frames": [t.frame for t in ep_pkts[:5]],
+            "per_action": per_action,
+            "ids": {id(t) for t in ep_pkts},
         })
     return out
 
@@ -1076,6 +1124,7 @@ def find_firmware_uploads(transfers, marks=None, min_packet: int = 512, min_tota
             continue
 
     ctrl_ins = [t for t in transfers if t.is_in and t.xfer_type == 2]
+    ctrl_outs = [t for t in transfers if _is_vendor_ctrl_out(t)]
     out = []
     for b in bursts:
         total = sum(len(t.data) for t in b)
@@ -1085,23 +1134,66 @@ def find_firmware_uploads(transfers, marks=None, min_packet: int = 512, min_tota
         chunk_size = _Counter(len(t.data) for t in b).most_common(1)[0][0]
         setup_hex = b[0].setup.hex() if b[0].xfer_type == 2 and b[0].setup is not None else None
         windex_step = 0
+        verify_read = None
+        boot = None
         if b[0].xfer_type == 2 and len(b) >= 2 and b[0].setup is not None:
             wis = [_st.unpack("<H", t.setup[4:6])[0] for t in b]
             steps = [wis[i + 1] - wis[i] for i in range(len(wis) - 1)]
             if steps and len(set(steps)) == 1 and steps[0] > 0:
                 windex_step = steps[0]
+            # Reassemble firmware image using wIndex offsets when monotonic, else packet order
+            if windex_step > 0:
+                base = min(wis)
+                end_off = max((w - base) + len(t.data) for w, t in zip(wis, b))
+                buf = bytearray(end_off)
+                for w, t in zip(wis, b):
+                    off = w - base
+                    buf[off:off + len(t.data)] = t.data
+                fw_bytes = bytes(buf)
+            else:
+                fw_bytes = b"".join(t.data for t in b)
             # Also exclude paired vendor control IN verification reads inside the burst window
             t_start, t_end = b[0].ts, b[-1].ts + 0.05
             in_win = [t for t in ctrl_ins if t_start <= t.ts <= t_end]
             if len(in_win) >= len(b) // 2:
                 for t in in_win:
                     ids.add(id(t))
+                if in_win[0].setup is not None:
+                    verify_read = {"setup": in_win[0].setup.hex(), "length": len(in_win[0].data)}
+            # Detect an immediate boot request control OUT packet right after the firmware upload
+            fw_key = (b[0].setup[0], b[0].setup[1], b[0].setup[2:4])
+            after_outs = [
+                t for t in ctrl_outs
+                if b[-1].ts < t.ts <= b[-1].ts + 0.5 and id(t) not in used_ids
+                and (t.setup[0], t.setup[1], t.setup[2:4]) != fw_key
+            ]
+            if after_outs:
+                bt = after_outs[0]
+                # Only treat as a boot request if it is isolated before the next device/action or before first mark
+                next_t = after_outs[1].ts if len(after_outs) > 1 else float("inf")
+                if before or (next_t - bt.ts >= 0.03) or (bt.device != (after_outs[1].device if len(after_outs) > 1 else bt.device)):
+                    boot_reply = next(
+                        (r for r in ctrl_ins if bt.ts <= r.ts <= bt.ts + 0.05 and r.setup is not None),
+                        None,
+                    )
+                    boot = {
+                        "setup": bt.setup.hex(),
+                        "payload": bt.data.hex(),
+                        "reply_setup": boot_reply.setup.hex() if boot_reply else None,
+                        "reply_length": len(boot_reply.data) if boot_reply else 0,
+                    }
+                    ids.add(id(bt))
+                    if boot_reply is not None:
+                        ids.add(id(boot_reply))
+        else:
+            fw_bytes = b"".join(t.data for t in b)
         out.append({
             "endpoint": b[0].endpoint, "xfer_type": b[0].xfer_type,
             "packets": len(b), "bytes": total, "frames": [t.frame for t in b[:5]],
             "chunk_size": chunk_size, "setup": setup_hex, "windex_step": windex_step,
+            "verify_read": verify_read, "boot": boot,
             "action": labels[0] if labels else ("before the first mark" if before else ""),
-            "ids": ids,
+            "ids": ids, "data": fw_bytes,
         })
     if out:
         actions = {u["action"] for u in out if u["action"] and u["action"] != "before the first mark"}
@@ -1110,3 +1202,108 @@ def find_firmware_uploads(transfers, marks=None, min_packet: int = 512, min_tota
             u["every_action"] = every
             u["bursts"] = len(out)
     return out
+
+
+def infer_data_stream(proto, bulk_data: list[dict], acts: list, everything: list) -> dict | None:
+    """Infer generic bulk-IN data-stream geometry and command split for data devices (scanners, etc.)."""
+    if not bulk_data or not proto.commands:
+        return None
+    bd = max(bulk_data, key=lambda b: b["bytes"])
+    per_action = [p for p in bd.get("per_action") or [] if p.get("value") is not None and p["bytes"] > 0]
+
+    # Primary command: prefer the first command that carries a linear value field
+    cmd = next(
+        (c for c in proto.commands if any(f.kind in ("value", "bitfield") for st in [c, *c.steps] for f in st.fields)),
+        proto.commands[0],
+    )
+    all_steps = [cmd, *cmd.steps]
+
+    # Determine how many steps happen BEFORE the bulk IN data stream vs AFTER it (e.g. stop_scan)
+    split_at = len(all_steps)
+    if per_action and acts:
+        by_label = {p["label"]: p["first_ts"] for p in per_action}
+        splits = []
+        for a in acts:
+            if a.label in by_label:
+                ft = by_label[a.label]
+                outs = [t for t in a.transfers if t.is_out]
+                if len(outs) == len(all_steps):
+                    splits.append(sum(1 for t in outs if t.ts < ft))
+        if splits and len(set(splits)) == 1 and 0 < splits[0] < len(all_steps):
+            split_at = splits[0]
+
+    # Detect paired control IN reply after control OUT commands (e.g. send_cmd / recv_res)
+    reply_setup = None
+    if cmd.xfer_type == 2 and cmd.setup is not None:
+        ctrl_ins = [t for t in everything if t.is_in and t.xfer_type == 2 and t.setup is not None]
+        if ctrl_ins:
+            from collections import Counter as _Counter
+            top_in = _Counter((t.setup, len(t.data)) for t in ctrl_ins).most_common(1)[0][0]
+            s, n = top_in
+            reply_setup = [s[0], s[1], s[2] | (s[3] << 8), s[4] | (s[5] << 8), n]
+
+    # Match pairs of u16le value fields in setting packets against per-action bulk IN byte counts
+    bytes_by_val = {float(p["value"]): int(p["bytes"]) for p in per_action}
+    geometry = None
+    if len(bytes_by_val) >= 2:
+        for step_idx, step in enumerate(all_steps[:split_at]):
+            u16_fields = [
+                f for f in step.fields
+                if f.kind == "value" and f.width == 2 and f.endian == "le"
+                and not (f.scale == 1.0 and f.bias == 0.0)
+            ]
+            # Evaluate every ordered pair (bpl_cand, lines_cand)
+            best = None
+            for i, fa in enumerate(u16_fields):
+                for j, fb in enumerate(u16_fields):
+                    if i == j:
+                        continue
+                    ratios = []
+                    for val, actual in bytes_by_val.items():
+                        pkt = step.encode(val)
+                        va = int.from_bytes(pkt[fa.offset:fa.offset + 2], "little")
+                        vb = int.from_bytes(pkt[fb.offset:fb.offset + 2], "little")
+                        if va > 0 and vb > 0:
+                            ratios.append(actual / (va * vb))
+                    if len(ratios) != len(bytes_by_val):
+                        continue
+                    # Grayscale / interleaved RGB (actual ~= va * vb) or 3-channel planar (actual ~= 3 * va * vb)
+                    for mult in (1, 3):
+                        if all(abs(r - mult) <= 0.15 * mult for r in ratios):
+                            err = sum(abs(r - mult) for r in ratios)
+                            # Prefer (smaller offset = bpl, larger offset = lines) on ties
+                            cand = (err, i > j, step_idx, fa.offset, fb.offset, mult)
+                            if best is None or cand < best:
+                                best = cand
+            if best is not None:
+                _, _, sidx, off_a, off_b, mult = best
+                # Check if off_a is interleaved RGB (bpl = width * 3) vs grayscale (bpl = width)
+                sample_val = next(iter(bytes_by_val))
+                sample_pkt = all_steps[sidx].encode(sample_val)
+                va = int.from_bytes(sample_pkt[off_a:off_a + 2], "little")
+                vb = int.from_bytes(sample_pkt[off_b:off_b + 2], "little")
+                if mult == 3:
+                    channels, width_div = 3, 1
+                elif va % 3 == 0 and vb > 0 and (va / vb) >= 2.0:
+                    channels, width_div = 3, 3
+                else:
+                    channels, width_div = 1, 1
+                geometry = {
+                    "step_index": sidx,
+                    "bpl_offset": off_a,
+                    "lines_offset": off_b,
+                    "channels": channels,
+                    "width_div": width_div,
+                    "byte_mult": mult,
+                }
+                break
+
+    return {
+        "command": cmd.name,
+        "endpoint": bd["endpoint"],
+        "chunk_size": bd.get("chunk_size", 4096),
+        "split_at": split_at,
+        "reply_setup": reply_setup,
+        "bytes_by_value": bytes_by_val,
+        "geometry": geometry,
+    }

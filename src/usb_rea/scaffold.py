@@ -815,13 +815,15 @@ def generate(proto: Protocol, backend: str = "pyusb") -> str:
     ids = f"{proto.vid:04x}:{proto.pid:04x}" if known else "(unknown id)"
     header_tpl = HEADER_HIDAPI if backend == "hidapi" else HEADER
     out = [header_tpl.format(vid=vid, pid=pid, ids=ids, checksums=inspect.getsource(checksums).split('"""', 2)[2])]
+    specs = []
     if getattr(proto, "firmware", None):
+        import struct as _st
         fw = proto.firmware
         total = sum(u["bytes"] for u in fw)
         every = " It was uploaded again before every action in the capture." if fw[0].get("every_action") else ""
         chunk = fw[0].get("chunk_size") or 4096
+        extra_consts: list[str] = []
         if fw[0].get("xfer_type") == 2 and fw[0].get("setup"):
-            import struct as _st
             req_type, req, wval, widx, _ = _st.unpack("<BBHHH", bytes.fromhex(fw[0]["setup"]))
             step = fw[0].get("windex_step") or 0
             idx_expr = "i" if step else f"0x{widx:04x}"
@@ -832,6 +834,22 @@ def generate(proto: Protocol, backend: str = "pyusb") -> str:
                 "            block = block + bytes(chunk - len(block))",
                 f"        dev.ctrl_transfer(0x{req_type:02x}, 0x{req:02x}, 0x{wval:04x}, {idx_expr}, block)",
             ]
+            vr = fw[0].get("verify_read")
+            if vr and vr.get("setup"):
+                vbm, vreq, vwv, vwi, _ = _st.unpack("<BBHHH", bytes.fromhex(vr["setup"]))
+                vlen = int(vr.get("length") or chunk)
+                extra_consts.append(f"FIRMWARE_VERIFY_READ = (0x{vbm:02x}, 0x{vreq:02x}, 0x{vwv:04x}, 0x{vwi:04x}, {vlen})")
+                send_lines.append("        dev.ctrl_transfer(*FIRMWARE_VERIFY_READ)")
+            bt = fw[0].get("boot")
+            if bt and bt.get("setup") and bt.get("payload"):
+                bbm, breq, bwv, bwi, _ = _st.unpack("<BBHHH", bytes.fromhex(bt["setup"]))
+                extra_consts.append(f"FIRMWARE_BOOT = (0x{bbm:02x}, 0x{breq:02x}, 0x{bwv:04x}, 0x{bwi:04x}, {bt['payload']!r})")
+                send_lines.append("    bm, rq, wv, wi, payload_hex = FIRMWARE_BOOT")
+                send_lines.append("    dev.ctrl_transfer(bm, rq, wv, wi, bytes.fromhex(payload_hex))")
+                if bt.get("reply_setup") and bt.get("reply_length"):
+                    rbm, rreq, rwv, rwi, _ = _st.unpack("<BBHHH", bytes.fromhex(bt["reply_setup"]))
+                    extra_consts.append(f"FIRMWARE_BOOT_REPLY = (0x{rbm:02x}, 0x{rreq:02x}, 0x{rwv:04x}, 0x{rwi:04x}, {int(bt['reply_length'])})")
+                    send_lines.append("    dev.ctrl_transfer(*FIRMWARE_BOOT_REPLY)")
             ep_line = f"FIRMWARE_CONTROL = (0x{req_type:02x}, 0x{req:02x}, 0x{wval:04x})"
         else:
             send_lines = [
@@ -840,25 +858,30 @@ def generate(proto: Protocol, backend: str = "pyusb") -> str:
             ]
             ep_line = f"FIRMWARE_ENDPOINT = 0x{fw[0]['endpoint']:02x}"
         hook = [
+            "import os",
+            "",
             "# TODO: this device has no firmware of its own. The vendor app or driver uploads the firmware",
-            f"# before it works ({total} bytes of large writes were seen in the capture).{every}",
-            "# The firmware bytes are not included here. Put the firmware file you are allowed to use at",
-            "# FIRMWARE_FILE and call upload_firmware(dev) after opening the device and before any command.",
-            "FIRMWARE_FILE = None  # TODO: path to the firmware file",
+            f"# ({total} bytes of uploads were seen in the capture).{every}",
+            "# Firmware bytes are never embedded in this script; place your firmware.bin next to it",
+            "# (or pass --firmware PATH) and call upload_firmware(dev) before sending commands.",
+            "FIRMWARE_FILE = None  # defaults to firmware.bin next to this script if present",
             ep_line,
+            *extra_consts,
             "",
             "",
             f"def upload_firmware(dev, path=FIRMWARE_FILE, chunk={chunk}):",
-            '    """Send the firmware file to the device. Call it once after the device is opened."""',
+            '    """Send firmware.bin to the device (including any verify reads and boot packet)."""',
             "    if not path:",
-            "        raise RuntimeError('Set FIRMWARE_FILE to the firmware file before uploading')",
+            "        cand = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'firmware.bin')",
+            "        path = cand if os.path.isfile(cand) else None",
+            "    if not path or not os.path.isfile(path):",
+            "        raise RuntimeError(f'Firmware file not found: {path!r}. Put firmware.bin next to this script or pass --firmware.')",
             "    with open(path, 'rb') as fh:",
             "        data = fh.read()",
             *send_lines,
             "",
         ]
-        out.append("\n".join(hook) + "\n")
-    specs = []
+        specs.append("\n".join(hook) + "\n")
     def spec_of(c):
         setup = None
         if c.setup:
@@ -1142,10 +1165,56 @@ def generate(proto: Protocol, backend: str = "pyusb") -> str:
             out.append(hid_img)
         else:
             out.append(SEND_IMAGE)
+    ds = getattr(proto, "data_stream", None)
+    if ds and backend == "pyusb":
+        specs.append(f"DATA_STREAM = {ds!r}\n")
+        fw_blk = (
+            "        fw_path = firmware_path or FIRMWARE_FILE or _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), 'firmware.bin')\n"
+            "        if fw_path and _os.path.isfile(fw_path):\n"
+            "            upload_firmware(self.dev, path=fw_path)\n"
+            "            for _ in range(10):\n"
+            "                reopened = _find_device(VID, PID)\n"
+            "                if reopened is not None:\n"
+            "                    self.dev = reopened\n"
+            "                    break\n"
+            "                time.sleep(0.2)"
+        ) if getattr(proto, "firmware", None) else "        _ = firmware_path"
+        scan_src = "\n    def _send_with_reply(self, spec, *values):\n        res = self._send(spec, *values, prev=self.sent)\n        rep = DATA_STREAM.get(\"reply_setup\")\n        if rep and spec.get(\"setup\"):\n            bm, req, wv, wi, n = rep\n            try:\n                self.dev.ctrl_transfer(bm, req, wv, wi, n, 2000)\n            except usb.core.USBError:\n                pass\n        return res\n\n    def scan(self, value, out_path=None, firmware_path=None, raw_only=False, timeout=5000):\n        \"\"\"Run a full data-device capture (firmware upload if present, setup, bulk IN read, PNG/raw write).\"\"\"\n        import os as _os\n        import struct as _struct\n        import zlib as _zlib\n\n_FW_UPLOAD_BLOCK_\n\n        cmd_spec = globals()[_DATA_CMD_CONST]\n        first = {k: v for k, v in cmd_spec.items() if k != \"then\"}\n        steps = [first, *cmd_spec.get(\"then\", [])]\n        split_at = min(DATA_STREAM.get(\"split_at\", len(steps)), len(steps))\n        self.sent = []\n        for step in steps[:split_at]:\n            if step.get(\"skip_zero\") and value == 0:\n                continue\n            self._send_with_reply(step, value)\n\n        geom = DATA_STREAM.get(\"geometry\")\n        width = height = channels = 0\n        expected = 0\n        if geom and geom[\"step_index\"] < len(self.sent):\n            pkt = self.sent[geom[\"step_index\"]]\n            bpl = int.from_bytes(pkt[geom[\"bpl_offset\"]:geom[\"bpl_offset\"] + 2], \"little\")\n            lines = int.from_bytes(pkt[geom[\"lines_offset\"]:geom[\"lines_offset\"] + 2], \"little\")\n            channels = geom[\"channels\"]\n            width = bpl // geom[\"width_div\"]\n            height = lines\n            expected = bpl * lines * geom[\"byte_mult\"]\n        if expected <= 0:\n            by_val = DATA_STREAM.get(\"bytes_by_value\") or {}\n            if by_val:\n                nearest = min(by_val, key=lambda k: (abs(k - float(value)), k))\n                expected = int(by_val[nearest])\n            else:\n                expected = 65536\n\n        ep = DATA_STREAM[\"endpoint\"]\n        chunk = max(512, int(DATA_STREAM.get(\"chunk_size\") or 4096))\n        buf = bytearray()\n        while len(buf) < expected:\n            want = min(chunk, expected - len(buf))\n            try:\n                part = bytes(self.dev.read(ep, want, timeout))\n            except usb.core.USBError:\n                if buf:\n                    break\n                raise\n            if not part:\n                break\n            buf.extend(part)\n\n        for step in steps[split_at:]:\n            if step.get(\"skip_zero\") and value == 0:\n                continue\n            self._send_with_reply(step, value)\n\n        raw = bytes(buf)\n        if not out_path:\n            return raw\n\n        def _png_chunk(tag, payload):\n            crc = _zlib.crc32(tag + payload) & 0xFFFFFFFF\n            return _struct.pack(\">I\", len(payload)) + tag + payload + _struct.pack(\">I\", crc)\n\n        def _write_png(path, w, h, pixels, ch):\n            ctype = 2 if ch == 3 else 0\n            stride = w * ch\n            rows = b\"\".join(bytes([0]) + pixels[y * stride:(y + 1) * stride] for y in range(h))\n            ihdr = _struct.pack(\">IIBBBBB\", w, h, 8, ctype, 0, 0, 0)\n            sig = bytes([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A])\n            png = sig + _png_chunk(b\"IHDR\", ihdr) + _png_chunk(b\"IDAT\", _zlib.compress(rows, 6)) + _png_chunk(b\"IEND\", b\"\")\n            with open(path, \"wb\") as fh:\n                fh.write(png)\n\n        if not raw_only and width > 0 and height > 0 and channels in (1, 3) and len(raw) >= width * height * channels:\n            _write_png(out_path, width, height, raw[:width * height * channels], channels)\n            return {\"path\": out_path, \"format\": \"png\", \"width\": width, \"height\": height, \"channels\": channels, \"bytes\": len(raw)}\n\n        bin_path = out_path if out_path.lower().endswith(\".bin\") else _os.path.splitext(out_path)[0] + \".bin\"\n        with open(bin_path, \"wb\") as fh:\n            fh.write(raw)\n        print(f\"Note: could not infer exact PNG dimensions (got {len(raw)} bytes); wrote raw data to {bin_path}\")\n        return {\"path\": bin_path, \"format\": \"raw\", \"bytes\": len(raw)}\n"
+        out.append(scan_src.replace("_DATA_CMD_CONST", repr(_ident(ds["command"]).upper())).replace("_FW_UPLOAD_BLOCK_", fw_blk))
+
     head, cls = out[0].split("class Device:", 1)
     parser = PARSER if proto.responses else ""
     out[0] = head + parser + "# ---- message specs (from inference) ----\n" + "".join(specs) + "\n\nclass Device:" + cls
-    out.append('''
+    if ds and backend == "pyusb":
+        cname = _ident(ds["command"])
+        by_val = ds.get("bytes_by_value") or {}
+        default_val = sorted(by_val)[len(by_val) // 2] if by_val else 100.0
+        default_str = f"{default_val:g}"
+        out.append(f'''
+
+if __name__ == "__main__":
+    import argparse
+    import sys
+
+    if len(sys.argv) >= 2 and not sys.argv[1].startswith("-"):
+        d = Device()
+        name, *args = sys.argv[1:]
+        fn = getattr(d, name) if name.startswith(("query_", "read_")) else getattr(d, "set_" + name)
+        print(fn(*map(float, args)))
+    else:
+        ap = argparse.ArgumentParser(description="Capture data from USB device {ids}")
+        ap.add_argument("--{cname}", "--value", dest="value", type=float, default={default_str},
+                        help="{cname} setting (default: {default_str})")
+        ap.add_argument("--out", "-o", default="scan.png", help="output file path (default: scan.png)")
+        ap.add_argument("--firmware", default=None, help="path to firmware.bin (default: next to this script)")
+        ap.add_argument("--raw", action="store_true", help="write raw .bin instead of PNG")
+        ns = ap.parse_args()
+        d = Device()
+        info = d.scan(ns.value, out_path=ns.out, firmware_path=ns.firmware, raw_only=ns.raw)
+        print(f"Saved {{info['path']}} ({{info['format']}}, {{info['bytes']}} bytes)")
+''')
+    else:
+        out.append('''
 
 if __name__ == "__main__":
     import sys
