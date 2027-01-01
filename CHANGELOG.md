@@ -1,6 +1,8 @@
 # Changelog
 
 ## Unreleased
+
+## v0.11.1 (2027-01-01)
 - Added a XuanFang / Turing Smart Screen revision B case study covering the HELLO handshake, brightness, orientation, LED color and big-endian RGB565 images.
 - Settings that fall into two groups are now recorded as lookup tables instead of a rounded linear formula, so generated drivers no longer invent codes for unknown settings.
 - Imported captures without a device sidecar now combine reconnects that report the same VID:PID on the same USB bus, including a matching first connection recorded before the device was unplugged. Identical devices active at the same time remain separate.
