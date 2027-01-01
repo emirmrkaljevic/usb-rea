@@ -55,3 +55,9 @@ sudo modprobe usbmon
 ```
 
 `wireshark-cli` provides `dumpcap` and `tshark`, which `usb-rea capture` needs. pyusb comes in with the pipx package. If you run a generated driver with system Python, also install `python-pyusb`. Analysing an existing capture does not need usbmon or libusb.
+
+## Does it work in WSL?
+
+Partly. Analysing a capture works in WSL2 like on any Linux (`pipx install usb-rea` on Ubuntu, then `usb-rea report` or `usb-rea ui`). Live capture does not: the stock WSL2 kernel is built without usbmon (`# CONFIG_USB_MON is not set` in Microsoft's config-wsl), so there is nothing to record from inside WSL.
+
+The simplest route is to run usb-rea directly on Windows, where `usb-rea capture` uses USBPcap next to the vendor app (see [Windows with USBPcap](capture-windows.md)). You can also capture on Windows and analyse the pcapng file in WSL. A custom WSL kernel with usbmon plus usbipd-win to attach the device should also work, but I have not tested that setup.
