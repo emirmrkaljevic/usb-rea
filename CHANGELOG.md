@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Imported captures without a device sidecar now combine reconnects that report the same VID:PID on the same USB bus, including a matching first connection recorded before the device was unplugged. Identical devices active at the same time remain separate.
 
 ## v0.11.0 (2027-01-01)
 - Capture start now tells users when a device may load firmware from the computer (unplug and plug back in after recording starts), and capture stop confirms when a re-plug and firmware upload were recorded or warns plainly if bulk data was captured without firmware.

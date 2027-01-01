@@ -104,6 +104,8 @@ usb-rea dissector lamp.pcapng -o lamp.lua --device 04b8:0131   # Wireshark disse
 
 `--device` takes the VID:PID from `lsusb`, or a `bus.addr` such as `1.4` if two identical devices are connected. With `--device`, `capture start` records only the USB bus your device is on, and saves which device you meant, so the report, driver and dissector look only at that device. When you use `--device`, the VID:PID and the device name are saved with the capture, so you do not need to unplug and replug the device to record them. If you leave it out, usb-rea lists the devices it saw and picks the one that received commands from the computer around your marks. If it cannot tell, it stops and shows the list so you can pass `--device`.
 
+If you open a capture recorded with Wireshark or another tool, usb-rea also combines connections on the same USB bus when the recorded device descriptors show the same VID:PID and the connections do not overlap in time. If recording began with the device already connected, that first connection is included when its commands match the later ones. Identical devices that are active at the same time remain separate.
+
 Labels can put the number anywhere, for example `dpi 50`, `50 DPI scan` or `scan at 75 dpi`. Labels with the same words are grouped as one setting.
 
 Some devices, such as certain scanners, have no firmware of their own: the driver uploads it before scanning. usb-rea recognizes these large uploads, lists them in the report as "Firmware or data upload", and adds a placeholder to the generated driver for a firmware file you provide.

@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import re
+import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -363,10 +364,51 @@ def select_for_analysis(capture, transfers, device=None, markers=None, labels=No
     devices = list_devices(transfers, sidecar, marks)
     if not devices:
         return transfers, None, ""
-    chosen, why = choose_device(devices, device, sidecar)
+    reconnects = []
+    if selected_of(sidecar) is None:
+        reconnects = _descriptor_reconnects(devices, transfers, sidecar)
+    groups = {}
+    candidates = devices
+    if reconnects:
+        from dataclasses import replace
+        hidden = set()
+        merged = {}
+        for group in reconnects:
+            first = group[0]
+            key = (first.bus, first.address)
+            groups[key] = {(d.bus, d.address) for d in group}
+            hidden.update(groups[key] - {key})
+            merged[key] = replace(
+                first,
+                packets=sum(d.packets for d in group),
+                bytes=sum(d.bytes for d in group),
+                out_cmds=sum(d.out_cmds for d in group),
+                marker_hits=sum(d.marker_hits for d in group),
+                name=next((d.name for d in group if d.name), ""),
+            )
+        candidates = [merged.get((d.bus, d.address), d) for d in devices
+                      if (d.bus, d.address) not in hidden]
+        sel = parse_selector(device)
+        if sel is not None and sel[0] in ("addr", "busaddr"):
+            # The browser lists individual addresses. Picking any connection selects
+            # the same device's other connections, while preserving address ambiguity.
+            chosen, why = choose_device(devices, device, sidecar)
+            if chosen is not None:
+                key = (chosen.bus, chosen.address)
+                for group_key, members in groups.items():
+                    if key in members:
+                        chosen = merged[group_key]
+                        break
+        else:
+            chosen, why = choose_device(candidates, device, sidecar)
+    else:
+        chosen, why = choose_device(devices, device, sidecar)
     if chosen is None:
         return transfers, None, ""
     keys = addresses_of_selected(devices, sidecar, chosen)
+    reconnected = groups.get((chosen.bus, chosen.address), set())
+    if reconnected:
+        keys |= reconnected
     if len(keys) > 1:
         from dataclasses import replace
         kept = [replace(t, device=chosen.address) if t.device != chosen.address else t
@@ -378,8 +420,10 @@ def select_for_analysis(capture, transfers, device=None, markers=None, labels=No
             if (d.bus, d.address) in keys and d.vid_pid:
                 chosen.vid, chosen.pid = d.vid, d.pid
                 break
-    others = len(devices) - 1
+    others = len(devices) - max(1, len(reconnected))
     note = f"Using device {chosen.label()} ({why})."
+    if reconnected:
+        note += f" Combined {len(reconnected)} connections of this device."
     if others > 0 and device is None and not sidecar.get("selected"):
         note += f" {others} other device(s) in this capture. To use another one, add --device VID:PID or --device bus.addr."
     return kept, chosen, note
@@ -413,6 +457,120 @@ def _moved_addresses(devices: list[SeenDevice], sidecar: dict, selected: dict) -
              and (d.bus, d.address) not in others
              and (d.vid is None or d.vid == selected["vid"])]
     return sorted(found, key=lambda d: (-d.out_cmds, -d.packets))
+
+
+def _descriptor_reconnects(devices: list[SeenDevice], transfers, sidecar: dict) -> list[list[SeenDevice]]:
+    """Sequential connections identified by the same recorded VID:PID, on the same bus.
+
+    Captures imported without a sidecar still identify a device when its descriptor was recorded.
+    Overlapping traffic means separate devices (two units of the same model), so leave those apart.
+    """
+    by_id: dict[tuple, list[SeenDevice]] = {}
+    for d in devices:
+        if d.address != 0 and not d.is_hub and d.vid_pid:
+            by_id.setdefault((d.bus, d.vid_pid), []).append(d)
+    by_id = {k: v for k, v in by_id.items() if len(v) > 1}
+    if not by_id:
+        return []
+
+    spans: dict[tuple[int, int], tuple[float, float]] = {}
+    identities: dict[tuple[int, int], set] = {}
+    pending: set = set()
+    for t in transfers:
+        key = (t.bus, t.device)
+        if key in spans:
+            lo, hi = spans[key]
+            spans[key] = (min(lo, t.ts), max(hi, t.ts))
+        else:
+            spans[key] = (t.ts, t.ts)
+        if t.xfer_type == 2:
+            if t.setup and t.setup[1] == 6 and t.setup[3] == 1:
+                pending.add(key)
+            elif key in pending and len(t.data) >= 12 and t.data[1] == 1:
+                identities.setdefault(key, set()).add(struct.unpack("<HH", t.data[8:12]))
+                pending.discard(key)
+
+    snapshot = [_norm(d) for d in sidecar.get("devices", []) if isinstance(d, dict)]
+    result = []
+    for (bus, vid_pid), group in by_id.items():
+        simultaneous = [d for d in snapshot if d and d.get("bus") == bus
+                        and d.get("vid") is not None and d.get("pid") is not None
+                        and f"{d['vid']:04x}:{d['pid']:04x}" == vid_pid]
+        if len(simultaneous) > 1:
+            continue
+        group = sorted(group, key=lambda d: spans[(d.bus, d.address)][0])
+        if any(len(identities.get((d.bus, d.address), set())) > 1 for d in group):
+            continue
+        if all(spans[(a.bus, a.address)][1] < spans[(b.bus, b.address)][0]
+               for a, b in zip(group, group[1:])):
+            result.append(group)
+    if not result:
+        return result
+
+    # A device already connected when recording began has no recorded descriptor.
+    # Include that first connection only when its commands identify one matching predecessor.
+    outgoing: dict[tuple[int, int], list] = {}
+    for t in transfers:
+        if not (t.is_out and t.data):
+            continue
+        if t.xfer_type == 2 and t.setup and ((t.setup[0] >> 5) & 3) == 0:
+            continue  # standard USB enumeration requests do not identify a protocol
+        outgoing.setdefault((t.bus, t.device), []).append(t)
+
+    def channel(t):
+        setup = t.setup[:4] if t.setup else b""
+        return (t.endpoint, t.xfer_type, setup)
+
+    def shape(t):
+        return (channel(t), len(t.data), t.data[0])
+
+    def vendor_memory(t):
+        return (t.xfer_type == 2 and t.setup is not None
+                and ((t.setup[0] >> 5) & 3) == 2)
+
+    def memory_channel(packets):
+        from collections import Counter
+        channels = Counter(channel(t) for t in packets if vendor_memory(t))
+        return channels.most_common(1)[0][0] if channels else None
+
+    proposals: dict[tuple[int, int], list[int]] = {}
+    for i, group in enumerate(result):
+        first = group[0]
+        start = spans[(first.bus, first.address)][0]
+        later = [t for d in group for t in outgoing.get((d.bus, d.address), [])]
+        later_shapes = {shape(t) for t in later}
+        later_channels = {channel(t) for t in later}
+        for d in devices:
+            key = (d.bus, d.address)
+            if d.bus != first.bus or d.address == 0 or d.is_hub or d.vid_pid is not None:
+                continue
+            if spans[key][1] >= start:
+                continue
+            before = outgoing.get(key, [])
+            if not before:
+                continue
+            matching = sum(shape(t) in later_shapes for t in before)
+            # Check whether this first connection uploaded firmware before restarting.
+            main_channel = memory_channel(before)
+            memory = [t for t in before if vendor_memory(t) and channel(t) == main_channel]
+            firmware = False
+            if len(memory) >= 16 and sum(len(t.data) for t in memory) >= 4096:
+                offsets = [struct.unpack("<H", t.setup[4:6])[0] for t in memory]
+                firmware = (all(x < y for x, y in zip(offsets, offsets[1:]))
+                            and any(vendor_memory(t) for t in later))
+            if firmware or (matching >= 0.8 * len(before)
+                            and all(channel(t) in later_channels for t in before)):
+                proposals.setdefault(key, []).append(i)
+
+    for i in range(len(result)):
+        keys = [key for key, targets in proposals.items() if targets == [i]]
+        if len(keys) == 1:
+            predecessor = next(d for d in devices if (d.bus, d.address) == keys[0])
+            from dataclasses import replace
+            first = result[i][0]
+            result[i].insert(0, replace(predecessor, vid=first.vid, pid=first.pid,
+                                        name=predecessor.name or first.name))
+    return result
 
 
 def addresses_of_selected(devices: list[SeenDevice], sidecar: dict, chosen: SeenDevice) -> set:
