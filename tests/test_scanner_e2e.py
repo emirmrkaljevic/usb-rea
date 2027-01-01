@@ -25,6 +25,8 @@ import pytest
 from usb_rea import capture, devices
 from usb_rea.cli import main
 from usb_rea.pipeline import analyze
+from usb_rea.report import render
+from usb_rea.scaffold import generate
 from usb_rea.synth import UsbmonWriter
 from usb_rea.ui.server import UIState
 
@@ -287,3 +289,161 @@ def test_scanner_ui_state_uses_sidecar_name_and_ids(tmp_path):
         assert [c["name"] for c in state["summary"]["commands"]] == ["dpi"]
     finally:
         ui.reset()
+
+
+# Verbatim 64-byte setup_scan (opcode 20 01) payloads from a real 05d8:4002 capture
+_REAL_PKT94 = {
+    50: bytes.fromhex("200100003c00dcfff414846032001200c0010f0003003200" + "00" * 40),
+    75: bytes.fromhex("200100003800d8fff81584604b001200c002150003004b00" + "00" * 40),
+    100: bytes.fromhex("200100003c00d6fffa1484606400120080031e0003006400" + "00" * 40),
+    150: bytes.fromhex("200100003c00d4fffc1484609600120040052d0003009600" + "00" * 40),
+}
+_REAL_PKT97 = {
+    50: bytes.fromhex("200100003c00dcfff414846032001200c0010f0007013200" + "00" * 40),
+    75: bytes.fromhex("200100003800d8fff81584604b001200c002150007014b00" + "00" * 40),
+    100: bytes.fromhex("200100003c00d6fffa1484606400120080031e0007016400" + "00" * 40),
+    150: bytes.fromhex("200100003c00d4fffc1484609600120040052d0007019600" + "00" * 40),
+}
+_REAL_PKT100 = {
+    50: bytes.fromhex("2001a8009c1bdcfff414826032001200c0014d02090032001000" + "00" * 38),
+    75: bytes.fromhex("2001a800981bd8fff81582604b001200c002730309004b001000" + "00" * 38),
+    100: bytes.fromhex("2001a800961bd6fffa1482606400120080039904090064001000" + "00" * 38),
+    150: bytes.fromhex("2001a400981bd4fffc148260960012004005e606090096001000" + "00" * 38),
+}
+
+
+def make_gt6801_real_capture(path: Path, mark_times: list[tuple[str, float]]):
+    """Build a 05d8:4002 capture matching the real 102-packet-per-action traffic (no firmware upload)."""
+    w = UsbmonWriter(bus=1, dev=7)
+    setup_cmd = struct.pack("<BBHHH", 0x40, 0x01, 0x2010, 0x3F40, 64)
+    setup_res = struct.pack("<BBHHH", 0xC0, 0x01, 0x2011, 0x3F00, 64)
+
+    seq = [0]
+
+    def send_cmd(ts: float, payload: bytes):
+        seq[0] += 1
+        w.control_out(ts, setup_cmd, payload)
+        w.control_in(ts + 0.001, setup_res, bytes([0x00, payload[0]]) + bytes(62))
+
+    def afe(reg: int, val: int, b4: int = 0x2C, b5: int = 0x06, b6: int = 0x2A, b7: int = 0x04) -> bytes:
+        return bytes([0x22, 0x01, reg, val, b4, b5, b6, b7]) + bytes(56)
+
+    def exp(b8: int, b12: int) -> bytes:
+        return bytes([0x76, 0x01, 0x04, 0x00, 0x57, 0x01, 0x04, 0x00, b8, 0x01, 0x04, 0x00, b12, 0x01]) + bytes(50)
+
+    jitter = {50: (0x01, 0x05, 0x03, 0), 75: (0x02, 0x04, 0x02, 1), 100: (0x01, 0x05, 0x03, 1), 150: (0x01, 0x05, 0x03, 0)}
+
+    for label, start in mark_times:
+        dpi = int(label.split()[1])
+        j1, j13, j15, ej = jitter[dpi]
+        t = start + 0.5
+        for p in range(1, 26):
+            if p in (1, 2):
+                pl = afe(0x26, j1)
+            elif p in (13, 14):
+                pl = afe(0x2C, j13, 0x32, 0x03, 0x30, 0x03)
+            elif p in (15, 16):
+                pl = afe(0x2D, 0x05, 0x32, 0x02, 0x31, j15)
+            else:
+                pl = afe(0x26 + ((p * 3 + 2) % 8), 0x02 + (p % 3), 0x2C + ((p * 5) % 19), 0x06, 0x2A + ((p * 7) % 11), 0x04)
+            send_cmd(t, pl)
+            t += 0.011 + (seq[0] % 7) * 0.006
+        for k in range(34):
+            b12 = max(0x04, 0x52 - k * 2 + (ej if k % 3 != 0 else 0))
+            b8 = 0x58 if dpi == 75 and k == 0 else 0x59
+            send_cmd(t, exp(b8, b12))
+            t += 0.011 + (seq[0] % 7) * 0.006
+            send_cmd(t, afe(0x26 + ((k * 5 + 1) % 8), 0x02 + (k % 3), 0x2C + ((k * 7) % 19), 0x06, 0x2A + ((k * 3) % 11), 0x04))
+            t += 0.011 + (seq[0] % 7) * 0.006
+        send_cmd(t, _REAL_PKT94[dpi]); t += 0.01
+        send_cmd(t, exp(0x59, 0x0C + ej)); t += 0.011 + (seq[0] % 7) * 0.006
+        send_cmd(t, afe(0x27, 0x02, 0x60)); t += 0.011 + (seq[0] % 7) * 0.006
+        send_cmd(t, _REAL_PKT97[dpi]); t += 0.01
+        send_cmd(t, exp(0x59, 0x0A + ej)); t += 0.011 + (seq[0] % 7) * 0.006
+        send_cmd(t, afe(0x27, 0x02, 0x61)); t += 0.011 + (seq[0] % 7) * 0.006
+        send_cmd(t, _REAL_PKT100[dpi]); t += 0.01
+        send_cmd(t, exp(0x59, 0x08 + ej)); t += 0.011 + (seq[0] % 7) * 0.006
+        send_cmd(t, afe(0x27, 0x02, 0x62)); t += 0.011 + (seq[0] % 7) * 0.006
+        for _ in range(16):
+            w.in_(t, 0x81, bytes([0x80 + (dpi % 16)]) * 4096, xtype=3)
+            t += 0.002
+
+    w.save(path)
+
+
+def test_scanner_real_payloads_report_and_driver(tmp_path):
+    """Real 05d8:4002 102-packet payloads (no firmware upload): concise report, u16le dpi, calibration summary."""
+    t0 = 1_798_750_000.0
+    mark_times = [(f"dpi {d}", t0 + i * 25.0) for i, d in enumerate((50, 75, 100, 150))]
+    cap = tmp_path / "real_scanner.pcapng"
+    marks_path = tmp_path / "real_scanner.pcapng.actions.json"
+    marks_path.write_text(json.dumps([{"label": lb, "start": ts, "end": None} for lb, ts in mark_times]))
+    snap = devices.snapshot_connected(_make_sysfs(tmp_path))
+    sel = next(d for d in snap if d["vid"] == 0x05D8)
+    devices.write_sidecar(cap, snap, sel)
+    make_gt6801_real_capture(cap, mark_times)
+
+    proto = analyze(cap, marks_path)
+    assert (proto.vid, proto.pid) == (0x05D8, 0x4002)
+    assert not getattr(proto, "firmware", None)
+    assert [c.name for c in proto.commands] == ["dpi"]
+
+    cmd = proto.commands[0]
+    all_steps = [cmd, *cmd.steps]
+    assert len(all_steps) == 102
+
+    # Packets 94, 97, 100 (0-indexed 93, 96, 99) carry u16le xdpi (12-13), scan_bpl (16-17), scan_ys (18-19), ydpi (22-23)
+    p100 = all_steps[99]
+    by_off = {f.offset: f for f in p100.fields}
+    for off in (12, 16, 18, 22):
+        assert by_off[off].kind == "value"
+        assert by_off[off].width == 2 and by_off[off].endian == "le"
+    assert (by_off[12].scale, by_off[12].bias) == (1.0, 0.0)
+    assert (by_off[22].scale, by_off[22].bias) == (1.0, 0.0)
+
+    # Calibration packets detected, with no bogus lookup or checksum roles
+    cal_steps = [st for st in all_steps if st.role == "calibration"]
+    assert len(cal_steps) >= 37
+    for st in cal_steps:
+        assert not any(f.kind in ("lookup", "checksum") for f in st.fields)
+    # No bogus cross-packet checksums anywhere in the transaction
+    for st in all_steps:
+        assert not any(f.kind == "checksum" for f in st.fields)
+
+    # Report: concise (< 300 lines), "Where the setting is" at the top, calibration & fixed setup summarized
+    rep = render(proto, capture="real_scanner.pcapng")
+    rep_lines = rep.splitlines()
+    assert len(rep_lines) < 300, f"report too long: {len(rep_lines)} lines"
+    assert "## Where the setting is" in rep
+    assert rep.index("## Where the setting is") < rep.index("## `dpi [packet 94]`")
+    assert "bytes 12-13" in rep and "bytes 22-23" in rep and "u16le" in rep
+    assert "bytes 16-17" in rep and "bytes 18-19" in rep
+    assert "Calibration:" in rep
+    assert "Fixed setup sequence" in rep
+    assert "| checksum |" not in rep
+
+    # Generated driver compiles, builds setup_scan with u16le fields (including unseen DPI 300), and has no firmware
+    drv_src = generate(proto)
+    compile(drv_src, "real_scanner_driver.py", "exec")
+    assert "def set_dpi(" in drv_src
+    assert "upload_firmware" not in drv_src
+    ns: dict = {}
+    exec(compile(drv_src, "real_scanner_driver.py", "exec"), ns)
+    spec = ns["DPI"]
+    # Encode packet 100 for captured DPI 100 and unseen DPI 300
+    p100_spec = spec["then"][98]
+    out100 = ns["encode"](p100_spec, (100,))
+    assert out100[12:14] == (100).to_bytes(2, "little")
+    assert out100[16:18] == (896).to_bytes(2, "little")
+    assert out100[18:20] == (1177).to_bytes(2, "little")
+    assert out100[22:24] == (100).to_bytes(2, "little")
+    for dpi_val, bpl, ys in ((50, 448, 589), (75, 704, 883), (150, 1344, 1766)):
+        out = ns["encode"](p100_spec, (dpi_val,))
+        assert out[12:14] == dpi_val.to_bytes(2, "little")
+        assert out[16:18] == bpl.to_bytes(2, "little")
+        assert out[18:20] == ys.to_bytes(2, "little")
+        assert out[22:24] == dpi_val.to_bytes(2, "little")
+    # Calibration packet replays nearest captured value cleanly even for unseen DPI 300
+    cal_spec = spec["then"][24]
+    assert cal_spec.get("calibration")
+    assert len(ns["encode"](cal_spec, (300,))) == 64

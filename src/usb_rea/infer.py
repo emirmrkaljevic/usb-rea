@@ -7,6 +7,7 @@ unknown. Device replies (see responses.py) add echo (copy of a query byte) and r
 """
 from __future__ import annotations
 from collections import Counter, defaultdict
+import re
 from dataclasses import dataclass, field, asdict, replace
 
 from .actions import commands_of
@@ -252,6 +253,7 @@ class Command:
     switch: dict | None = None     # a state the app switched to inside this action and back (states.py)
     skip_zero: bool = False        # follow-up packet the app did not send when the value was 0
     wait: float | None = None      # follow-up packet: the app always paused this long (s) before it
+    role: str = ""                 # "" (normal) or "calibration" (per-scan search/offset loop)
 
     @property
     def arity(self) -> int:
@@ -279,6 +281,15 @@ class Command:
         return out
 
     def encode(self, *values, seq: int = 0, prev: list[bytes] | None = None) -> bytes:
+        if self.role == "calibration" and self.samples and values:
+            by_val: dict[float, bytes] = {}
+            for label, hx, _ in self.samples:
+                nums = re.findall(r"-?\d+(?:\.\d+)?", label)
+                if nums:
+                    by_val.setdefault(float(nums[0]), bytes.fromhex(hx))
+            if by_val:
+                v = float(values[0])
+                return by_val[min(by_val, key=lambda k: (abs(k - v), k))]
         b = bytearray(self.template())
         for f in self.fields:
             if f.kind == "value" and f.pow2:
@@ -355,6 +366,53 @@ def _fit_linear(xs, ys):
                               for x, y in zip(xs, ys) if x == v):
             return None
     return fit
+
+
+def _fit_u16le_linear(xs, ys):
+    """Linear (or aligned linear-ish) fit for a 16-bit LE field whose high byte changes with the value.
+    Handles integer truncation in 16-bit quantities (e.g. scan_ys = round(dpi * 11.773)) and
+    block-aligned 16-bit fields (e.g. 64-byte-aligned scan_bpl = 448, 704, 896, 1344) before
+    single-byte fitting or lookup tables split the two bytes apart."""
+    distinct = sorted(set(xs))
+    if len(distinct) < 4 or max(ys) - min(ys) < 256:
+        return None
+    # Pass 1: exact-within-1 leave-one-out for 16-bit integer rounding
+    fit = _fit_linear_raw(xs, ys)
+    if fit is not None:
+        ok = True
+        for v in distinct:
+            keep = [i for i, x in enumerate(xs) if x != v]
+            sub = _fit_linear_raw([xs[i] for i in keep], [ys[i] for i in keep])
+            if sub is None or any(abs(round(x * sub[0] + sub[1] + 1e-9) - y) > 1
+                                  for x, y in zip(xs, ys) if x == v):
+                ok = False
+                break
+        if ok:
+            return fit
+    # Pass 2: strictly monotonic, strongly linear (R^2 >= 0.985) 16-bit field (e.g. aligned stride/bpl)
+    pairs = sorted((x, y) for x, y in zip(xs, ys))
+    if len({x for x, _ in pairs}) != len(pairs):
+        return None
+    oy = [y for _, y in pairs]
+    if not (all(a < b for a, b in zip(oy, oy[1:])) or all(a > b for a, b in zip(oy, oy[1:]))):
+        return None
+    mx = sum(xs) / len(xs)
+    my = sum(ys) / len(ys)
+    sxx = sum((x - mx) ** 2 for x in xs)
+    syy = sum((y - my) ** 2 for y in ys)
+    if sxx == 0 or syy == 0:
+        return None
+    slope = sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / sxx
+    bias = my - slope * mx
+    if abs(slope) < 1e-6:
+        return None
+    ss_res = sum((y - (x * slope + bias)) ** 2 for x, y in zip(xs, ys))
+    r2 = 1.0 - ss_res / syy
+    span = max(ys) - min(ys)
+    max_err = max(abs(y - (x * slope + bias)) for x, y in zip(xs, ys))
+    if r2 >= 0.985 and max_err <= max(32.0, 0.08 * span):
+        return (round(slope, 4), round(bias, 4))
+    return None
 
 
 def _one_hot(xs, col) -> tuple[float, float] | None:
@@ -557,6 +615,7 @@ def infer(actions: list[Action], vid: int | None = None, pid: int | None = None,
             sub = [(a, ms[j]) for a, ms in ok + short if len(ms) > j]
             steps.append(_infer_command(name if j == 0 else f"{name} [packet {j + 1}]", sub, length,
                                         notes if j == 0 else [], counters.get(key, {})))
+        _mark_calibration_steps(steps, ok)
         _cross_packet_checksums(steps, [[t.data for t in ms] for _, ms in ok])
         _wrapping_counters(steps, [[t.data for t in ms] for _, ms in ok])
         transactions_by_name[name] = ok
@@ -575,7 +634,8 @@ def infer(actions: list[Action], vid: int | None = None, pid: int | None = None,
             if waits:
                 head.notes.append("the app always paused at least " + " / ".join(f"{w * 1000:g} ms" for w in waits)
                                   + " before a later packet; the driver waits as long")
-            head.confidence = round(min(c.confidence for c in steps), 2)
+            scored = [c for c in steps if c.role != "calibration"] or steps
+            head.confidence = round(min(c.confidence for c in scored), 2)
         commands.append(head)
 
     _align_counters(commands, transactions_by_name)
@@ -708,18 +768,139 @@ def mark_command_ids(commands: list[Command]):
                     f.kind = "command"
 
 
+def _is_monotonic(seq: list[int | float]) -> bool:
+    return all(a <= b for a, b in zip(seq, seq[1:])) or all(a >= b for a, b in zip(seq, seq[1:]))
+
+
+def _is_noisy_lookup(table: dict[float, int]) -> bool:
+    """Reject non-monotonic collision tables (e.g. 50->1, 75->2, 100->1, 150->1): calibration noise, not a setting."""
+    if len(table) < 4:
+        return False
+    ordered = [table[k] for k in sorted(table)]
+    vals = set(ordered)
+    if len(vals) >= len(ordered) or _is_monotonic(ordered):
+        return False
+    counts = Counter(ordered)
+    return len(vals) == 2 and min(counts.values()) == 1
+
+
+def _mark_calibration_steps(steps: list[Command], ok: list[tuple[Action, list[Transfer]]]):
+    """Detect calibration/search loops in large multi-packet transactions (e.g. scanner offset/gain/exposure).
+
+    A run of same-opcode packets (>= 4 per action) with no linear value fields whose varying bytes either
+    step monotonically within an action (and differ per scan without correlating with the label) or only show
+    non-monotonic per-scan variation is a calibration loop, not a setting or checksum.
+    """
+    if len(steps) < 8 or len(ok) < 2:
+        return
+    # Group step indices by (endpoint, xfer_type, setup, first-2-byte opcode)
+    by_op: dict[tuple, list[int]] = defaultdict(list)
+    for j, st in enumerate(steps):
+        if st.length < 2 or not st.samples:
+            continue
+        op2 = bytes.fromhex(st.samples[0][1])[:2]
+        by_op[(st.endpoint, st.xfer_type, st.setup, op2)].append(j)
+
+    # Sort actions by numeric label so we can test label correlation
+    action_rows = [(a.values[0] if a.values else None, ms) for a, ms in ok]
+    ordered_rows = (sorted(action_rows, key=lambda r: r[0])
+                    if all(r[0] is not None for r in action_rows) else action_rows)
+
+    for key, idxs in by_op.items():
+        if len(idxs) < 4:
+            continue
+        # Never mark packets that carry a real linear setting field
+        if any(any(f.kind in ("value", "bitfield") for f in steps[j].fields) for j in idxs):
+            continue
+        varying = [j for j in idxs if any(f.kind not in ("const", "command") for f in steps[j].fields)]
+        if not varying:
+            continue
+
+        # Criterion A: within-action monotonic sweep across steps of this opcode (e.g. exposure counting down)
+        sweep = False
+        min_len = min(steps[j].length for j in idxs)
+        for off in range(2, min_len):
+            mon_actions = 0
+            for _, ms in ordered_rows:
+                seq = [ms[j].data[off] for j in idxs]
+                if len(set(seq)) < 3:
+                    continue
+                diffs = [b - a for a, b in zip(seq, seq[1:]) if b != a]
+                if not diffs:
+                    continue
+                pos = sum(d > 0 for d in diffs)
+                neg = sum(d < 0 for d in diffs)
+                if max(pos, neg) >= max(3, int(0.7 * len(diffs))):
+                    mon_actions += 1
+            if mon_actions >= max(2, len(ordered_rows) // 2 + 1):
+                # Confirm it differs between actions without correlating monotonically with the label
+                non_corr = 0
+                for j in varying:
+                    col = [ms[j].data[off] for _, ms in ordered_rows]
+                    if len(set(col)) > 1 and not _is_monotonic(col):
+                        non_corr += 1
+                if non_corr >= max(1, len(varying) // 3):
+                    sweep = True
+                    break
+
+        # Criterion B: non-monotonic per-scan variation (e.g. AFE offset toggling 0x01/0x02 between scans)
+        non_mon_noise = False
+        if not sweep and len(ordered_rows) >= 3:
+            noisy_steps = 0
+            for j in varying:
+                bad_cols = 0
+                var_cols = 0
+                for off in range(steps[j].length):
+                    col = [ms[j].data[off] for _, ms in ordered_rows]
+                    if len(set(col)) > 1:
+                        var_cols += 1
+                        if not _is_monotonic(col):
+                            bad_cols += 1
+                if var_cols > 0 and bad_cols == var_cols:
+                    noisy_steps += 1
+            if noisy_steps == len(varying):
+                non_mon_noise = True
+
+        if not (sweep or non_mon_noise):
+            continue
+
+        targets = idxs if sweep else varying
+        for j in targets:
+            st = steps[j]
+            st.role = "calibration"
+            for f in st.fields:
+                if f.kind in ("lookup", "checksum"):
+                    f.kind, f.table, f.algo, f.covers, f.source = "unknown", None, None, None, None
+                    f.stepwise, f.snap, f.other = False, None, None
+            st.notes = [n for n in st.notes if "lookup tables only" not in n and "could not be explained" not in n]
+
+
 def _cross_packet_checksums(steps: list[Command], samples: list[list[bytes]]):
     """A later packet may carry a checksum of an earlier one (e.g. 'apply' after 'write')."""
+    large = len(steps) > 6
     for j in range(1, len(steps)):
+        if steps[j].role == "calibration":
+            continue
         for f in steps[j].fields:
             if f.kind not in ("unknown", "lookup") or f.width != 1:
                 continue
             cur = [s[j][f.offset] for s in samples]
+            if large and len(set(cur)) < 3:
+                continue
             found = False
             for i in range(j):
+                if steps[i].role == "calibration":
+                    continue
                 n = min(len(s[i]) for s in samples)
-                for a in range(n):
+                starts = (0, 1, 2) if large else range(n)
+                for a in starts:
+                    if a >= n:
+                        continue
                     for b in range(n, a + 1, -1):
+                        # Require at least 2 varying byte positions in the covered slice so a
+                        # 1-byte copy (e.g. sum8([0x00, x]) == x) is never misread as a checksum.
+                        if sum(len({s[i][k] for s in samples}) > 1 for k in range(a, b)) < 2:
+                            continue
                         for algo, (w, _) in CHECKSUMS.items():
                             if w == 1 and all(compute(algo, s[i][a:b]) == c for s, c in zip(samples, cur)):
                                 f.kind, f.algo, f.covers, f.source, f.table = "checksum", algo, (a, b), i, None
@@ -1056,6 +1237,8 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                 for end in ends:
                     ys = [_get(d, off, width, end) for d in datas]
                     fit = _fit_linear(xs, ys)
+                    if fit is None and width == 2 and end == "le" and arity == 1:
+                        fit = _fit_u16le_linear(xs, ys)
                     if fit:
                         fits.append((end, fit))
                 if width == 2 and len(fits) == 2 and all(
@@ -1114,6 +1297,16 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                                 table={0.0: nz_fit[2]}, frames=frames))
                 elif fit:
                     claim(Field(off, "value", index=j, scale=fit[0], bias=fit[1], frames=frames))
+    # If the packet already uses u16le value fields (e.g. setup_scan with u16le bpl/ys),
+    # promote even-aligned 1-byte values followed by a constant 0x00 high byte (e.g. xdpi/ydpi <= 255)
+    # to u16le so values >= 256 encode properly and the report shows the full 16-bit field.
+    if any(f.kind == "value" and f.width == 2 and f.endian == "le" for f in fields):
+        for off in range(0, length - 1, 2):
+            f0, f1 = fields[off], fields[off + 1]
+            if (f0.kind == "value" and f0.width == 1 and f0.select is None and not f0.pow2
+                    and f1.kind == "const" and f1.const == 0):
+                f0.width, f0.endian = 2, "le"
+                fields[off + 1] = Field(off + 1, "part", const=off)
     for f, offs in _slots(vals, datas, arity, free, frames):
         claim(f)
         for o in offs:
@@ -1142,7 +1335,7 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                 notes.append(f"byte {off}: the device only knows {', '.join(map(str, known))}; any other value is "
                              f"moved {way} to the next of them ({', '.join(f'{k:g} sent as {table[k]}' for k in moved[:4])})"
                              "; a value the capture never sent as it is may be missing from that list")
-            elif same and not flag and (len(set(table.values())) == len(table) or _curve(table) or arity == 1):
+            elif same and not flag and not _is_noisy_lookup(table) and (len(set(table.values())) == len(table) or _curve(table) or arity == 1):
                 if _steps(table):
                     claim(Field(off, "lookup", index=j, table=table, stepwise=True, frames=frames))
                     runs = _step_runs(table)
@@ -1198,7 +1391,8 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                 notes.append(f"byte {f.offset}: 0 sends 0x{misses[0.0]:02x} (off), while non-zero values follow the "
                              f"linear formula{tail}")
             else:
-                notes.append(f"byte {f.offset}: the formula is off by one for {len(misses)} of {n} captured values; "
+                where = f"bytes {f.offset}-{f.offset + f.width - 1}" if f.width > 1 else f"byte {f.offset}"
+                notes.append(f"{where}: the formula approximates {len(misses)} of {n} captured values; "
                              "the driver sends those as captured and uses the formula for values in between")
 
     rep = defaultdict(list)

@@ -29,6 +29,11 @@ def _put(b, off, width, endian, v):
 
 
 def encode(spec, values, seq=0, prev=(), session=()):
+    if spec.get("calibration") and values:
+        # calibration packet: replayed as captured for the nearest recorded value (adjust or leave to device)
+        v = float(values[0])
+        cal = spec["calibration"]
+        return bytes.fromhex(cal[min(cal, key=lambda k: (abs(k - v), k))])
     b = bytearray.fromhex(spec["template"])
     for f in spec["fields"]:
         kind, off, w, end = f["kind"], f["offset"], f["width"], f["endian"]
@@ -859,6 +864,17 @@ def generate(proto: Protocol, backend: str = "pyusb") -> str:
         if c.setup:
             s = c.setup
             setup = (s[0], s[1], s[2] | s[3] << 8, s[4] | s[5] << 8)
+        if getattr(c, "role", "") == "calibration":
+            cal: dict[float, str] = {}
+            for label, hx, _ in c.samples:
+                nums = re.findall(r"-?\d+(?:\.\d+)?", label)
+                if nums:
+                    cal.setdefault(float(nums[0]), hx.replace(" ", ""))
+            tpl = c.samples[0][1].replace(" ", "") if c.samples else c.template().hex()
+            return dict(template=tpl, endpoint=c.endpoint, setup=setup, fields=[],
+                        **({"calibration": cal} if cal else {}),
+                        **({"skip_zero": True} if c.skip_zero else {}),
+                        **({"wait": c.wait} if c.wait else {}))
         fields = [dict(kind=f.kind, offset=f.offset, width=f.width, endian=f.endian, index=f.index,
                        scale=f.scale, bias=f.bias, table=f.table, step=f.step, algo=f.algo, covers=f.covers,
                        bit_offset=f.bit_offset, bit_width=f.bit_width, source=f.source,
@@ -1021,7 +1037,25 @@ def generate(proto: Protocol, backend: str = "pyusb") -> str:
         args = ", ".join(f"v{i}" for i in range(c.arity))
         sig = f"self, {args}" if args else "self"
         frames = ", ".join(map(str, c.frames[:8]))
-        lines = _safe_doc("; ".join(f"byte {f.offset}: {f.describe()}" for f in c.fields if f.kind not in ("const",)))
+        all_steps = [c, *c.steps]
+        if len(all_steps) >= 8:
+            parts = []
+            for idx, st in enumerate(all_steps, 1):
+                vf = [f for f in st.fields if f.kind in ("value", "bitfield")]
+                if vf:
+                    fd = ", ".join(
+                        f"bytes {f.offset}-{f.offset + f.width - 1}: {f.describe()}" if f.width > 1
+                        else f"byte {f.offset}: {f.describe()}" for f in vf)
+                    parts.append(f"packet {idx} ({fd})")
+            n_fixed = sum(st.role != "calibration" and all(f.kind in ("const", "command") for f in st.fields) for st in all_steps)
+            n_cal = sum(st.role == "calibration" for st in all_steps)
+            if n_fixed:
+                parts.append(f"replays fixed setup sequence ({n_fixed} constant packets)")
+            if n_cal:
+                parts.append(f"calibration ({n_cal} packets) replayed as captured for the nearest recorded value; adjust or leave to the device")
+            lines = _safe_doc("; ".join(parts))
+        else:
+            lines = _safe_doc("; ".join(f"byte {f.offset}: {f.describe()}" for f in c.fields if f.kind not in ("const",)))
         send = f"self._send({const}{', ' + args if args else ''})"
         body = f"return {send}"
         if c.name in setters:

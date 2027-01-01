@@ -82,19 +82,67 @@ def render(proto: Protocol, capture: str = "", sha256: str = "") -> str:
             L.append(f"- Data transfer ({b['bytes']} bytes, likely image/print data) on bulk IN EP 0x{b['endpoint']:02x}: "
                      f"{b['packets']} packets{zeros}. These are the data itself, not commands, so their bytes are not decoded.")
         L.append("")
+    def _op2(c) -> str:
+        if c.samples and len(c.samples[0][1].split()) >= 2:
+            b0, b1 = c.samples[0][1].split()[:2]
+            return f"{b0} {b1}"
+        return ""
+
+    def _op1(c) -> str:
+        if c.samples and c.samples[0][1]:
+            return f"0x{c.samples[0][1].split()[0]}"
+        return ""
+
+    def _byte_span(f) -> str:
+        return f"bytes {f.offset}-{f.offset + f.width - 1}" if f.width > 1 else f"byte {f.offset}"
+
+    def _is_const_step(c) -> bool:
+        return bool(c.fields) and all(f.kind in ("const", "command") for f in c.fields)
+
+    # Top "Where the setting is" summary for multi-packet transactions (so real findings are not buried)
+    where_lines: list[str] = []
+    for c0 in proto.commands:
+        all_steps = [c0, *c0.steps]
+        if len(all_steps) < 4:
+            continue
+        setting_steps = [(idx + 1, st) for idx, st in enumerate(all_steps)
+                         if any(f.kind in ("value", "bitfield") for f in st.fields)]
+        if not setting_steps:
+            continue
+        cal_steps = [st for st in all_steps if st.role == "calibration"]
+        fixed_steps = [st for st in all_steps if st.role != "calibration" and _is_const_step(st)]
+        pkt_nums = ", ".join(str(i) for i, _ in setting_steps)
+        ops = sorted({_op2(st) for _, st in setting_steps if _op2(st)})
+        op_txt = f", opcode `{' / '.join(ops)}`" if ops else ""
+        where_lines.append(f"- `{_md_code(c0.name)}`: setting is in packet(s) {pkt_nums} of {len(all_steps)}{op_txt}:")
+        for idx, st in setting_steps:
+            vfields = [f for f in st.fields if f.kind in ("value", "bitfield")]
+            desc = ", ".join(f"{_byte_span(f)} (`{f.describe()}`)" for f in vfields)
+            where_lines.append(f"  - packet {idx} (opcode `{_op2(st)}`): {desc}")
+        if cal_steps:
+            cal_ops = sorted({_op1(st) for st in cal_steps if _op1(st)})
+            where_lines.append(f"  - Calibration: {len(cal_steps)} packets per action (opcode {' / '.join(cal_ops)}), "
+                               "values differ per scan, replayed as captured or left to the device.")
+        if fixed_steps:
+            fix_ops = sorted({_op1(st) for st in fixed_steps if _op1(st)})
+            where_lines.append(f"  - Fixed setup sequence: {len(fixed_steps)} constant packets per action "
+                               f"(opcode {' / '.join(fix_ops)}).")
+    if where_lines:
+        L += ["## Where the setting is", "", *where_lines, ""]
+
     hid_by_cmd = {k: v for h in proto.hid for k, v in h.get("commands", {}).items()}
-    for c in [x for c0 in proto.commands for x in (c0, *c0.steps)]:
+
+    def _render_cmd(c):
         chan = f"{XFER_NAMES.get(c.xfer_type)} EP 0x{c.endpoint:02x}"
         if c.setup:
             chan += f", setup `{c.setup.hex(' ')}`"
-        L += [f"## `{_md_code(c.name)}`", "", f"- Channel: {chan}", f"- Length: {c.length} bytes",
-              f"- Confidence: {c.confidence:.0%}"] + [_requires(r) for r in c.requires or []] + (
-              [_switch(c.switch)] if c.switch else []) + ([f"- HID: {hid_by_cmd[c.name]}"] if c.name in hid_by_cmd else []) + ["", "| Byte | Role | Encoding |", "|---|---|---|"]
+        L.extend([f"## `{_md_code(c.name)}`", "", f"- Channel: {chan}", f"- Length: {c.length} bytes",
+                  f"- Confidence: {c.confidence:.0%}"] + [_requires(r) for r in c.requires or []] + (
+                  [_switch(c.switch)] if c.switch else []) + ([f"- HID: {hid_by_cmd[c.name]}"] if c.name in hid_by_cmd else []) + ["", "| Byte | Role | Encoding |", "|---|---|---|"])
         fields = list(c.fields)
         while fields:
             f = fields.pop(0)
             run = [f]
-            # one value written to several bytes in a row (e.g. one duty per temperature step): one row
             if f.kind == "value" and f.width == 1:
                 while fields and fields[0].offset == run[-1].offset + 1 \
                         and fields[0].kind == "value" and fields[0].describe() == f.describe():
@@ -108,13 +156,41 @@ def render(proto: Protocol, capture: str = "", sha256: str = "") -> str:
             elif f.kind == "const" and len(run) >= 4:
                 L.append(f"| {f.offset}-{run[-1].offset} | const | `{f.describe()}` ({len(run)} bytes) |")
             else:
-                L += [f"| {x.offset} | {x.kind} | `{x.describe()}` |" for x in run]
-        L += ["", "Evidence:", "", "| Action | Payload | Frame |", "|---|---|---|"]
+                for x in run:
+                    span = f"{x.offset}-{x.offset + x.width - 1}" if x.width > 1 else f"{x.offset}"
+                    L.append(f"| {span} | {x.kind} | `{x.describe()}` |")
+        L.extend(["", "Evidence:", "", "| Action | Payload | Frame |", "|---|---|---|"])
         for label, hx, fr in c.samples:
             L.append(f"| {_md(label)} | `{hx}` | {fr} |")
         for n in c.notes:
             L.append(f"\n> Note: {n}")
         L.append("")
+
+    for c0 in proto.commands:
+        all_steps = [c0, *c0.steps]
+        setting_steps = [st for st in all_steps if any(f.kind in ("value", "bitfield") for f in st.fields)]
+        cal_steps = [st for st in all_steps if st.role == "calibration"]
+        if len(all_steps) < 8 or (not setting_steps and not cal_steps):
+            for c in all_steps:
+                _render_cmd(c)
+            continue
+        fixed_steps = [st for st in all_steps if st.role != "calibration" and _is_const_step(st)]
+        other_steps = [st for st in all_steps if st not in setting_steps and st not in cal_steps and st not in fixed_steps]
+        for st in setting_steps:
+            _render_cmd(st)
+        for st in other_steps:
+            _render_cmd(st)
+        if cal_steps or fixed_steps:
+            L += [f"## `{_md_code(c0.name)}` setup and calibration summary", ""]
+            if fixed_steps:
+                fix_ops = sorted({_op1(st) for st in fixed_steps if _op1(st)})
+                L.append(f"- Fixed setup sequence ({len(fixed_steps)} packets): constant packets per action "
+                         f"(opcode {' / '.join(fix_ops)}), replayed as captured.")
+            if cal_steps:
+                cal_ops = sorted({_op1(st) for st in cal_steps if _op1(st)})
+                L.append(f"- Calibration: {len(cal_steps)} packets per action (opcode {' / '.join(cal_ops)}), "
+                         "values differ per scan, replayed as captured or left to the device.")
+            L.append("")
     for h in proto.hid:
         L += [f"## HID report descriptor, interface {h['interface']}", ""]
         if "error" in h:

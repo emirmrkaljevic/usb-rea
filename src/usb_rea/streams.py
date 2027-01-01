@@ -1062,7 +1062,8 @@ def find_firmware_uploads(transfers, marks=None, min_packet: int = 512, min_tota
             continue
         windexes = {t.setup[4:6] for t in b}
         distinct_data = {t.data for t in b}
-        if len(windexes) >= 2 or len(distinct_data) >= 8:
+        zero_share = sum(t.data.count(0) for t in b) / max(total, 1)
+        if len(windexes) >= 8 or (len(distinct_data) >= 16 and total >= 8192 and zero_share < 0.35):
             bursts.append(b)
             used_ids.update(id(t) for t in b)
 
