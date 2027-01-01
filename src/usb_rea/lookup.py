@@ -387,7 +387,9 @@ _dev(0x1038, 0x1834, "SteelSeries Sensei TEN CS:GO Neon Rider Edition", [_riv("s
 _dev(0x1A86, 0x5722, "Turing Smart Screen 3.5\" (rev A) / XuanFang (rev B)", [
     _tur("serial protocol for revisions A and B"),
     _p("usb-rea case study", DOCS + "case-studies/turing-smart-screen.md",
-       "rev A ground truth: brightness, screen on/off, clear, RGB565 bitmaps with packed 10-bit region")],
+       "rev A ground truth: brightness, screen on/off, clear, RGB565 bitmaps with packed 10-bit region"),
+    _p("usb-rea case study", DOCS + "case-studies/turing-smart-screen-rev-b.md",
+       "rev B ground truth: HELLO, brightness, orientation, LED color, big-endian RGB565 bitmaps")],
      limits="generic WCH serial bridge ID; the project tells revisions apart by the USB serial "
              "number (USB35INCHIPSV2 is rev A, 2017-2-25 is rev B), and unrelated devices use this ID too")
 _dev(0x1A86, 0xCA21, "Turing / UsbPCMonitor 7-inch class screen (rev C, sleeping)", [_tur("rev C serial protocol")],

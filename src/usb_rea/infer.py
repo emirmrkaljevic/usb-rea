@@ -1277,6 +1277,17 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                     continue
                 ys = [d[off] for d in datas]
                 fit = _fit_linear(xs, ys)
+                # Several discrete settings can select one of two modes (Turing revision B
+                # orientations 0,1 -> portrait and 2,3 -> landscape). A fractional line fits
+                # those samples only through rounding and would send new codes outside them.
+                if fit and arity == 1 and len(set(ys)) == 2:
+                    mapping = dict(zip(xs, ys))
+                    keys = sorted(mapping)
+                    if (len(keys) >= 4 and all(float(k).is_integer() for k in keys)
+                            and all(b == a + 1 for a, b in zip(keys, keys[1:]))
+                            and all(sum(v == y for v in mapping.values()) >= 2 for y in set(ys))
+                            and not _whole(fit)):
+                        fit = None
                 # 0 sends a distinct off byte (e.g. 0x00 or fan-stop byte 0x28) while non-zero
                 # values scale linearly across a minimum-on..max-on range. Also prefer this over
                 # an off-by-one full fit that misses 0 when the non-zero values fit exactly.

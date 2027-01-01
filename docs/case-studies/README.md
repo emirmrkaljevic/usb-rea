@@ -227,6 +227,13 @@ two bytes (inverted, truncated scale), screen on/off, the three-packet clear, an
 stream with its packed 10-bit region; the generated driver matched the reference for all 101
 brightness levels and for a region it never saw. Orientation width/height bytes stay unknown.
 
+## [XuanFang / Turing Smart Screen 3.5" rev B (1a86:5722)](turing-smart-screen-rev-b.md)
+
+Packets were built from turing-smart-screen-python's `lcd_comm_rev_b.py`. usb-rea recovered the
+HELLO handshake, 10-byte commands framed by a repeated command byte, brightness, orientation and
+backplate LED color, together with big-endian RGB565 images and 16-bit region coordinates. The
+generated driver matched the reference for unseen values and images.
+
 ## [Thermalright LCD, ALi 480x480 HID (0418:5304)](thermalright-ali-lcd.md)
 
 Packets were built with the code from linux-thermalright-lcd-control's `hid_devices.py`,
