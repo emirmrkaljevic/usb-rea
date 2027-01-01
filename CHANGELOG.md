@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## v0.10.5 (2027-01-01)
+- Firmware uploads sent as sequences of smaller vendor control OUT memory writes (such as 64-byte GT6801 scanner firmware blocks) are now detected and summarized in the report, and their paired verification reads are excluded from command/reply inference.
+- Generated drivers now emit a `ctrl_transfer` firmware upload placeholder when the captured firmware upload used vendor control OUT transfers.
+- Devices that reconnect at a new USB address (or a new PID from the same vendor) mid-capture now keep all actions grouped together instead of dropping later actions as differently shaped.
+- Opening a capture file in the browser interface now loads its `.devices.json` sidecar and falls back to the saved device name.
+- Long runs of identical constant padding bytes (such as trailing `0x00` bytes in 64-byte packets) are collapsed into one row in `report.md`.
+- Multi-packet transactions now start `report.md` with a "Where the setting is" summary showing which packet(s) and byte ranges scale with the labeled value.
+- Multi-byte little-endian fields (such as 16-bit DPI, bytes-per-line, and scan height) are preferred when the high byte changes with the value or sits next to other `u16le` fields.
+- Calibration and search loops (runs of same-opcode packets stepping per scan without correlating with the label) and constant fixed setup sequences are summarized in `report.md` instead of generating spurious lookup or cross-packet checksum claims, and generated drivers replay them cleanly.
+
 ## v0.10.4 (2027-01-01)
 - The VID:PID and name saved at `capture start --device` are used by report, scaffold, dissector, the browser interface and the MCP server when the capture has no descriptors, also when the device reconnects and gets a new address.
 - A device whose VID:PID is not known is shown as `bus.addr (VID:PID unknown)`, and replugging is only mentioned as optional.
