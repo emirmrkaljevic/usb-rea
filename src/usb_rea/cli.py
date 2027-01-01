@@ -78,6 +78,8 @@ def _main(argv=None) -> int:
         s.add_argument("-d", "--device", help="which device to analyse: VID:PID (e.g. 04b8:0131), bus.addr (e.g. 1.4) "
                        "or a device address")
         s.add_argument("-o", "--out")
+        if name == "scaffold":
+            s.add_argument("--firmware", metavar="PATH", help="firmware file to copy as firmware.bin (default: from capture or local SANE install)")
         if name == "dissector":
             s.add_argument("-n", "--name", default="usbrea", help="protocol/filter name in Wireshark")
         if name in ("scaffold", "panel"):
@@ -98,6 +100,7 @@ def _main(argv=None) -> int:
     bn.add_argument("-l", "--labels", help="';'-separated labels or file when there are no markers")
     bn.add_argument("-d", "--device", help="which device to analyse: VID:PID or bus.addr")
     bn.add_argument("-o", "--out", help="output .zip path (default: <name>-<os>.zip)")
+    bn.add_argument("--firmware", metavar="PATH", help="firmware file to include as firmware.bin (default: from capture or local SANE install)")
     h = sub.add_parser("hid", help="decode a HID report descriptor (from a capture or hex)")
     h.add_argument("source", help="capture file, or descriptor hex (e.g. from /sys/class/hidraw/*/device/report_descriptor)")
     h.add_argument("--decode", metavar="HEX", help="also decode one report payload")
@@ -348,6 +351,11 @@ def _main(argv=None) -> int:
         text = generate_control_app(proto, device_type=dtype, backend=a.backend)
     elif a.cmd == "bundle":
         from .bundle import build_bundle
+        from .sane_firmware import prepare_firmware
+        if (getattr(proto, "bulk_data", None) and proto.commands and a.backend == "pyusb") or a.firmware:
+            fw_message = prepare_firmware(proto, a.firmware)
+            if fw_message:
+                print(fw_message)
         stem = Path(a.capture).stem.split(".")[0] or "device"
         zip_name, zip_bytes = build_bundle(
             proto,
@@ -355,6 +363,7 @@ def _main(argv=None) -> int:
             backend=a.backend,
             slug=stem,
             device_name=getattr(proto, "device_name", None),
+            firmware=a.firmware,
         )
         out_path = Path(a.out) if a.out else Path(zip_name)
         out_path.write_bytes(zip_bytes)
@@ -362,6 +371,10 @@ def _main(argv=None) -> int:
         return 0
     else:
         from .scaffold import generate
+        from .sane_firmware import prepare_firmware
+        fw_message = prepare_firmware(proto, a.firmware)
+        if fw_message:
+            print(fw_message, file=sys.stdout if a.out else sys.stderr)
         text = generate(proto, backend=a.backend)
     if a.out:
         out_p = Path(a.out)
@@ -373,6 +386,16 @@ def _main(argv=None) -> int:
             fw_path.write_bytes(fw_bytes)
             print(f"wrote {fw_path} ({len(fw_bytes)} bytes)")
     else:
+        if a.cmd == "scaffold" and getattr(proto, "_firmware_bytes", None):
+            fw_path = Path("firmware.bin")
+            fw_bytes = proto._firmware_bytes
+            if not fw_path.exists() or fw_path.read_bytes() == fw_bytes:
+                fw_path.write_bytes(fw_bytes)
+                print(f"wrote {fw_path} ({len(fw_bytes)} bytes)", file=sys.stderr)
+            else:
+                print("usb-rea: firmware.bin already exists with different content; use -o to choose an output folder",
+                      file=sys.stderr)
+                return 2
         print(text)
     return 0
 

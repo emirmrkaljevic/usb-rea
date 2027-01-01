@@ -1238,7 +1238,12 @@ def infer_data_stream(proto, bulk_data: list[dict], acts: list, everything: list
         ctrl_ins = [t for t in everything if t.is_in and t.xfer_type == 2 and t.setup is not None]
         if ctrl_ins:
             from collections import Counter as _Counter
-            top_in = _Counter((t.setup, len(t.data)) for t in ctrl_ins).most_common(1)[0][0]
+            # usbmon records the control IN request separately from its returned data.
+            # The setup packet itself contains the requested reply length.
+            top_in = _Counter(
+                (t.setup, len(t.data) or (int.from_bytes(t.setup[6:8], "little") if len(t.setup) >= 8 else 0))
+                for t in ctrl_ins
+            ).most_common(1)[0][0]
             s, n = top_in
             reply_setup = [s[0], s[1], s[2] | (s[3] << 8), s[4] | (s[5] << 8), n]
 

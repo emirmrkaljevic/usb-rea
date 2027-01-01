@@ -425,11 +425,14 @@ def test_scanner_real_payloads_report_and_driver(tmp_path):
     assert "Fixed setup sequence" in rep
     assert "| checksum |" not in rep
 
-    # Generated driver compiles, builds setup_scan with u16le fields (including unseen DPI 300), and has no firmware
+    # Generated driver compiles, builds setup_scan with u16le fields (including unseen DPI 300),
+    # and reads firmware from a separate local file using the GT6801 fallback.
     drv_src = generate(proto)
     compile(drv_src, "real_scanner_driver.py", "exec")
     assert "def set_dpi(" in drv_src
-    assert "upload_firmware" not in drv_src
+    assert not proto.firmware
+    assert "GT6801 compatibility quirk" in drv_src
+    assert "FIRMWARE_FILE = None" in drv_src
     ns: dict = {}
     exec(compile(drv_src, "real_scanner_driver.py", "exec"), ns)
     spec = ns["DPI"]

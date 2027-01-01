@@ -129,12 +129,12 @@ def _windows_data_readme(proto: Protocol, has_firmware: bool) -> str:
     ids = f"{proto.vid:04x}:{proto.pid:04x}" if has_ids else "your device VID:PID"
     cname, dval = _data_setting(proto)
     fw_note = (
-        "\nNote: firmware.bin was extracted from your capture and is included in this folder. "
+        "\nNote: firmware.bin is included in this folder. "
         "scan.py uploads it automatically before scanning.\n"
         if has_firmware else
-        "\nNote: no firmware upload was found in the capture. If your scanner needs firmware after "
-        "power-on, re-record on Linux by unplugging the scanner, starting capture, plugging it back in, "
-        "and running one scan.\n"
+        "\nNote: no firmware file is included. If your scanner needs firmware after power-on, "
+        "copy its firmware file into this folder and name it firmware.bin, "
+        "or create the package again with --firmware PATH.\n"
     )
     return (
         f"Windows setup ({ids})\n\n"
@@ -157,7 +157,12 @@ def _windows_data_readme(proto: Protocol, has_firmware: bool) -> str:
 
 def _linux_data_readme(rules_name: str | None, proto: Protocol, has_firmware: bool) -> str:
     cname, dval = _data_setting(proto)
-    fw_note = "\nfirmware.bin is included in this folder and uploaded automatically by scan.py.\n" if has_firmware else ""
+    fw_note = (
+        "\nfirmware.bin is included in this folder and uploaded automatically by scan.py.\n"
+        if has_firmware else
+        "\nNote: no firmware file is included. If your scanner needs firmware, copy it into this folder "
+        "as firmware.bin, or create the package again with --firmware PATH.\n"
+    )
     if rules_name:
         return (
             "1. Install dependency: pip install pyusb\n"
@@ -183,6 +188,7 @@ def build_bundle(
     backend: str = "pyusb",
     slug: str | None = None,
     device_name: str | None = None,
+    firmware: str | None = None,
 ) -> tuple[str, bytes]:
     """Build an in-memory ZIP bundle for Linux or Windows and return (zip_filename, zip_bytes)."""
     if target_os not in TARGET_OSES:
@@ -193,6 +199,9 @@ def build_bundle(
     safe_slug = sanitize_slug(slug)
     is_data = _is_data_device(proto) and backend == "pyusb"
     driver_name = "scan.py" if is_data else f"{safe_slug}_driver.py"
+    if is_data or firmware is not None:
+        from .sane_firmware import prepare_firmware
+        prepare_firmware(proto, firmware)
     driver_src = generate_driver(proto, backend=backend)
     fw_bytes = getattr(proto, "_firmware_bytes", None)
 

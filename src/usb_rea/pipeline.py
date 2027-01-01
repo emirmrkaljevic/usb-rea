@@ -24,6 +24,7 @@ def analyze(capture: str | Path, markers: str | Path | None = None, device: int 
     vid, pid = (chosen.vid, chosen.pid) if chosen else (None, None)
     if vid == 0 and pid == 0:
         vid = pid = None
+    original_transfers = list(ts)
     from .streams import drop_streams, find_streams
     # pictures or video sent to a screen: thousands of image chunks that would drown the commands,
     # so the stream's packets and its per-frame acks are set aside first
@@ -79,6 +80,14 @@ def analyze(capture: str | Path, markers: str | Path | None = None, device: int 
     proto.firmware = [{k: v for k, v in f.items() if k not in ("ids", "data")} for f in firmware]
     proto._firmware_bytes = firmware[0]["data"] if firmware and firmware[0].get("data") else None
     proto.data_stream = infer_data_stream(proto, bulk_data, acts, everything)
+    if proto.data_stream:
+        from .gt6801 import build_timelines
+        timelines = build_timelines(proto, original_transfers, acts, background)
+        if timelines:
+            proto.data_stream["gt6801_timelines"] = timelines
+            name = proto.data_stream["command"]
+            from .scaffold import _ident
+            proto.data_stream["gt6801_spec"] = _ident(name).upper()
     proto.background = [{"endpoint": b["key"][1], "xfer_type": b["key"][2],
                          "setup": b["key"][3] or None, "payload": pattern(b["data"], b["mask"]),
                          "count": b["count"], "period": b["period"], "frames": b["frames"][:5]}

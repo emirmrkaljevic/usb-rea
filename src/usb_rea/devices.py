@@ -290,6 +290,24 @@ def choose_device(devices: list[SeenDevice], selector=None, sidecar: dict | None
             elif kind == "vidpid" and (d.vid, d.pid) == val:
                 matches.append(d)
         if not matches and kind == "vidpid":
+            # Older captures may not contain the device descriptor. Let the user
+            # supply the VID:PID when the recorded device is unambiguous.
+            unknown = [d for d in devices if d.address != 0 and not d.is_hub and d.vid_pid is None]
+            chosen_unknown = None
+            if selected is not None:
+                chosen_unknown = next(
+                    (d for d in unknown if (d.bus, d.address) == (selected["bus"], selected["devnum"])),
+                    None,
+                )
+            elif len([d for d in devices if d.address != 0 and not d.is_hub]) == 1 and unknown:
+                chosen_unknown = unknown[0]
+            if chosen_unknown is not None and not any(
+                s.get("vid") == val[0] and s.get("pid") == val[1]
+                for s in (_norm(x) for x in (sidecar.get("devices") or []) if isinstance(x, dict))
+                if s is not None
+            ):
+                chosen_unknown.vid, chosen_unknown.pid = val
+                return chosen_unknown, "VID:PID supplied with --device"
             # the device may be in the snapshot but have no traffic; still report clearly
             raise ValueError(
                 f"device {val[0]:04x}:{val[1]:04x} was not found in this capture.\n" + format_device_list(devices)
