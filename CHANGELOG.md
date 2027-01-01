@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## v0.11.0 (2027-01-01)
+- Capture start now tells users when a device may load firmware from the computer (unplug and plug back in after recording starts), and capture stop confirms when a re-plug and firmware upload were recorded or warns plainly if bulk data was captured without firmware.
+- Firmware uploads captured from a device (vendor control OUT memory writes with wIndex offsets, or bulk OUT) are extracted locally into `firmware.bin` next to generated scripts and inside export bundles, along with paired verify reads and boot requests, without ever embedding firmware bytes in source code.
+- Generated scripts for bulk-IN data devices (such as scanners) now include a `scan.py` CLI (`--dpi`, `--out`, `--firmware`, `--raw`), automatic `firmware.bin` upload, bulk IN reading, and a zero-dependency pure-Python PNG writer (falling back to raw `.bin` with a note when dimensions cannot be inferred).
+- Added `usb-rea bundle --os windows|linux` and updated the browser export popover to produce ready-to-run Windows (`scan.py`, `firmware.bin`, interactive `run.bat`, step-by-step Zadig `README-windows.txt`) and Linux (`scan.py`, `firmware.bin`, udev rule, `README.txt`) ZIP packages.
+- If a capture has no firmware upload, `bundle` and `scaffold` now copy the device's firmware from the local SANE installation, or accept `--firmware PATH`. GT6801 scanners use SANE's firmware download procedure when the upload itself was not captured.
+- Generated GT6801 scanner programs replay calibration scans and restore start, ready and stop commands that were treated as background traffic. Older captures without a device ID can recover it from the connected scanner, local SANE firmware, or `--device VID:PID`.
+- Fixed control reply reads that requested zero bytes on Linux captures.
+
 ## v0.10.5 (2027-01-01)
 - Firmware uploads sent as sequences of smaller vendor control OUT memory writes (such as 64-byte GT6801 scanner firmware blocks) are now detected and summarized in the report, and their paired verification reads are excluded from command/reply inference.
 - Generated drivers now emit a `ctrl_transfer` firmware upload placeholder when the captured firmware upload used vendor control OUT transfers.
