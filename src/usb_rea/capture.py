@@ -307,6 +307,8 @@ def _explain_tool_error(text: str) -> str:
 
 def merge_captures(parts: list[str], out: str) -> None:
     """Merge per-hub capture files into one file at `out` (pcap or pcapng)."""
+    from .pcap import PCAP_MAGICS, PCAPNG_MAGIC, complete_part, partial_header
+
     blobs = []
     for p in parts:
         try:
@@ -317,17 +319,38 @@ def merge_captures(parts: list[str], out: str) -> None:
             blobs.append(data)
     if not blobs:
         return
-    first = blobs[0]
-    if first[:4] == b"\x0a\x0d\x0d\x0a":
-        merged = b"".join(blobs)  # pcapng: sections can simply be concatenated
-    elif first[:4] in (b"\xd4\xc3\xb2\xa1", b"\xa1\xb2\xc3\xd4", b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d"):
-        merged = first + b"".join(b[24:] for b in blobs[1:] if b[:4] == first[:4])
+    usable = [b for b in blobs if not partial_header(b)]
+    if not usable:
+        Path(out).write_bytes(blobs[0])
+        return
+    first = usable[0]
+    if first[:4] == PCAPNG_MAGIC:
+        selected = usable
+    elif first[:4] in PCAP_MAGICS:
+        selected = [b for b in usable if b[:4] == first[:4]]
     else:
-        merged = first
-    Path(out).write_bytes(merged)
+        Path(out).write_bytes(blobs[0])
+        return
+
+    chunks = []
+    tail = b""
+    for i, blob in enumerate(selected):
+        try:
+            complete, cut = complete_part(blob)
+        except ValueError:
+            # Keep damaged data so that reading the merged file reports the damage.
+            complete, cut = blob, False
+        if cut:
+            # A single byte marks an incomplete end regardless of the last section's byte order.
+            tail = blob[len(complete):] if i == len(selected) - 1 else (tail or b"\x00")
+        chunks.append(complete if i == 0 or first[:4] == PCAPNG_MAGIC else complete[24:])
+    if not tail and len(usable) != len(blobs):
+        tail = b"\x00"  # retain a warning that one hub stopped before finishing its header
+    Path(out).write_bytes(b"".join(chunks) + tail)
 
 
-def _count_packets(path: str | Path) -> tuple[int, int]:
+def _count_packets(path: str | Path, warnings: list[str] | None = None,
+                   errors: list[str] | None = None) -> tuple[int, int]:
     """(all packets, packets that involve a device other than a hub) in a capture."""
     from .pcap import iter_packets, parse_usbmon, parse_usbpcap, LINUX, LINUX_MMAPPED, USBPCAP
 
@@ -335,7 +358,7 @@ def _count_packets(path: str | Path) -> tuple[int, int]:
     devices: dict[tuple[int, int], int] = {}
     hub_addrs: set[tuple[int, int]] = set()
     try:
-        for frame, ts, lt, raw in iter_packets(path):
+        for frame, ts, lt, raw in iter_packets(path, warnings=warnings):
             total += 1
             t = None
             try:
@@ -354,7 +377,10 @@ def _count_packets(path: str | Path) -> tuple[int, int]:
             # GET_DESCRIPTOR(DEVICE) reply: byte 4 of the descriptor is the device class (9 = hub)
             if t.is_in and len(t.data) >= 18 and t.data[0] == 18 and t.data[1] == 1 and t.data[4] == 9:
                 hub_addrs.add(key)
-    except (OSError, ValueError):
+    except (OSError, ValueError) as exc:
+        from .pcap import CaptureFormatError
+        if errors is not None and isinstance(exc, CaptureFormatError):
+            errors.append(exc.detail)
         return 0, 0
     non_hub = sum(n for key, n in devices.items() if key not in hub_addrs and key[1] != 0)
     if not devices and total:
@@ -362,11 +388,20 @@ def _count_packets(path: str | Path) -> tuple[int, int]:
     return total, non_hub
 
 
-def empty_capture_message(path: str | Path) -> str | None:
+def empty_capture_message(path: str | Path, warnings: list[str] | None = None) -> str | None:
     """Plain-English explanation when a finished capture recorded nothing useful, else None."""
-    total, non_hub = _count_packets(path)
+    from .pcap import CUT_OFF_WARNING
+    if warnings is None:
+        warnings = []
+    errors: list[str] = []
+    total, non_hub = _count_packets(path, warnings=warnings, errors=errors)
+    if errors:
+        return f"Could not read the capture: {errors[0]}"
     if total and non_hub:
         return None
+    if warnings and not total:
+        return ("The end of the capture was cut off before any complete packet was saved. "
+                "Start a new recording and stop it normally.")
     if _is_windows():
         fixes = [
             "Unplug the device and plug it in again after recording has started.",
@@ -385,6 +420,8 @@ def empty_capture_message(path: str | Path) -> str | None:
         ]
     head = ("Nothing was recorded: the capture file has no USB traffic." if not total else
             "Nothing was recorded from a USB device: the capture only contains USB hub traffic.")
+    if warnings:
+        head = CUT_OFF_WARNING + " " + head
     return head + " Things to try: " + " ".join(f"{i}. {f}" for i, f in enumerate(fixes, 1))
 
 
@@ -532,7 +569,8 @@ def _signal_pid(state: dict, pid: int, start_time) -> None:
 
 
 def stop(workdir: str = ".") -> bool:
-    global last_stop_note, last_stop_info, last_stop_info
+    global last_stop_note, last_stop_info, last_stop_warning
+    last_stop_warning = None
     last_stop_note = None
     last_stop_info = None
     f = _state_file(workdir)
@@ -605,11 +643,16 @@ def _finish_files(state: dict) -> None:
             e.unlink()
         except OSError:
             pass
-    note = empty_capture_message(out)
+    global last_stop_warning
+    warnings: list[str] = []
+    note = empty_capture_message(out, warnings=warnings)
     if note and text:
         note += f" The capture tool reported: {text[:400]}"
     last_stop_note = note
     last_stop_info = None if note else capture_stop_summary(out)
+    last_stop_warning = warnings[0] if warnings and not note else None
+    if last_stop_warning:
+        last_stop_info = " ".join(x for x in (last_stop_warning, last_stop_info) if x)
 
 
 def capture_stop_summary(path: str | Path) -> str | None:
@@ -658,3 +701,4 @@ def capture_stop_summary(path: str | Path) -> str | None:
 
 last_stop_note: str | None = None
 last_stop_info: str | None = None
+last_stop_warning: str | None = None
