@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Reports now start with a plain-language summary of the recorded actions, missing actions and the next step for exporting a driver.
 - Scanner setup packets with adjacent 16-bit image dimensions are now split into separate fields, so generated drivers also send higher resolutions such as 300 DPI correctly when only lower resolutions were recorded.
 - Imported captures without a device sidecar now keep the actions from before and after a single replug together, including scanners that upload firmware before restarting.
 - Captures whose end was cut off now keep all complete packets and show a warning, including when recordings from several Windows USB hubs are merged. Damaged captures show a clear error, and padding is removed from pcapng Simple Packet Blocks.

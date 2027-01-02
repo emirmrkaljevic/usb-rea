@@ -130,6 +130,12 @@ mistaken for a poll. With action markers, a message that only shows up once each
 of one command, whose other actions send it with other bytes, is that command and not a poll: a
 volume the device caps at 100 sends the same bytes for 100, 110 and 128.
 
+### Reading the report
+
+Start with the **Summary** at the top of the report. It lists the recorded actions, any actions for which
+nothing was sent to the device, and what to record again if something is missing. The sections after it
+show the individual messages and bytes for anyone who wants to check the technical details.
+
 ### Device responses
 Devices answer too: an ACK after each command, a status reply to every poll (RPM, temperature,
 firmware version), or the data of a GET_REPORT. usb-rea pairs each query with the IN transfer that

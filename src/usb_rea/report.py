@@ -45,6 +45,71 @@ def _md_code(text) -> str:
     """Untrusted text placed inside a Markdown code span."""
     return "".join(" " if (ch == "`" or not ch.isprintable()) else ch for ch in str(text))
 
+def _plain_list(items, limit: int = 5) -> str:
+    unique = list(dict.fromkeys(str(x) for x in items))
+    shown = ", ".join(_md(x) for x in unique[:limit])
+    if len(unique) > limit:
+        shown += f", and {len(unique) - limit} more"
+    return shown
+
+
+def _plain_summary(proto: Protocol) -> list[str]:
+    """A short explanation for people who do not need the byte-by-byte details."""
+    out = ["## Summary", ""]
+    for c in proto.commands[:6]:
+        steps = [c, *c.steps]
+        fields = [f for st in steps for f in st.fields]
+        labels = list(dict.fromkeys(label for st in steps for label, _, _ in st.samples))
+        changing = [f for f in fields if f.kind in ("value", "bitfield", "lookup")]
+        title = _md(c.name.replace("_", " "))
+        if not changing:
+            detail = "The driver repeats the recorded action."
+        elif any(f.kind == "lookup" and f.table and f.other is None and not f.snap and not f.stepwise
+                 for f in changing):
+            detail = "Use the recorded values; other values were not recorded and may not work."
+        else:
+            detail = "The driver can change this setting. Start with a recorded value and check the device's response."
+        line = f"- **{title}**: "
+        if labels:
+            line += f"recorded {_plain_list(labels)}. "
+        line += detail
+        unknown = any(f.kind == "unknown" for st in steps if st.role != "calibration" for f in st.fields)
+        few = any("fewer than 3 samples" in n for st in steps for n in st.notes)
+        ignored = any("ignored" in n.lower() for st in steps for n in st.notes)
+        if few:
+            line += " Record at least three different values of this setting to make it more reliable."
+        if unknown:
+            line += " Some of the recorded changes could not be explained; recording more values may help."
+        if ignored:
+            line += " Some recorded data was left out; see the details below."
+        out.append(line)
+    if len(proto.commands) > 6:
+        out.append(f"- {len(proto.commands) - 6} more actions are described below.")
+    if not proto.commands:
+        out.append("- No actions to control the device were found. Give each action a label and perform it while recording.")
+    if proto.unmatched:
+        out.append(f"- Nothing sent to the device was recorded for: {_plain_list(proto.unmatched)}. "
+                   "If you need it in the driver, record again and perform the action right after marking it.")
+    if getattr(proto, "firmware", None):
+        out.append("- The computer sent startup data, such as firmware, to the device. "
+                   "This was saved in the recording and can be included when exporting the driver.")
+    if getattr(proto, "bulk_data", None):
+        out.append("- The device sent back data, such as a scanned image.")
+    if proto.streams:
+        out.append("- The recording includes images or video sent to the device.")
+    if proto.vid is None or proto.pid is None:
+        out.append("- The device's identity was not recorded. When using the driver, you may need to specify which device it is for.")
+    out.append("")
+    b = chr(96)
+    if proto.commands:
+        out += [f"Next step: run {b}usb-rea ui{b}, open this recording and choose Export driver to download a driver "
+                "for Linux or Windows. Try it with your device before relying on it. "
+                "The sections below contain the technical details.", ""]
+    else:
+        out += ["The sections below contain the technical details.", ""]
+    return out
+
+
 def render(proto: Protocol, capture: str = "", sha256: str = "") -> str:
     L = ["# usb-rea protocol report", ""]
     if capture:
@@ -56,6 +121,7 @@ def render(proto: Protocol, capture: str = "", sha256: str = "") -> str:
         L += [f"Warning: {proto.capture_warning}", ""]
     if getattr(proto, "selection_note", ""):
         L += [proto.selection_note, ""]
+    L += _plain_summary(proto)
     L += [
           "Frame numbers match Wireshark's `frame.number`; open the capture and jump to them to verify each claim.", ""]
     if proto.handshake:
