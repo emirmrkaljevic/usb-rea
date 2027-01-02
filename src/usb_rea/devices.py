@@ -469,7 +469,10 @@ def _descriptor_reconnects(devices: list[SeenDevice], transfers, sidecar: dict) 
     for d in devices:
         if d.address != 0 and not d.is_hub and d.vid_pid:
             by_id.setdefault((d.bus, d.vid_pid), []).append(d)
-    by_id = {k: v for k, v in by_id.items() if len(v) > 1}
+    # A single recorded replug leaves only the later connection with a descriptor.
+    # Keep singleton candidates so the earlier, unidentified connection can join it.
+    has_unknown = any(d.address != 0 and not d.is_hub and d.vid_pid is None for d in devices)
+    by_id = {k: v for k, v in by_id.items() if len(v) > 1 or has_unknown}
     if not by_id:
         return []
 
@@ -570,7 +573,7 @@ def _descriptor_reconnects(devices: list[SeenDevice], transfers, sidecar: dict) 
             first = result[i][0]
             result[i].insert(0, replace(predecessor, vid=first.vid, pid=first.pid,
                                         name=predecessor.name or first.name))
-    return result
+    return [group for group in result if len(group) > 1]
 
 
 def addresses_of_selected(devices: list[SeenDevice], sidecar: dict, chosen: SeenDevice) -> set:

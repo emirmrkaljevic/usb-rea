@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Imported captures without a device sidecar now keep the actions from before and after a single replug together, including scanners that upload firmware before restarting.
 - Captures whose end was cut off now keep all complete packets and show a warning, including when recordings from several Windows USB hubs are merged. Damaged captures show a clear error, and padding is removed from pcapng Simple Packet Blocks.
 
 ## v0.11.1 (2027-01-01)
