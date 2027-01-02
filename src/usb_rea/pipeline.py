@@ -15,7 +15,8 @@ def default_markers(capture: str | Path) -> Path:
 
 def analyze(capture: str | Path, markers: str | Path | None = None, device: int | str | None = None,
             labels: list[str] | None = None) -> Protocol:
-    ts = read_transfers(capture)
+    capture_warnings: list[str] = []
+    ts = read_transfers(capture, warnings=capture_warnings)
     t0 = min((t.ts for t in ts), default=0.0)
     from .devices import select_for_analysis
     ts, chosen, note = select_for_analysis(capture, ts, device, markers, labels)
@@ -101,6 +102,7 @@ def analyze(capture: str | Path, markers: str | Path | None = None, device: int 
     proto.handshake = find_handshake(everything, background, marks, proto.commands, t0, reopens)
     proto.observations = [{k: o[k] for k in ("label", "time", "name", "value")} | {"matched": _matched(o, proto.responses)}
                           for o in seen]
+    proto.capture_warning = capture_warnings[0] if capture_warnings else ""
     proto.selection_note = selection_note
     proto.bus = chosen.bus if chosen else None
     proto.address = chosen.address if chosen else None

@@ -1,5 +1,6 @@
 """MCP server exposing usb-rea to AI agents (stdio). Requires `pip install usb-rea[mcp]`."""
 from __future__ import annotations
+import functools
 import json
 from typing import Annotated
 
@@ -23,6 +24,29 @@ def build():
         app = FastMCP("usb-rea", version=__version__)
     except TypeError:  # mcp 1.x FastMCP has no version argument
         app = FastMCP("usb-rea")
+
+    from .pcap import CaptureFormatError
+    try:
+        from mcp.server.mcpserver.exceptions import ToolError
+    except ImportError:
+        from mcp.server.fastmcp.exceptions import ToolError
+
+    register = app.tool
+
+    def tool(*args, **kwargs):
+        decorate = register(*args, **kwargs)
+
+        def wrap(fn):
+            @functools.wraps(fn)
+            def guarded(*a, **k):
+                try:
+                    return fn(*a, **k)
+                except CaptureFormatError as exc:
+                    raise ToolError(str(exc)) from None
+            return decorate(guarded)
+        return wrap
+
+    app.tool = tool
 
     def _labels(labels: str | None) -> list[str] | None:
         return read_labels(labels) if labels else None
@@ -69,6 +93,8 @@ def build():
             return "no capture running"
         if cap.last_stop_note:
             return "stopped. " + cap.last_stop_note
+        if getattr(cap, "last_stop_warning", None):
+            return "stopped. " + cap.last_stop_warning
         return "stopped"
 
     @app.tool()
@@ -237,7 +263,8 @@ def build():
         from . import hid
         from .pcap import read_transfers
         if hid.is_file_source(source):
-            found = hid.from_transfers(read_transfers(source))
+            capture_warnings: list[str] = []
+            found = hid.from_transfers(read_transfers(source, warnings=capture_warnings))
             raws = {f"{d}:{i}": r for (d, i), r in found.items()}
         else:
             raws = {"hex": bytes.fromhex(source.replace("0x", "").replace(",", " "))}
@@ -247,7 +274,10 @@ def build():
             out[k] = desc.to_dict()
             if decode_hex:
                 out[k]["decoded"] = hid.decode(desc, report_type, bytes.fromhex(decode_hex))
-        return json.dumps(out or {"error": "no HID report descriptor in capture"})
+        result = out or {"error": "no HID report descriptor in capture"}
+        if hid.is_file_source(source) and capture_warnings:
+            result["capture_warning"] = capture_warnings[0]
+        return json.dumps(result)
 
     @app.tool()
     def lookup_device(

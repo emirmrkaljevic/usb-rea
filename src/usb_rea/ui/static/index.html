@@ -1826,6 +1826,13 @@ table.bytes td.idx { padding-top: 3px; }
     sub.textContent = countLabel + (cmds.length ? ". Click one to inspect its bytes." : ".");
     header.appendChild(title);
     header.appendChild(sub);
+    if (summary.capture_warning) {
+      const warning = document.createElement("p");
+      warning.className = "notice-msg";
+      warning.setAttribute("role", "status");
+      warning.textContent = summary.capture_warning;
+      header.appendChild(warning);
+    }
     paneScrollEl.appendChild(header);
 
     const found = appState.devices_found || [];

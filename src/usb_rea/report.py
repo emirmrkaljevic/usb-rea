@@ -52,6 +52,8 @@ def render(proto: Protocol, capture: str = "", sha256: str = "") -> str:
     from .devices import device_text
     ids = device_text(proto.vid, proto.pid, getattr(proto, "bus", None), getattr(proto, "address", None))
     L += [f"Device: `{ids}`", ""]
+    if getattr(proto, "capture_warning", ""):
+        L += [f"Warning: {proto.capture_warning}", ""]
     if getattr(proto, "selection_note", ""):
         L += [proto.selection_note, ""]
     L += [

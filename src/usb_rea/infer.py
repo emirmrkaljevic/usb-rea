@@ -338,6 +338,8 @@ class Protocol:
 
     def to_dict(self):
         d = asdict(self)
+        if getattr(self, "capture_warning", ""):
+            d["capture_warning"] = self.capture_warning
         for c in d["commands"] + [r["request"] for r in d["responses"] if r["request"]]:
             for x in [c, *c["steps"]]:
                 x["setup"] = x["setup"].hex() if x["setup"] else None

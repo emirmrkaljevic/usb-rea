@@ -206,6 +206,7 @@ def summarize_protocol(proto: Protocol, filename: str = "") -> dict[str, Any]:
     )
     return {
         "kind": "protocol",
+        **({"capture_warning": proto.capture_warning} if getattr(proto, "capture_warning", "") else {}),
         "filename": filename,
         "vid_pid": vid_pid,
         "device_name": device_name,
@@ -272,6 +273,7 @@ def summarize_blind(data: dict[str, Any], filename: str = "") -> dict[str, Any]:
     )
     return {
         "kind": "blind",
+        **({"capture_warning": data["capture_warning"]} if data.get("capture_warning") else {}),
         "filename": filename,
         "vid_pid": vid_pid,
         "device_name": device_name,

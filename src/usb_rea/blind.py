@@ -136,7 +136,8 @@ def _group_messages(msgs: list[Transfer], poll_ids: set[int] | frozenset[int] = 
 
 
 def blind(capture: str, device: int | None = None) -> dict:
-    ts = read_transfers(capture)
+    capture_warnings: list[str] = []
+    ts = read_transfers(capture, warnings=capture_warnings)
     desc_ids = _std_descriptor_ids(ts)
     from .devices import select_for_analysis
     ts, chosen, note = select_for_analysis(capture, ts, device)
@@ -158,6 +159,7 @@ def blind(capture: str, device: int | None = None) -> dict:
                 "Groups, counters and checksums are hypotheses; nothing is named after a setting.",
         "vid": vid,
         "selection_note": note,
+        **({"capture_warning": capture_warnings[0]} if capture_warnings else {}),
         "bus": chosen.bus if chosen else None,
         "address": chosen.address if chosen else None,
         "pid": pid,
@@ -225,6 +227,8 @@ def render_blind(d: dict, capture: str = "") -> str:
     from .devices import device_text
     dev = device_text(d["vid"], d["pid"], d.get("bus"), d.get("address"))
     lines += [f"Device: `{dev}`", ""]
+    if d.get("capture_warning"):
+        lines += [f"Warning: {d['capture_warning']}", ""]
     if d.get("selection_note"):
         lines += [d["selection_note"], ""]
     lines += [ f"> {d['note']}", "",

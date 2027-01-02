@@ -38,12 +38,24 @@ def _safe_streams() -> None:
 
 def main(argv=None) -> int:
     _safe_streams()
+    from .pcap import _CLI_CAPTURE_WARNING
+    args = sys.argv[1:] if argv is None else list(argv)
+    collected: list[str] = []
+    # Long-running servers show capture warnings in their own results.
+    token = _CLI_CAPTURE_WARNING.set(None if args and args[0] in ("ui", "mcp") else collected)
     try:
-        rc = _main(argv)
-    except (ValueError, OSError, RecursionError) as e:
-        msg = "input is nested too deeply" if isinstance(e, RecursionError) else str(e)
-        print(f"usb-rea: {msg}", file=sys.stderr)
-        return 2
+        try:
+            rc = _main(argv)
+        except (ValueError, OSError, RecursionError) as e:
+            for warning in collected:
+                print(f"warning: {warning}", file=sys.stderr)
+            msg = "input is nested too deeply" if isinstance(e, RecursionError) else str(e)
+            print(f"usb-rea: {msg}", file=sys.stderr)
+            return 2
+        for warning in collected:
+            print(f"warning: {warning}", file=sys.stderr)
+    finally:
+        _CLI_CAPTURE_WARNING.reset(token)
     if rc == 0:
         _maybe_print_update_notice(argv)
     return rc
@@ -228,6 +240,12 @@ def _main(argv=None) -> int:
                 print(capture.last_stop_note)
             if stopped and getattr(capture, "last_stop_info", None):
                 print(capture.last_stop_info)
+            if stopped:
+                from .pcap import _CLI_CAPTURE_WARNING
+                collected = _CLI_CAPTURE_WARNING.get()
+                shown = " ".join(x for x in (capture.last_stop_note, capture.last_stop_info) if x)
+                if collected and "The end of the capture was cut off" in shown:
+                    collected.clear()
         return 0
     if a.cmd == "mark":
         from .actions import append_marker

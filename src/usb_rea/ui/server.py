@@ -9,6 +9,7 @@ import secrets
 import shutil
 import sys
 import tempfile
+import zlib
 import threading
 import time
 import urllib.parse
@@ -26,7 +27,7 @@ from ..actions import append_marker, read_labels
 from ..blind import blind, render_blind
 from ..dissector import generate as generate_dissector
 from ..infer import Protocol
-from ..pcap import gunzip_limited
+from ..pcap import CaptureFormatError, gunzip_limited
 from ..pipeline import analyze, default_markers, sha256
 from ..report import render as render_report
 from ..scaffold import BACKENDS, generate as generate_driver, uses_hid
@@ -91,7 +92,7 @@ def _maybe_gunzip(raw: bytes, filename: str) -> tuple[bytes, str]:
             out = gunzip_limited(raw, MAX_UPLOAD_BYTES)
         except ValueError:
             raise ValueError("Decompressed capture exceeds the 64 MB size limit.") from None
-        except (OSError, EOFError):
+        except (OSError, EOFError, zlib.error):
             raise ValueError("Damaged gzip capture file.") from None
         if out[:2] == b"\x1f\x8b":
             raise ValueError("Nested gzip captures are not supported. Decompress the file first.")
@@ -470,7 +471,15 @@ class UIState:
                 self.control = None
             snap = self.snapshot()
             snap["notice"] = "This recording has more than one USB device. Which device is yours?"
+            from ..pcap import read_transfers
+            capture_warnings: list[str] = []
+            read_transfers(cap_path, warnings=capture_warnings)
+            if capture_warnings:
+                snap["notice"] = capture_warnings[0] + " " + snap["notice"]
             return snap
+        except CaptureFormatError as exc:
+            shown = _safe_filename(display_name)
+            raise ValueError(f"Could not read {shown}: {exc.detail}") from None
         except ValueError as exc:
             if device is None:
                 raise _generic_analysis_error(self, display_name, exc) from exc

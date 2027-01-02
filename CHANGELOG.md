@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- Captures whose end was cut off now keep all complete packets and show a warning, including when recordings from several Windows USB hubs are merged. Damaged captures show a clear error, and padding is removed from pcapng Simple Packet Blocks.
 
 ## v0.11.1 (2027-01-01)
 - Added a XuanFang / Turing Smart Screen revision B case study covering the HELLO handshake, brightness, orientation, LED color and big-endian RGB565 images.
