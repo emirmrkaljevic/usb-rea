@@ -56,13 +56,22 @@ def iter_packets(path: str | Path) -> Iterator[tuple[int, float, int, bytes]]:
 
 
 def _iter_pcap(data: bytes):
+    if len(data) < 24:
+        raise ValueError("truncated pcap file: the global header is incomplete")
     e = "<" if data[:4] in (b"\xd4\xc3\xb2\xa1", b"\x4d\x3c\xb2\xa1") else ">"
     nano = data[:4] in (b"\x4d\x3c\xb2\xa1", b"\xa1\xb2\x3c\x4d")
     linktype = struct.unpack(e + "I", data[20:24])[0]
     off, n = 24, 0
-    while off + 16 <= len(data):
+    while off < len(data):
+        if off + 16 > len(data):
+            raise ValueError(f"truncated pcap file: packet {n + 1} header is incomplete")
         sec, frac, incl, _orig = struct.unpack(e + "IIII", data[off:off + 16])
         off += 16
+        if incl > len(data) - off:
+            raise ValueError(
+                f"truncated pcap file: packet {n + 1} says {incl} bytes "
+                f"but only {len(data) - off} remain"
+            )
         n += 1
         yield n, sec + frac / (1e9 if nano else 1e6), linktype, data[off:off + incl]
         off += incl
@@ -72,17 +81,26 @@ def _iter_pcapng(data: bytes):
     off, n = 0, 0
     e = "<"
     ifaces: list[tuple[int, float]] = []
-    while off + 12 <= len(data):
+    while off < len(data):
+        if off + 12 > len(data):
+            raise ValueError("truncated pcapng file: a block header is incomplete")
         btype = struct.unpack(e + "I", data[off:off + 4])[0]
         if btype == 0x0A0D0D0A:
             bom = data[off + 8:off + 12]
             e = "<" if bom == b"\x4d\x3c\x2b\x1a" else ">"
             ifaces = []
         blen = struct.unpack(e + "I", data[off + 4:off + 8])[0]
-        if blen < 12:
-            break
+        if blen < 12 or blen % 4:
+            raise ValueError(f"damaged pcapng file: block length {blen} is not valid")
+        if blen > len(data) - off:
+            raise ValueError(
+                f"truncated pcapng file: a block says {blen} bytes "
+                f"but only {len(data) - off} remain"
+            )
         body = data[off + 8:off + blen - 4]
         if btype == 1:  # IDB
+            if len(body) < 8:
+                raise ValueError("damaged pcapng file: an interface block is too short")
             lt = struct.unpack(e + "H", body[:2])[0]
             res = 1e-6
             o = 8
@@ -96,14 +114,25 @@ def _iter_pcapng(data: bytes):
                 o += 4 + ((ln + 3) & ~3)
             ifaces.append((lt, res))
         elif btype == 6:  # EPB
+            if len(body) < 20:
+                raise ValueError("damaged pcapng file: a packet block is too short")
             iid, hi, lo, cap, _orig = struct.unpack(e + "IIIII", body[:20])
+            if cap > len(body) - 20:
+                raise ValueError(
+                    f"truncated pcapng file: a packet says {cap} bytes "
+                    f"but its block holds {len(body) - 20}"
+                )
             lt, res = ifaces[iid] if iid < len(ifaces) else (LINUX_MMAPPED, 1e-6)
             n += 1
             yield n, ((hi << 32) | lo) * res, lt, body[20:20 + cap]
         elif btype == 3:  # SPB
+            if len(body) < 4:
+                raise ValueError("damaged pcapng file: a simple packet block is too short")
+            orig = struct.unpack(e + "I", body[:4])[0]
             lt, res = ifaces[0] if ifaces else (LINUX_MMAPPED, 1e-6)
             n += 1
-            yield n, 0.0, lt, body[4:]
+            # the packet data is padded to a 32-bit boundary, the padding is not data
+            yield n, 0.0, lt, body[4:4 + orig]
         off += blen
 
 
