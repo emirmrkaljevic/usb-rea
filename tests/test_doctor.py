@@ -45,3 +45,22 @@ def test_doctor_windows_with_and_without_usbpcap(monkeypatch):
     by_name_ok = {c["name"]: c for c in rep_ok["checks"]}
     assert by_name_ok["capture"]["ok"] is True
     assert "2 hub(s)" in by_name_ok["capture"]["detail"]
+
+
+def test_doctor_wsl_without_usbmon_points_to_windows(monkeypatch):
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: "/usr/bin/dumpcap" if name == "dumpcap" else None)
+    monkeypatch.setattr(doctor.glob, "glob", lambda pattern: [])
+    monkeypatch.setattr(doctor.os.path, "isdir", lambda p: False)
+    monkeypatch.setattr(doctor, "_is_wsl", lambda: True)
+    check = doctor._check_capture("linux")
+    assert not check["ok"]
+    assert "usbmon" in check["detail"]
+    assert "WSL2" in check["hint"] and "modprobe" not in check["hint"]
+
+
+def test_doctor_plain_linux_without_usbmon_keeps_modprobe_hint(monkeypatch):
+    monkeypatch.setattr(doctor.shutil, "which", lambda name: "/usr/bin/dumpcap" if name == "dumpcap" else None)
+    monkeypatch.setattr(doctor.glob, "glob", lambda pattern: [])
+    monkeypatch.setattr(doctor.os.path, "isdir", lambda p: False)
+    monkeypatch.setattr(doctor, "_is_wsl", lambda: False)
+    assert "modprobe usbmon" in doctor._check_capture("linux")["hint"]

@@ -24,6 +24,23 @@ def _check_python() -> dict[str, Any]:
     }
 
 
+def _is_wsl() -> bool:
+    """True inside Windows Subsystem for Linux, where the stock kernel has no usbmon."""
+    if os.environ.get("WSL_DISTRO_NAME"):
+        return True
+    try:
+        with open("/proc/sys/kernel/osrelease", encoding="utf-8") as fh:
+            return "microsoft" in fh.read().lower()
+    except OSError:
+        return False
+
+
+WSL_HINT = (
+    "WSL2's stock kernel has no usbmon, so live capture can't work here. "
+    "Run usb-rea capture on Windows itself (USBPcap), then analyse the .pcapng here."
+)
+
+
 def _check_capture(os_name: str) -> dict[str, Any]:
     if os_name == "windows":
         exe = capture.find_usbpcap_exe()
@@ -63,7 +80,8 @@ def _check_capture(os_name: str) -> dict[str, Any]:
             "name": "capture",
             "ok": False,
             "detail": "missing " + ", ".join(missing),
-            "hint": "Install wireshark-cli/tshark and run: sudo modprobe usbmon",
+            "hint": WSL_HINT if not has_usbmon and _is_wsl()
+            else "Install wireshark-cli/tshark and run: sudo modprobe usbmon",
         }
     tool = shutil.which("dumpcap") or shutil.which("tshark")
     return {
@@ -216,5 +234,6 @@ def _check_live_capture(os_name: str) -> dict[str, Any]:
                 "hint": "",
             }
     except (RuntimeError, PermissionError, OSError) as exc:
-        return {"name": "live capture", "ok": False, "detail": str(exc), "hint": ""}
+        hint = WSL_HINT if os_name == "linux" and _is_wsl() else ""
+        return {"name": "live capture", "ok": False, "detail": str(exc), "hint": hint}
     return {"name": "live capture", "ok": True, "detail": "not checked on this system", "hint": ""}
