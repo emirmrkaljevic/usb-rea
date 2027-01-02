@@ -1112,6 +1112,32 @@ def _wider_exact(xs, datas, off, length, free) -> bool:
     return False
 
 
+def _paired_u16le(xs, datas, off, fits) -> list:
+    """Two adjacent 16-bit fields can look like one 32-bit number by coincidence.
+
+    Scanner setup packets, for example, put bytes per line next to the number of lines.
+    Prefer separate fields when each half has a small, independent linear relationship and
+    the combined number needs a much larger multiplier.
+    """
+    if off % 2 or len(set(xs)) < 4 or len(fits) != 1 or fits[0][0] != "le":
+        return []
+    wide = fits[0][1]
+    if abs(wide[0]) < 65536:
+        return []
+    halves = []
+    for start in (off, off + 2):
+        if len({d[start] for d in datas}) < 2 or len({d[start + 1] for d in datas}) < 2:
+            return []
+        ys = [_get(d, start, 2, "le") for d in datas]
+        fit = _fit_linear(xs, ys) or _fit_u16le_linear(xs, ys)
+        if not fit or not 0 < abs(fit[0]) < 1024:
+            return []
+        if max(d[start + 1] for d in datas) >= 128:
+            return []
+        halves.append(fit)
+    return halves if any(_whole(f) for f in halves) else []
+
+
 def _infer_command(name, items, length, notes, counters, lookups: bool = True, preset: dict | None = None) -> Command:
     t0 = items[0][1]
     frames = [t.frame for _, t in items]
@@ -1253,6 +1279,12 @@ def _infer_command(name, items, length, notes, counters, lookups: bool = True, p
                              - min(d[off + (1 if e == "le" else 0)] for d in datas) for e, _ in fits}
                     if spans[fits[0][0]] != spans[fits[1][0]]:
                         fits.sort(key=lambda ef: spans[ef[0]])
+                halves = _paired_u16le(xs, datas, off, fits) if fits and width == 4 and arity == 1 else []
+                if halves:
+                    for k, (scale, bias) in enumerate(halves):
+                        claim(Field(off + 2 * k, "value", 2, "le", index=j,
+                                    scale=scale, bias=bias, frames=frames))
+                    continue
                 if fits:
                     end, fit = fits[0]
                     claim(Field(off, "value", width, end, index=j, scale=fit[0], bias=fit[1], frames=frames))

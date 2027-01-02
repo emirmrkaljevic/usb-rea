@@ -231,10 +231,10 @@ def test_scanner_full_cli_workflow_with_dumpcap_shim(tmp_path, monkeypatch, caps
     assert "## Data transfers" in report
     assert f"## {BT}dpi{BT}" in report
     assert "- Confidence: 100%" in report
-    assert "| 12 | value | " + BT + "round(value * 1 + 0)" + BT + " |" in report
-    assert "| 22 | value | " + BT + "round(value * 1 + 0)" + BT + " |" in report
+    assert "| 12-13 | value | " + BT + "u16le round(value * 1 + 0)" + BT + " |" in report
+    assert "| 22-23 | value | " + BT + "u16le round(value * 1 + 0)" + BT + " |" in report
     assert "fewer than 3 samples" not in report
-    assert "23-63 | const" in report
+    assert "24-63 | const" in report
 
     driver = (tmp_path / "scanner_driver.py").read_text(encoding="utf-8")
     compile(driver, "scanner_driver.py", "exec")
